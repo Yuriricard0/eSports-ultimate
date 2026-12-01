@@ -32,7 +32,7 @@ function playerAge(player:Player,day:number){
 }
 export {roleNames} from './player-labels';
 
-export function Players({career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,initialPlayerId,initialScouting=false}:{
+export function Players({career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,initialPlayerId,initialScouting=false,initialNegotiations=false}:{
   career:Career;
   players:Player[];
   contracts:Contract[];
@@ -42,6 +42,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   onStarter:(id:number)=>Promise<void>;
   onUpdated:(career:Career)=>Promise<void>;
   initialPlayerId?:number|null;
+  initialNegotiations?:boolean;
   initialScouting?:boolean;
 }) {
   const scope=`${career.id}:${view}:`;
@@ -128,7 +129,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const [overview,setOverview]=useState<{targets:number[];usage:Array<[number,MarketUsage]>}|null>(null);
   const [marketError,setMarketError]=useState('');
   const [targetsOnly,setTargetsOnly]=useState(false);
-  const [showNegotiations,setShowNegotiations]=useState(false);
+  const [showNegotiations,setShowNegotiations]=useState(initialNegotiations);
   const [showLoans,setShowLoans]=useState(false);
   const [quickId,setQuickId]=useState<number|null>(null);
   const [savingTarget,setSavingTarget]=useState(false);

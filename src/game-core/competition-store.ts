@@ -33,13 +33,14 @@ export function nextSeasonStart(previous:Season|undefined,currentDay:number){
  const annual=1+(Date.UTC(previous.year+1,2,15)-Date.UTC(2027,2,15))/86400000;
  return Math.max(currentDay,annual);
 }
-export function storeNewSeason(run:Run,read:Read,careerId:string,season:Season){
+export function storeNewSeason(run:Run,read:Read,careerId:string,season:Season,beforeInsert?:()=>void){
  run('BEGIN IMMEDIATE',[]);
  try{
    const old=latestSeason(read,careerId);
    if(old?.editions.some(e=>!e.champion))throw Error('Conclua as competições da temporada atual.');
    if(season.number!==(old?.number??0)+1||season.startDay<nextSeasonStart(old,Number(read('SELECT day FROM careers WHERE id=?',[careerId])?.day)))throw Error('Temporada ou calendário incompatível.');
    if(!season.editions.length)throw Error(season.notices.join(' ')||'Não há participantes suficientes.');
+   beforeInsert?.();
    run('INSERT INTO web_competition_seasons VALUES(?,?,?)',[careerId,season.number,JSON.stringify(season)]);
    run('COMMIT',[]);
  }catch(error){run('ROLLBACK',[]);throw error;}

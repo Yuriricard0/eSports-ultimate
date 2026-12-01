@@ -41,6 +41,7 @@ for(const mode of ['MOBA','FPS'] as const)test('temporada completa '+mode+': age
      await request('facility-upgrade',{careerId:'a',kind:'training',expectedLevel:0});facilityCost=2500000;
    }
    let season=await request('start-season','a') as Season;
+   assert.equal(db.prepare("SELECT day FROM web_news_marks WHERE career_id='a' AND kind='fan-expectation' AND entity_id='1'").get()?.day,1);
    await assert.rejects(()=>request('start-season','a'),/Conclua/);
    let day=1,steps=0,played=0;
    while(season.editions.some(e=>!e.champion)){
@@ -81,9 +82,26 @@ for(const mode of ['MOBA','FPS'] as const)test('temporada completa '+mode+': age
    const finance=await request('finance-state',{careerId:'a'});
    assert.equal(finance.openingBalance+finance.ledgerTotal,finance.balance);
    if(mode==='MOBA'){assert.ok(sponsorship>0);assert.equal(finance.facilities[0].level,1);}
-   const news=await request('news',{careerId:'a',filter:{category:'Campeonatos',pageSize:50}});
-   assert.equal(news.items.filter((n:any)=>n.id.startsWith('champion:')).length,season.editions.length);
-   for(const item of news.items){if(item.fixtureId)assert.ok(season.editions.some(e=>e.fixtures.some(g=>g.id===item.fixtureId&&g.result)));}
+   const readCompetitionNews=async(careerId='a')=>{
+     const items=[];
+     for(let page=0;;page++){
+       const news=await request('news',{careerId,filter:{category:'Campeonatos',pageSize:50,page,channel:'public'}});
+       items.push(...news.items);
+       if(items.length>=news.total)return JSON.parse(JSON.stringify(items));
+       assert.ok(news.items.length,'o arquivo precisa avançar a cada página');
+     }
+   };
+   const competitionNews=await readCompetitionNews();
+   const archive=await request('news',{careerId:'a',filter:{channel:'public',retrospectives:true}});
+   assert.equal(archive.total,1);
+   const retrospective=archive.items[0];
+   assert.equal(retrospective.id,'retrospective:1');
+   assert.ok(retrospective.day<=day);
+   assert.match(retrospective.content,/Campeões/);
+   assert.match(retrospective.content,/Campanha de Aurora/);
+   assert.ok((await request('news-related',{careerId:'a',newsId:retrospective.id})).items.some((item:any)=>item.id.startsWith('champion:')));
+   assert.equal(competitionNews.filter((n:any)=>n.id.startsWith('champion:')).length,season.editions.length);
+   for(const item of competitionNews){if(item.fixtureId)assert.ok(season.editions.some(e=>e.fixtures.some(g=>g.id===item.fixtureId&&g.result)));}
    const headlines=await request('news',{careerId:'a',filter:{pageSize:3}});assert.equal(headlines.items.length,3);
    assert.ok(headlines.items.every((n:any,index:number)=>index===0||n.day<=headlines.items[index-1].day));
    for(const edition of season.editions){
@@ -92,7 +110,7 @@ for(const mode of ['MOBA','FPS'] as const)test('temporada completa '+mode+': age
    }
    const saved=JSON.stringify(state);db.close();db=new DatabaseSync(path);request=workerHarness(db,catalog);
    assert.equal(JSON.stringify(await request('competition-state','a')),saved);
-   assert.deepEqual(JSON.parse(JSON.stringify(await request('news',{careerId:'a',filter:{category:'Campeonatos',pageSize:50}}))),JSON.parse(JSON.stringify(news)));
+   assert.deepEqual(await readCompetitionNews(),competitionNews);
    const reloadedFinance=await request('finance-state',{careerId:'a'});assert.equal(reloadedFinance.balance,finance.balance);assert.equal(reloadedFinance.ledgerTotal,finance.ledgerTotal);
    const second=await request('start-season','a') as Season;assert.equal(second.number,2);assert.ok(second.year>season.year);assert.ok(second.startDay>season.endDay);
    const after=await request('competition-state','a');assert.equal(after.awards.length,state.awards.length);assert.equal(after.seasons.length,2);
@@ -101,7 +119,7 @@ for(const mode of ['MOBA','FPS'] as const)test('temporada completa '+mode+': age
    assert.equal(JSON.stringify(restored.seasons.find((item:Season)=>item.number===season.number)?.editions.map((edition:Season['editions'][number])=>edition.championship)),
      JSON.stringify(season.editions.map(edition=>edition.championship)));
    const copiedFinance=await request('finance-state',{careerId:'copy'});assert.equal(copiedFinance.balance,finance.balance);assert.equal(copiedFinance.ledgerTotal,finance.ledgerTotal);
-   assert.deepEqual(JSON.parse(JSON.stringify(await request('news',{careerId:'copy',filter:{category:'Campeonatos',pageSize:50}}))),JSON.parse(JSON.stringify(news)));
+   assert.deepEqual(await readCompetitionNews('copy'),competitionNews);
    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
    const homeKit=defaultUniform('#a31f36','#253749','home'),awayKit=defaultUniform('#a31f36','#253749','away');
    await assert.rejects(()=>request('uniform',{careerId:'a',variant:'home',config:{...homeKit,sponsor:'Marca sem contrato'}}),/patrocinador ativo/);

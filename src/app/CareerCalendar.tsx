@@ -6,10 +6,36 @@ import type {StoredMatch} from '../game-core/match-store';
 import type {Season} from '../game-core/competitions';
 import {careerAgenda,competitionCalendar,type AgendaEvent} from '../game-core/career-agenda';
 import {activityNames} from '../game-core/training-week';
-import {getTrainingAgenda,listPayroll,listMatches,listCompetitions,type PayrollEntry,type TrainingAgendaItem} from '../persistence/repository';
+import {getAdvanceDigest,getTrainingAgenda,listPayroll,listMatches,listCompetitions,type PayrollEntry,type TrainingAgendaItem} from '../persistence/repository';
+import type {NewsDigest} from '../game-core/news-communications';
 import {money} from './Players';
 import {useViewPreference} from './view-preferences';
 import {CareerOperations} from './CareerOperations';
+
+function AdvanceDigest({careerId,from,navigate,onFixture}:{careerId:string;from:number;navigate?:(screen:string)=>void;onFixture:(id:string)=>void}){
+ const [open,setOpen]=useState(false),[digest,setDigest]=useState<NewsDigest|null>(null),[error,setError]=useState('');
+ useEffect(()=>{
+   if(!open)return;
+   let active=true;
+   setError('');
+   getAdvanceDigest(careerId,from).then(result=>{if(active)setDigest(result);}).catch(reason=>{if(active)setError(String(reason));});
+   return()=>{active=false;};
+ },[open,careerId,from]);
+ return <details className="panel" onToggle={event=>setOpen(event.currentTarget.open)}>
+   <summary>Resumo do período</summary>
+   {open&&!digest&&!error&&<p role="status">Carregando resumo…</p>}
+   {error&&<p role="alert">{error}</p>}
+   {digest&&!digest.stories.length&&!digest.decisions.length&&<p>Nenhum acontecimento relevante no período.</p>}
+   {!!digest?.stories.length&&<><h3>Destaques do período</h3><ul>{digest.stories.map(item=><li key={item.id}>
+     <time>{formatCareerDay(item.day)}</time> · {item.title}
+     {item.fixtureId&&<button onClick={()=>onFixture(item.fixtureId!)}>Ver confronto →</button>}
+   </li>)}</ul>{navigate&&<button onClick={()=>navigate('news')}>Abrir UEM News →</button>}</>}
+   {!!digest?.decisions.length&&<><h3>Decisões pendentes</h3><ul>{digest.decisions.slice(0,5).map(item=><li key={item.id}>
+     {item.label} · <time>{formatCareerDay(item.deadline)}</time>
+     {item.fixtureId?<button onClick={()=>onFixture(item.fixtureId!)}>Abrir →</button>:navigate&&<button onClick={()=>navigate(item.target)}>Abrir →</button>}
+   </li>)}</ul>{digest.decisions.length>5&&navigate&&<button onClick={()=>navigate('news:messages')}>Ver todas as decisões →</button>}</>}
+ </details>;
+}
 
 export function CareerCalendar({career,players,contracts,advance,busy,report,onMatches,onCompetitions,onOpenFixture,onRoster,onTraining,onOperationsUpdate,navigate}:{
   career:Career;players:Player[];contracts:Contract[];advance:(days:number)=>void;busy:boolean;report?:CalendarResult;onMatches:()=>void;onCompetitions:()=>void;onOpenFixture:(id:string)=>void;onRoster:()=>void;
@@ -61,6 +87,8 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
     </button>)}</div>
     {report&&<p role="status">{report.advancedDays??0} de {report.requestedDays??report.advancedDays??0} dias avançados · {money(report.paid)} pagos · {report.expired} contratos encerrados.
       {report.blockedFixtureId&&<> Avanço interrompido por um confronto oficial. <button onClick={()=>onOpenFixture(report.blockedFixtureId!)}>Abrir confronto →</button></>}</p>}
+    {report&&report.day===career.day&&(report.advancedDays??0)>1&&<AdvanceDigest key={report.day+':'+report.advancedDays}
+      careerId={career.id} from={report.day-report.advancedDays!} navigate={navigate} onFixture={onOpenFixture}/>}
     <section className="panel"><div className="players-heading"><h2>Agenda multigaming</h2><button onClick={onCompetitions}>Ver competições →</button></div>
       <div className="world-filters"><select aria-label="Modalidade da agenda" value={mode} onChange={event=>{setMode(event.target.value);setAgendaPage(0);}}>
         <option value="">Todas as modalidades</option><option value="MOBA">MOBA</option><option value="FPS">CS2</option>

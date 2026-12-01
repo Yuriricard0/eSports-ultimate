@@ -5,11 +5,158 @@ import {schema,type Career} from '../src/game-core/career.ts';
 import {contractSchema,hire,type Player} from '../src/game-core/recruitment.ts';
 import {migrateCalendar} from '../src/game-core/calendar.ts';
 import {phaseOneSchema} from '../src/game-core/identity.ts';
+import {academyEvaluationSchema} from '../src/game-core/academy-evaluation.ts';
 import {negotiationSchema} from '../src/game-core/negotiation.ts';
 import {competitionSchema} from '../src/game-core/competition-store.ts';
 import {departPlayer,renewContract} from '../src/game-core/market.ts';
-import {newsSchema,synchronizeNews,listNews,recordNews,processMoodEvent,recordDevelopmentNews,currentPlayerSituation} from '../src/game-core/news.ts';
+import {newsSchema,synchronizeNews,listNews,recordNews,relatedNews,processMoodEvent,recordDevelopmentNews,currentPlayerSituation} from '../src/game-core/news.ts';
 import {definitions} from '../src/game-core/attributes.ts';
+import {editorialOutlet,editorialQuota} from '../src/game-core/news-editorial.ts';
+import {fanExpectation,socialFromNews} from '../src/game-core/news-social.ts';
+import {recordedRivalries,resolveRumor} from '../src/game-core/news-stories.ts';
+import {academyChampions} from '../src/game-core/news-retrospective.ts';
+import type {Competition,Season} from '../src/game-core/competitions.ts';
+
+test('trajetória da Academy exige passagem anterior e presença comprovada na final mundial',()=>{
+ const event={id:'s4:moba_world',key:'moba_world',season:4,mode:'MOBA',name:'Mundial de MOBA',championship:{
+   day:100,finalId:'final',champion:{id:'r',name:'Rival'},roster:[{id:7,nickname:'Nyx'},{id:8,nickname:'Lynx'}],
+ }} as Competition;
+ const stories=academyChampions(event,'r','Aurora',new Map([[7,10],[8,101],[9,20]]));
+ assert.equal(stories.length,1);
+ assert.match(stories[0].title,/Nyx.*Mundial.*Academy de Aurora/);
+ assert.equal(stories[0].fixtureId,'final');
+ assert.deepEqual(stories[0].relatedStoryIds,['champion:4:s4:moba_world']);
+ assert.deepEqual(academyChampions(event,'career','Aurora',new Map([[7,10]])),[]);
+});
+
+test('rumor nasce de fim público de contrato e liga apenas fatos posteriores verificáveis',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   hire(run,read,'a',player);
+   run('UPDATE web_contracts SET end_day=5 WHERE player_id=7');
+   run("UPDATE careers SET day=6 WHERE id='a'");
+   synchronizeNews(run,read,all,{...career,day:6},[player],catalog);
+   const [rumor]=listNews(read,all,'a',{kind:'rumor',channel:'public'}).items;
+   assert.ok(rumor);assert.equal(rumor.credibility,'baixa');
+   assert.equal(relatedNews(read,all,{...career,day:6},rumor.id).rumor?.status,'open');
+   const archived=JSON.stringify(rumor);
+   recordNews(run,read,'a',{id:'private-option',channel:'messages',origin:'contract',day:7,category:'Mercado',playerId:7,title:'Oferta privada',summary:'Não publicada'});
+   assert.equal(relatedNews(read,all,{...career,day:7},rumor.id).rumor?.status,'open');
+   assert.equal(relatedNews(read,all,{...career,day:37},rumor.id).rumor?.status,'stale');
+   run("UPDATE careers SET day=9 WHERE id='a'");hire(run,read,'a',player);
+   synchronizeNews(run,read,all,{...career,day:9},[player],catalog);
+   const resolution=relatedNews(read,all,{...career,day:9},rumor.id);
+   assert.equal(resolution.rumor?.status,'confirmed');
+   assert.equal(resolution.rumor?.evidence?.id,'contract:7:9');
+   assert.ok(resolution.items.some(item=>item.id===rumor.sourceNewsId));
+   assert.ok(!resolution.items.some(item=>item.id==='private-option'));
+   assert.equal(JSON.stringify(listNews(read,all,'a',{kind:'rumor',channel:'public'}).items[0]),archived);
+   assert.equal(resolveRumor(rumor,[{...rumor,id:'retired:7',kind:'confirmed',day:8,origin:'retirement'}],9).status,'denied');
+ }finally{db.close();}
+});
+
+test('rivalidade exige jogos disputados e gera uma história a partir das séries registradas',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   const participants=[{id:'career',organization:'career',name:'Aurora',reputation:60},{id:'r',organization:'rival',name:'Rival',reputation:60}];
+   const make=(id:string,day:number,phase:string,winner:string)=>({id,phase,home:'career',away:'r',round:1,bestOf:3,result:{winner,completedDay:day,score:winner==='career'?[2,1]:[0,2]}});
+   const regular=[make('a-1',2,'regular','career'),make('a-2',3,'regular','r')];
+   const final=make('a-3',4,'final','career');
+   const edition={id:'cup',name:'Copa',mode:'MOBA',prestige:'Regional',participants,fixtures:[...regular,final]} as unknown as Season['editions'][number];
+   const seasons=[{number:1,editions:[edition]}] as Season[];
+   assert.equal(recordedRivalries(seasons,3).length,0);
+   const rows=recordedRivalries(seasons,4);
+   assert.deepEqual(rows[0].wins,[2,1]);
+   assert.ok(recordedRivalries(seasons,200)[0].score<rows[0].score);
+   run('INSERT INTO web_competition_seasons VALUES(?,?,?)',['a',1,JSON.stringify(seasons[0])]);
+   synchronizeNews(run,read,all,{...career,day:4},[player],catalog);
+   synchronizeNews(run,read,all,{...career,day:4},[player],catalog);
+   const archive=listNews(read,all,'a',{channel:'public'}).items.filter(item=>item.origin==='rivalry');
+   assert.equal(archive.length,1);
+   assert.deepEqual(archive[0].relatedFixtureIds,['a-1','a-2','a-3']);
+   assert.deepEqual(relatedNews(read,all,{...career,day:4},archive[0].id).items.map(item=>item.id),['series:a-1','series:a-2','series:a-3']);
+ }finally{db.close();}
+});
+
+test('rede social limita volume, persiste IDs e fica fora das notícias e mensagens',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   run("INSERT INTO web_news_marks VALUES('a','social-limit','feed',1,1)");
+   const recruits=[player,{...player,id:8,nickname:'Iris'}];
+   for(const recruit of recruits)hire(run,read,'a',recruit);
+   synchronizeNews(run,read,all,career,recruits,catalog);
+   const first=listNews(read,all,'a',{channel:'social'});
+   assert.equal(first.total,1);
+   assert.equal(first.social?.limit,1);
+   assert.equal(first.items[0].socialAuthor?.kind,'player');
+   assert.match(first.items[0].id,/^social:contract:/);
+   synchronizeNews(run,read,all,career,recruits,catalog);
+   assert.deepEqual(listNews(read,all,'a',{channel:'social'}),first);
+   assert.equal(listNews(read,all,'a',{channel:'public'}).total,2);
+   assert.equal(listNews(read,all,'a',{channel:'messages'}).total,0);
+ }finally{db.close();}
+});
+
+test('expectativa usa patamar, elenco e histórico e a reação não transforma derrota comum em crise',()=>{
+ const base={reputation:80,recognition:62,titles:1,international:true,starters:5};
+ assert.equal(fanExpectation(base),3);
+ assert.equal(fanExpectation({...base,starters:3}),0);
+ assert.equal(fanExpectation({...base,recognition:20}),2);
+ const loss={id:'series:1',day:20,category:'Campeonatos' as const,title:'Série oficial',summary:'Rival venceu',
+   mode:'MOBA',origin:'series',organizationId:'rival',relatedOrganizationIds:['career','rival'],visual:{kind:'match' as const}};
+ const routine=socialFromNews({...loss,relevance:45},'Aurora',3);
+ const important=socialFromNews({...loss,relevance:90},'Aurora',3);
+ assert.equal(routine?.socialAuthor?.kind,'fans');
+ assert.notEqual(routine?.summary,important?.summary);
+ assert.equal(socialFromNews({...loss,kind:'rumor'},'Aurora',3),null);
+ assert.equal(socialFromNews({...loss,channel:'messages'},'Aurora',3),null);
+});
+
+test('edição distingue informação, rumor e opinião sem reescrever artigos anteriores',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   const base={day:1,category:'Mercado' as const,title:'Atleta em pauta',summary:'Registro'};
+   recordNews(run,read,'a',{...base,id:'old'});
+   recordNews(run,read,'a',{...base,id:'rumor',kind:'rumor',outlet:'market'});
+   recordNews(run,read,'a',{...base,id:'opinion',kind:'opinion',outlet:'desk'});
+   assert.deepEqual(listNews(read,all,'a',{channel:'public',kind:'confirmed'}).items.map(item=>item.id),['old']);
+   assert.deepEqual(listNews(read,all,'a',{kind:'rumor'}).items.map(item=>item.id),['rumor']);
+   assert.deepEqual(listNews(read,all,'a',{kind:'opinion'}).items.map(item=>item.id),['opinion']);
+   assert.equal(editorialOutlet('Campeonatos','MOBA','confirmed'),'nexus');
+   assert.equal(editorialOutlet('Campeonatos','FPS','confirmed'),'round');
+ }finally{db.close();}
+});
+
+test('limites reservam espaço para coberturas relevantes de cada modalidade',()=>{
+ const accept=editorialQuota();
+ assert.equal(Array.from({length:12},()=>accept(5,'MOBA','confirmed','routine')).filter(Boolean).length,4);
+ assert.equal(Array.from({length:12},()=>accept(5,'MOBA','confirmed','major')).filter(Boolean).length,3);
+ assert.equal(Array.from({length:12},()=>accept(5,'MOBA','opinion','own')).filter(Boolean).length,1);
+ assert.ok(accept(5,'MOBA','confirmed','own'));
+ assert.ok(accept(5,'FPS','confirmed','routine'));
+ assert.ok(accept(6,'MOBA','confirmed','routine'));
+});
+
+test('final surpreendente ganha uma análise rotulada e decisão administrativa não vira vitória jogada',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   run('UPDATE careers SET day=12');
+   const teams=[{id:'career',organization:'career',name:'Aurora',reputation:45},{id:'r',organization:'rival',name:'Rival',reputation:80}];
+   const game={id:'final-a',phase:'final',home:'career',away:'r',bestOf:3,round:1,result:{winner:'career',score:[2,1],completedDay:11}};
+   const administrative={...game,id:'final-b',result:{...game.result,score:[0,0],completedDay:12,administrative:'ineligible-lineup'}};
+   const edition={id:'edition',name:'Copa',mode:'MOBA',prestige:'Internacional',participants:teams,fixtures:[game,administrative]};
+   run('INSERT INTO web_competition_seasons VALUES(?,?,?)',['a',1,JSON.stringify({number:1,editions:[edition]})]);
+   for(let i=0;i<2;i++)synchronizeNews(run,read,all,{...career,day:12},[player],catalog);
+   const facts=listNews(read,all,'a',{kind:'confirmed'}).items;
+   assert.equal(facts.length,2);
+   assert.match(facts.find(item=>item.id==='series:final-b')!.title,/administrativa/);
+   const opinion=listNews(read,all,'a',{kind:'opinion'}).items;
+   assert.equal(opinion.length,1);
+   assert.equal(opinion[0].fixtureId,'final-a');
+   assert.equal(opinion[0].outlet,'desk');
+   assert.equal(listNews(read,all,'a',{kind:'rumor'}).total,0);
+ }finally{db.close();}
+});
 
 test('portal pesquisa conteúdo, respeita modalidade histórica e preserva registros legados',()=>{
  const {db,run,read,all}=setup();
@@ -66,7 +213,7 @@ test('filtros combinam modalidade, organização e assunto antes da paginação'
  }finally{db.close();}
 });
 function setup(){
- const db=new DatabaseSync(':memory:');db.exec(schema+contractSchema);migrateCalendar(sql=>db.exec(sql),1);db.exec(phaseOneSchema+negotiationSchema+competitionSchema+newsSchema);
+ const db=new DatabaseSync(':memory:');db.exec(schema+contractSchema);migrateCalendar(sql=>db.exec(sql),1);db.exec(phaseOneSchema+negotiationSchema+competitionSchema+newsSchema+academyEvaluationSchema);
  db.prepare('INSERT INTO careers VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('a','Aurora','AUR','BR','MOBA','Normal',100000000,'#ef123b','animals_wolf','2026',1);
  const run=(sql:string,bind:(string|number)[]=[])=>{db.prepare(sql).run(...bind);};
  const read=(sql:string,bind:(string|number)[]=[])=>db.prepare(sql).get(...bind);

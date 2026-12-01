@@ -12,6 +12,7 @@ import type {Strategy} from '../game-core/match-tactics';
 import type {CompetitionConfig,Season} from '../game-core/competitions';
 import type {CashCategory,FacilityKind} from '../game-core/finance';
 import type {NewsFilter,NewsPage} from '../game-core/news';
+import type {Inbox,InterviewTone,NewsDigest} from '../game-core/news-communications';
 import {trackSave} from '../game-core/save-status';
 import type {FavoriteLineup} from '../game-core/lineup-favorites';
 import type {PlayerMilestone} from '../game-core/player-milestones';
@@ -44,7 +45,7 @@ const saveActions=new Set(['delete','create','import','identity','uniform','rena
  'start-season','competition-config','enroll-competition','play-competition','sponsor-accept','sponsor-reject','facility-upgrade','equipment-buy','equipment-assign','assign-academy',
  'set-training','submit-offer','confirm-offer','cancel-offer','renew-contract','decline-renewal','depart-player','advance',
  'lineup-favorite-create','lineup-favorite-rename','lineup-favorite-delete','lineup-favorite-apply','create-loan','start-tryout','dismiss-tryout','youth-coach',
- 'training-model-save','training-model-rename','training-model-delete','training-week-apply','training-event-plan','training-event-complete','training-event-cancel','travel-policy','travel-book']);
+ 'training-model-save','training-model-rename','training-model-delete','training-week-apply','training-event-plan','training-event-complete','training-event-cancel','travel-policy','travel-book','news-interview']);
 function request<T>(action:string,input?:unknown):Promise<T>{
  const send=()=>new Promise<T>((resolve,reject)=>{
  if(storageFailure){reject(storageFailure);return;}
@@ -56,6 +57,14 @@ function request<T>(action:string,input?:unknown):Promise<T>{
 }
 export const listCareers=()=>request<Career[]>('list');
 export const listCareerNews=(careerId:string,filter:NewsFilter={})=>request<NewsPage>('news',{careerId,filter});
+export const getNewsInbox=(careerId:string)=>request<Inbox>('news-inbox',{careerId});
+export const replyToInterview=(careerId:string,interviewId:string,tone:InterviewTone)=>request('news-interview',{careerId,interviewId,tone});
+export const getAdvanceDigest=(careerId:string,from:number)=>request<NewsDigest>('news-digest',{careerId,from});
+export const listRelatedNews=(careerId:string,newsId:string)=>
+ request<ReturnType<typeof import('../game-core/news').relatedNews>>('news-related',{careerId,newsId});
+export const listNewsRivalries=(careerId:string)=>
+ request<import('../game-core/news-stories').Rivalry[]>('news-rivalries',{careerId});
+export const saveSocialLimit=(careerId:string,limit:number)=>trackSave(()=>request<boolean>('social-limit',{careerId,limit}));
 export const removeCareer=(id:string)=>request<Career[]>('delete',id);
 export const createCareer=(input:unknown)=>request<Career>('create',input);
 export const exportCareers=()=>request<Uint8Array>('export');
@@ -123,6 +132,7 @@ export const moveToAcademy=(careerId:string,playerId:number,academy:boolean)=>re
 export const chooseTraining=(careerId:string,playerId:number,focus:TrainingFocus)=>request<Career>('set-training',{careerId,playerId,focus});
 export const listImportedPlayers=(id:string)=>request<Player[]>('imported-players',id);
 export const listWorldPlayers=(id:string)=>request<Player[]|null>('world-players',id);
+export const getDynamicWorld=(id:string)=>request<import('../game-core/dynamic-world').DynamicWorld>('dynamic-world',id);
 export const listNegotiations=(careerId:string)=>request<Negotiation[]>('negotiations',careerId);
 export const sendOffer=(careerId:string,playerId:number,offer:Offer,replyTo?:string)=>request<NegotiationState>('submit-offer',{careerId,playerId,offer,replyTo});
 export const finishOffer=(careerId:string,id:string)=>request<Career>('confirm-offer',{careerId,id});

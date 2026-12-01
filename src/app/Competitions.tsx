@@ -8,7 +8,7 @@ import {CompetitionEdition,EventMark,eventStatus} from './CompetitionEdition';
 import {useViewPreference} from './view-preferences';
 
 const sections=['Todas','Em andamento','Em breve','Minha organização','Internacionais','Favoritas','Resultados'] as const;
-export function Competitions({career,onOpenFixture,onOpenOrganization,initialEditionId='',initialSeason=0}:{career:Career;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string)=>void;initialEditionId?:string;initialSeason?:number}){
+export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonStarted,initialEditionId='',initialSeason=0}:{career:Career;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string)=>void;onSeasonStarted?:()=>Promise<void>;initialEditionId?:string;initialSeason?:number}){
  const [state,setState]=useState<CompetitionState|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const prefix=career.id+':competitions:';
  const [year,setYear]=useViewPreference(prefix+'season',initialSeason);
@@ -60,6 +60,7 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,initialEdi
        <div className="players-heading"><h2>{latest?'Temporadas':'Começar a competir'}</h2>
          <button className="primary" disabled={busy||!finished} onClick={()=>void perform(async()=>{
            const next=await startCompetitionSeason(career.id);setYear(next.number);setEdition('');setNotice('Temporada '+next.year+' criada. Os jogos aparecem na Agenda.');
+           await onSeasonStarted?.();
          })}>{latest?'Iniciar próxima temporada':'Iniciar temporada'}</button></div>
        {!latest&&<p>Complete cinco titulares no elenco principal antes de iniciar. A inscrição segue a elegibilidade da sua carreira.</p>}
        {latest&&!finished&&<p>A temporada atual deve terminar antes da próxima edição.</p>}

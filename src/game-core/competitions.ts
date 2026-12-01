@@ -119,12 +119,12 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
  delete (own as Partial<MatchSide>).lineup;
  const organizations=new Map(catalog.organizations.map(org=>[org.id,org]));
  const leagues=new Map(catalog.leagues.map(league=>[league.id,league]));
- const pools=catalog.teams.filter(team=>(!team.academy||(progression&&team.league===entryId))&&leagues.get(team.league)?.discipline===mode).flatMap(team=>{
+ const pools:Participant[]=catalog.teams.filter(team=>(!team.academy||(progression&&team.league===entryId))&&leagues.get(team.league)?.discipline===mode).flatMap(team=>{
    const org=organizations.get(team.organization);if(!org)return [];
    const lineup=enforceImports&&mode==='MOBA'
      ?eligibleMobaLineup(players.filter(player=>player.team===team.id).map(player=>({player,role:player.role,startDay:career.day})),leagueMobaRegion(team.league))
      :rivalLineup(players,team.id,mode,career.day);
-   try{return [{id:team.id,name:team.name,code:org.code,logo:org.logo,organization:org.id,
+   try{return [{id:team.id,name:team.name,code:org.code,logo:org.logo,identity:org.identity,organization:org.id,
      strength:matchStrength({id:team.id,name:team.name,code:org.code,logo:org.logo,lineup},mode,career.day),reputation:Math.min(100,org.reputation+(bonuses[org.id]??0))}];}catch{return [];}
  }).sort((a,b)=>(b.strength*.8+b.reputation*.2)-(a.strength*.8+a.reputation*.2)||a.id.localeCompare(b.id));
  const editions:Competition[]=[],notices:string[]=[];
@@ -181,6 +181,13 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
      const upper=reserve(elite),lower=reserve(pyramid.access);
      const entrant=promoted?[...upper,own]:[...lower,own];
      const tiers=exchangeRegionalSlots(promoted?entrant:upper,promoted?lower:entrant,previous,pyramid);
+     const entrantIds=new Set(catalog.teams.filter(team=>team.foundedSeason===number&&team.league===pyramid.access).map(team=>team.id));
+     const newcomer=lower.find(team=>entrantIds.has(team.id));
+     const priorAccess=previous?.editions.find(event=>event.key===pyramid.access);
+     if(newcomer&&!tiers.access.some(team=>team.id===newcomer.id)&&priorAccess){
+       const replace=[...priorAccess.finalOrder].reverse().find(id=>id!=='career'&&tiers.access.some(team=>team.id===id));
+       if(replace)tiers.access=tiers.access.map(team=>team.id===replace?newcomer:team);
+     }
      const sized=(teams:Participant[],minimum:number,capacity:number)=>{
        if(teams.length<minimum)return [];
        const count=Math.min(capacity,teams.length-teams.length%2);
@@ -253,6 +260,8 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
    const points=fpsRanking??[];
    const rank=new Map(points.map((row,index)=>[row.organization,index]));
    const catalogRank=new Map(catalog.teams.map(team=>[team.id,team.global_rank||Infinity]));
+   const fictional=new Set(catalog.teams.filter(team=>team.foundedSeason).map(team=>team.id));
+   const international=unique.filter(team=>!fictional.has(team.id)||rank.has(team.organization));
    const byRanking=(a:Participant,b:Participant)=>(rank.get(a.organization)??Infinity)-(rank.get(b.organization)??Infinity)||
      (catalogRank.get(a.id)??Infinity)-(catalogRank.get(b.id)??Infinity)||a.id.localeCompare(b.id);
    for(const [index,key] of ['cs_regional','cs_cologne','cs_league','cs_major'].entries()){
@@ -260,12 +269,12 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
        const local=unique.filter(p=>catalog.teams.find(t=>t.id===p.id)?.league===entryId);
        if(index===0&&local.length<7)throw Error('Circuito inicial indisponível: faltam equipes elegíveis na região.');
        if(index===1){
-         optional(key,[...unique].sort(byRanking),'Internacional','Global',63,rank.has('career')&&(rank.get('career')??Infinity)<8,
+         optional(key,[...international].sort(byRanking),'Internacional','Global',63,rank.has('career')&&(rank.get('career')??Infinity)<8,
            'Estar entre as oito primeiras organizações no ranking de acesso e ter cinco titulares elegíveis.');
          continue;
        }
        const participants=index===0?[...local.sort((a,b)=>byRanking(b,a)).slice(0,7),own]:
-         [...unique,...(rank.has('career')?[own]:[])].sort(byRanking).slice(0,8);
+         [...international,...(rank.has('career')?[own]:[])].sort(byRanking).slice(0,8);
        if(participants.length<8){notices.push(config[key].name+': menos de oito equipes válidas.');continue;}
        const event=create(key,participants,index===0?'Regional':index===3?'Major':'Internacional',index===0?(countryRegions[career.country]??career.country):'Global',7+index*56,'knockout');
        if(key==='cs_major'){
