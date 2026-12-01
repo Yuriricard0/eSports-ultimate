@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useRef,useState} from 'react';
 import {PlayerPortrait} from './PlayerPortrait';
 import {PlayerAnalysis} from './PlayerAnalysis';
@@ -50,7 +51,7 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
  return <dialog ref={dialog} className={`player-profile-dialog${full?' full-profile':''}`} aria-label={`Perfil de ${player.nickname}`}
    onCancel={event=>{event.preventDefault();onClose();}}>
    <div className="profile-heading"><PlayerPortrait index={player.portraitIndex}/><div><h2>{player.nickname}</h2><p>{player.name}</p></div><button autoFocus onClick={onClose}>Fechar perfil</button></div>
-   <p>{age} anos · {regions.of(player.country)} · {mode==='FPS'?'CS2':mode??player.mode} · {roleNames[player.role]??player.role}</p>
+   <p>{age} anos · {regions.of(player.country)} · {modalityLabel(player.mode)} · {roleNames[player.role]??player.role}</p>
    <p><strong>Overall {Math.round(player.overall)}</strong> · {currentPlayerSituation(player,contracts,organizations,career?.name??'Minha organização')}{condition&&` · Moral ${Math.round(condition.morale)}`}</p>
    {!!markers.length&&<div className="player-markers">{markers.map(marker=><details key={marker.label}><summary>{marker.label}</summary><p>{marker.description}</p></details>)}</div>}
    <p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p>

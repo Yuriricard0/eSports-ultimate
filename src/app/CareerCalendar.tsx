@@ -1,3 +1,4 @@
+import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import {formatCareerDay,type CalendarResult} from '../game-core/calendar';
@@ -91,13 +92,13 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
       careerId={career.id} from={report.day-report.advancedDays!} navigate={navigate} onFixture={onOpenFixture}/>}
     <section className="panel"><div className="players-heading"><h2>Agenda multigaming</h2><button onClick={onCompetitions}>Ver competições →</button></div>
       <div className="world-filters"><select aria-label="Modalidade da agenda" value={mode} onChange={event=>{setMode(event.target.value);setAgendaPage(0);}}>
-        <option value="">Todas as modalidades</option><option value="MOBA">MOBA</option><option value="FPS">CS2</option>
+        <option value="">Todas as modalidades</option>{modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}
       </select><label className="compare-choice"><input type="checkbox" checked={onlyOwn} onChange={event=>{setOnlyOwn(event.target.checked);setAgendaPage(0);}}/> Apenas minha organização</label></div>
       <label className="compare-choice"><input type="checkbox" checked={forecasts} onChange={event=>{setForecasts(event.target.checked);setAgendaPage(0);}}/> Previsões dos torneios da próxima temporada</label>
       {scheduleError&&<p role="alert">{scheduleError}</p>}
       {!schedule&&!scheduleError&&<p role="status">Carregando agenda…</p>}
       {schedule&&!agenda.length&&<p>Nenhum compromisso para estes filtros.</p>}
-      {agenda.slice(agendaIndex*12,(agendaIndex+1)*12).map(event=><p key={event.id}>{formatCareerDay(event.day)} · {event.mode==='FPS'?'CS2':event.mode??'Organização'} · {event.status==='forecast'?'Previsto':'Confirmado'} · {event.label}{' '}
+      {agenda.slice(agendaIndex*12,(agendaIndex+1)*12).map(event=><p key={event.id}>{formatCareerDay(event.day)} · {modalityLabel(event.mode??'Organização')} · {event.status==='forecast'?'Previsto':'Confirmado'} · {event.label}{' '}
         {event.target==='fixture'&&event.fixtureId&&<button onClick={()=>onOpenFixture(event.fixtureId!)}>Abrir confronto →</button>}
         {event.target==='matches'&&<button onClick={onMatches}>Ver amistoso →</button>}
         {event.target==='roster'&&<button onClick={onRoster}>Ver elenco →</button>}

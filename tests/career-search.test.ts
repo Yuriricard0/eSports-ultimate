@@ -10,7 +10,9 @@ test('a busca indexa somente dados públicos do diretório e preserva os destino
    {id:2,nickname:'Áquila em scouting',name:'João',mode:'FPS',status:'ranked'},
  ],null,'São Paulo eSports','SP');
  const result=directoryMatches(directory,normalizeSearch('aquila'));
- assert.deepEqual(result.players,[{id:'1',title:'Áquila',detail:'João · CS2',target:'player:1'}]);
+ assert.deepEqual(result.players,[{id:'1',title:'Áquila',detail:'João · Strike Division',target:'player:1'}]);
+ assert.equal(directoryMatches(directory,'strike division').players[0]?.target,'player:1');
+ assert.equal(directoryMatches(directory,'cs2').players[0]?.target,'player:1');
  assert.equal(directoryMatches(directory,'sao paulo').organizations[0].target,'dashboard');
 });
 
@@ -30,9 +32,16 @@ test('busca salva limita resultados, abre campeonatos antigos e protege notícia
    add('a','social','Publicação social',97,'social');
    add('a','growth:1','Relatório legado privado',98);
    add('b','other-career','Outro save',99,'public');
-   db.prepare('INSERT INTO web_competition_seasons VALUES(?,?,?)').run('a',1,JSON.stringify({year:2027,editions:[{id:'s1:liga',name:'Liga São Paulo',region:'Brasil'}]}));
+   db.prepare('INSERT INTO web_competition_seasons VALUES(?,?,?)').run('a',1,JSON.stringify({year:2027,editions:[
+     {id:'s1:liga',name:'Liga São Paulo',region:'Brasil'},
+     {id:'s1:cs_regional',name:'Circuito Regional CS2',mode:'FPS',region:'Brasil'},
+   ]}));
    const result=await request('career-search',{careerId:'a',query:'SAO PAULO'});
    assert.equal(result.competitions[0].target,'competition:1:s1:liga');
+   const branded=await request('career-search',{careerId:'a',query:'strike division'});
+   assert.equal(branded.competitions[0].title,'Circuito Regional de Strike Division');
+   assert.equal(branded.competitions[0].target,'competition:1:s1:cs_regional');
+   assert.match(String(db.prepare('SELECT data FROM web_competition_seasons').get()?.data),/Circuito Regional CS2/);
    assert.equal(result.news.length,6);
    assert.equal(result.news.map((hit:{id:string})=>hit.id).join(','),'public:8,public:7,public:6,public:5,public:4,public:3');
    assert.equal((await request('career-search',{careerId:'a',query:'treinador academy'})).staff[0].target,'academy:staff');

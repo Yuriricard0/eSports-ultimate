@@ -69,6 +69,7 @@ test('loja filtra o catálogo, abre o produto correto e mantém inventário e se
  const app=appHarness({},[],'EquipmentShop',{career:{mode:'FPS'},players:[],busy:false,data:{balance:9999999,equipment:[],setups:[],equipmentPlayers:[]},
    buy:(id:string)=>{bought=id;},assign:()=>{}});
  app.render();
+ assert.match(app.text(),/Divisão ativa ·\s+Strike Division/);
  app.button('Computador').props.onClick();app.render();
  assert.match(app.text(),/Núcleo Station/);
  assert.doesNotMatch(app.text(),/Vector One/);

@@ -1,3 +1,4 @@
+import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useRef,useState} from 'react';
 import {useViewPreference} from './view-preferences';
 import type {Career} from '../game-core/career';
@@ -19,7 +20,6 @@ import {countryRegions} from '../game-core/countries';
 export type NewsProps={career:Career;players:Player[];contracts:Contract[];catalog?:WorldCatalog|null;onPlayer:(id:number)=>void;onFixture:(id:string)=>void;onNavigate:(screen:string)=>void};
 const categoryNames:Record<string,string>={Campeonatos:'Competições',Jogadores:'Jogadores e talentos',Organizações:'Organizações'};
 const categoryName=(category:string)=>categoryNames[category]??category;
-const discipline=(mode?:string)=>mode==='FPS'?'Counter-Strike 2':mode==='MOBA'?'MOBA':mode;
 
 function EditorialLabel({item}:{item:NewsItem}){
  if(item.channel==='social'){
@@ -45,7 +45,7 @@ function NewsBadge({item,...props}:NewsProps&{item:NewsItem}){
 function NewsVisual({item,...props}:NewsProps&{item:NewsItem}){
  const visual=item.visual;
  return <div className={'news-visual news-visual-'+(visual?.kind??'organization')}>
-   <span className="news-visual-label">{visual?.label??discipline(item.mode)??'Mundo competitivo'}</span>
+   <span className="news-visual-label">{visual?.label??modalityLabel(item.mode??'Mundo competitivo')}</span>
    {visual?.kind==='match'&&visual.score?<div className="news-score"><span>{visual.homeOrganizationId&&<NewsBadge {...props} item={{...item,organizationId:visual.homeOrganizationId}}/>}{visual.home}</span><strong>{visual.score[0]} <i>:</i> {visual.score[1]}</strong><span>{visual.awayOrganizationId&&<NewsBadge {...props} item={{...item,organizationId:visual.awayOrganizationId}}/>}{visual.away}</span></div>:
      <><div className="news-visual-emblem"><NewsBadge {...props} item={item}/></div>
        {visual?.kind==='trophy'&&<span className="news-trophy" aria-hidden="true">★</span>}
@@ -58,7 +58,7 @@ function NewsVisual({item,...props}:NewsProps&{item:NewsItem}){
 function NewsCard({item,variant='list',onRead,...props}:NewsProps&{item:NewsItem;variant?:'hero'|'secondary'|'list'|'compact';onRead:(item:NewsItem)=>void}){
  return <article className={'uem-story uem-story-'+variant}>
    {variant==='hero'||variant==='secondary'?<NewsVisual {...props} item={item}/>:<div className="news-thumbnail"><NewsBadge {...props} item={item}/></div>}
-   <div className="uem-story-copy"><div className="news-meta"><EditorialLabel item={item}/><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{discipline(item.mode)}</span>}</div>
+   <div className="uem-story-copy"><div className="news-meta"><EditorialLabel item={item}/><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{modalityLabel(item.mode)}</span>}</div>
      <h3><button className="news-title" onClick={()=>onRead(item)}>{item.title}</button></h3>
      {variant!=='compact'&&<p>{item.summary}</p>}
      {variant==='hero'&&<button className="news-read" onClick={()=>onRead(item)}>Ler notícia completa <span aria-hidden="true">→</span></button>}
@@ -85,7 +85,7 @@ function NewsReader({item,onClose,onRead,...props}:NewsProps&{item:NewsItem|null
  return <dialog ref={dialog} className="news-reader" aria-labelledby="news-reader-title" onCancel={onClose} onClose={onClose}>
    {item&&<><div className="news-reader-top"><span>UEM <b>NEWS</b></span><button autoFocus aria-label="Fechar notícia" onClick={onClose}>Fechar ×</button></div>
      <NewsVisual {...props} item={item}/>
-     <div className="news-reader-copy"><div className="news-meta"><EditorialLabel item={item}/><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{discipline(item.mode)}</span>}</div>
+     <div className="news-reader-copy"><div className="news-meta"><EditorialLabel item={item}/><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{modalityLabel(item.mode)}</span>}</div>
        <h2 id="news-reader-title">{item.title}</h2><p className="news-deck">{item.summary}</p>
        {item.kind==='rumor'&&<p><strong>Credibilidade {item.credibility??'não avaliada'}</strong>{story?.rumor&&<> · Desfecho: {rumorLabels[story.rumor.status]}</>}</p>}
        {story?.rumor?.evidence&&<button onClick={()=>onRead(story.rumor!.evidence!)}>Abrir fato que esclareceu o rumor →</button>}
@@ -124,7 +124,7 @@ function RivalryArchive({careerId,onFixture}:{careerId:string;onFixture:(id:stri
    {error&&<p role="alert">Não foi possível consultar os confrontos.</p>}
    {open&&!rows&&!error&&<p role="status">Consultando resultados oficiais…</p>}
    {rows?.length===0&&<p>Nenhuma dupla tem pelo menos três confrontos oficiais e uma eliminatória registrada.</p>}
-   {rows?.map(row=><details key={row.id}><summary>{row.recent[0].names.join(' × ')} · {discipline(row.mode)} · Intensidade {row.score}/100</summary>
+   {rows?.map(row=><details key={row.id}><summary>{row.recent[0].names.join(' × ')} · {modalityLabel(row.mode)} · Intensidade {row.score}/100</summary>
      <p>Vitórias registradas: {row.wins[0]} × {row.wins[1]}. Eliminatórias pesam mais e resultados antigos perdem peso com o tempo.</p>
      <ul>{row.recent.map(match=><li key={match.id}>{formatCareerDay(match.day)} · {match.names[0]} {match.score[0]} × {match.score[1]} {match.names[1]}{' '}
        <button onClick={()=>onFixture(match.id)}>Ver confronto</button>
@@ -182,7 +182,7 @@ function NewsInbox({career,players,onNavigate,onFixture,onRecorded}:NewsProps&{o
    {!!inbox?.interviews.length&&<h3>Convites da imprensa</h3>}
    {inbox?.interviews.map(item=><details key={item.id} className="news-message-group">
      <summary>{item.question}</summary>
-     {item.mode&&<p>{discipline(item.mode)} · {formatCareerDay(item.day)}</p>}
+     {item.mode&&<p>{modalityLabel(item.mode)} · {formatCareerDay(item.day)}</p>}
      {Object.entries(interviewAnswers).map(([tone,quote])=><p key={tone}><button disabled={busy} onClick={()=>answer(item.id,tone as keyof typeof interviewAnswers)}>
        {interviewTones[tone as keyof typeof interviewAnswers]}</button> {quote}</p>)}
      <button disabled={busy} onClick={()=>answer(item.id,'ignore')}>Ignorar entrevista</button>
@@ -196,10 +196,10 @@ function WorldPopularity({world,country}:{world:DynamicWorld;country:string}){
  return <details className="panel">
    <summary>Popularidade competitiva</summary>
    <p>Os índices são atualizados na troca de temporada. A base inicial é 50.</p>
-   <table><thead><tr><th>Região</th><th>MOBA</th><th>Counter-Strike 2</th></tr></thead>
+   <table><thead><tr><th>Região</th>{modalityOptions.map(({value,label})=><th key={value} scope="col">{label}</th>)}</tr></thead>
      <tbody>{[...new Set(['Mundo',local,...world.popularity.map(row=>row.region)])].map(region=><tr key={region}>
        <th scope="row">{region}</th>
-       {(['MOBA','FPS'] as const).map(mode=><td key={mode}>{world.popularity.find(row=>row.mode===mode&&row.region===region)?.index??50} / 100</td>)}
+       {modalityOptions.map(({value:mode})=><td key={mode}>{world.popularity.find(row=>row.mode===mode&&row.region===region)?.index??50} / 100</td>)}
      </tr>)}</tbody>
    </table>
  </details>;
@@ -297,7 +297,7 @@ export function NewsPageView(props:NewsProps&{initialMessages?:boolean;initialAr
    </div>
    <div className="news-filters"><label>Pesquisar<input type="search" placeholder="Buscar título e conteúdo…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
      {channel==='public'&&<label>Tipo de publicação<select value={kind} onChange={e=>{setKind(e.target.value as NewsKind|'');setPage(0);}}><option value="">Todos os tipos</option>{Object.entries(newsKinds).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
-     <label>Modalidade<select value={mode} onChange={e=>{setMode(e.target.value);setPage(0);}}><option value="">Todas as modalidades</option>{[...new Set([...(available?.modes??[]),...(mode?[mode]:[])])].map(value=><option key={value} value={value}>{discipline(value)}</option>)}</select></label>
+     <label>Modalidade<select value={mode} onChange={e=>{setMode(e.target.value);setPage(0);}}><option value="">Todas as modalidades</option>{[...new Set([...(available?.modes??[]),...(mode?[mode]:[])])].map(value=><option key={value} value={value}>{modalityLabel(value)}</option>)}</select></label>
      <label>Organização<select value={organizationId} onChange={e=>{setOrganizationId(e.target.value);setScope(false);setPage(0);}}><option value="">Todas as organizações</option>{[...new Set([...(available?.organizations??[]),...(organizationId?[organizationId]:[])])].map(id=><option key={id} value={id}>{id==='career'?props.career.name:props.catalog?.organizations.find(org=>org.id===id)?.name??id}</option>)}</select></label>
      {hasFilters&&<button onClick={reset}>Limpar filtros</button>}
    </div>

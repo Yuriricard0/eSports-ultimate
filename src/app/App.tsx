@@ -29,7 +29,7 @@ import {budgets,difficulties,difficultyLabel,type Career} from '../game-core/car
 import type {SearchHit} from '../game-core/career-search';
 import {GlobalSearch} from './GlobalSearch';
 import {CareerDiagnostics} from './CareerDiagnostics';
-import {isMode,modalities} from '../game-core/modalities';
+import {competitionLabel,modalityLabel,modalityOptions} from '../game-core/modalities';
 import {observeSaveStatus,type SaveStatus} from '../game-core/save-status';
 import {initialize,listCareers,createCareer,exportCareers,exportCareer,listContracts,finishOffer,removeCareer,advanceDays,importCareers,exportGodotSource,saveIdentity,renameSave,listImportedPlayers,listWorldPlayers,setStarter} from '../persistence/repository';
 import {Players,money} from './Players';
@@ -92,7 +92,7 @@ export function App(){
  if(step===4&&catalog){
    try{
      const entry=startingEntry(catalog,form.country,form.mode);
-     entryPreview=form.mode==='FPS'?defaultCompetitionConfig.cs_regional.name:catalog.leagues.find(league=>league.id===entry.leagueId)?.name??'';
+     entryPreview=form.mode==='FPS'?competitionLabel(defaultCompetitionConfig.cs_regional.name):catalog.leagues.find(league=>league.id===entry.leagueId)?.name??'';
    }catch{entryPreview='';}
  }
  useEffect(()=>{initialize().then(listCareers).then(rows=>{setSaves(rows);setReady(true);}).catch(e=>setError(e.message));fetch('/data/real_teams_2026.json').then(r=>{if(!r.ok)throw Error('Falha ao carregar catálogo');return r.json();}).then(setCatalog).catch(e=>setError(e.message));},[]);
@@ -201,15 +201,15 @@ export function App(){
  screen==='wizard'?<main className="wizard"><h1>Nova carreira</h1><nav className="steps">{steps.map((s,i)=><span key={s} className={i===step?'active':''} aria-current={i===step?'step':undefined}><b>{i+1}</b>{s}</span>)}</nav><section className="panel"><h2>{steps[step]}</h2>
  {step===0&&<div className="fields"><label>Nome da organização<input maxLength={60} value={form.name} onChange={e=>update('name',e.target.value)} placeholder="Como sua organização será conhecida?"/></label><label>Sigla · até 3 letras<input maxLength={3} value={form.code} onChange={e=>update('code',e.target.value.replace(/[^a-z]/gi,'').toUpperCase().slice(0,3))} placeholder="UEM"/></label><label>País<select value={form.country} onChange={e=>update('country',e.target.value)}>{Object.entries(countries).map(([id,n])=><option value={id} key={id}>{n}</option>)}</select></label><label>Região<input readOnly value={countryRegions[form.country]??''}/></label></div>}
 
- {step===1&&<div className="choices modality-choices">{Object.keys(modalities).map(mode=><button key={mode} aria-pressed={form.mode===mode} className={form.mode===mode?'selected':''} onClick={()=>update('mode',mode)}>
+ {step===1&&<div className="choices modality-choices">{modalityOptions.map(({value:mode,label})=><button key={mode} aria-pressed={form.mode===mode} className={form.mode===mode?'selected':''} onClick={()=>update('mode',mode)}>
    <img src={'/assets/backgrounds/'+mode.toLowerCase()+'-final.png'} alt=""/>
-   <div className="modality-title"><strong>{mode}</strong><span>{mode==='MOBA'?'Estratégia e controle de mapa':'Mira e execução tática'}</span></div>
+   <div className="modality-title"><strong>{label}</strong><span>{mode==='MOBA'?'Estratégia e controle de mapa':'Mira e execução tática'}</span></div>
    <p>{mode==='MOBA'?'Top · Jungle · Mid · ADC · Support':'Entry · Support · AWPer · IGL · Lurker'}</p>
-   <span className="modality-action">{form.mode===mode?'Selecionado ✓':'Escolher '+mode}</span>
+   <span className="modality-action">{form.mode===mode?'Selecionado ✓':'Escolher '+label}</span>
  </button>)}</div>}
  {step===2&&<IdentityEditor value={draftIdentity} onChange={setDraftIdentity} code={form.code}/>}
  {step===3&&<div className="choices">{Object.entries(difficulties).map(([d,option])=><button key={d} aria-pressed={form.difficulty===d} className={form.difficulty===d?'selected':''} onClick={()=>update('difficulty',d)}><h3>{option.label}</h3><strong>{money(option.balance)} de caixa inicial</strong><p>{option.description}</p></button>)}</div>}
- {step===4&&<div className="identity"><Emblem identity={draftIdentity} code={form.code}/><div><h2>{form.name} · {form.code}</h2><p>{countries[form.country]} · {countryRegions[form.country]} · {isMode(form.mode)?modalities[form.mode].label:form.mode}</p><p>Dificuldade {difficultyLabel(form.difficulty)} · Caixa inicial {money(budgets[form.difficulty])}</p><p>Fundação em {formatCareerDay(1)}</p>
+ {step===4&&<div className="identity"><Emblem identity={draftIdentity} code={form.code}/><div><h2>{form.name} · {form.code}</h2><p>{countries[form.country]} · {countryRegions[form.country]} · {modalityLabel(form.mode)}</p><p>Dificuldade {difficultyLabel(form.difficulty)} · Caixa inicial {money(budgets[form.difficulty])}</p><p>Fundação em {formatCareerDay(1)}</p>
    {entryPreview?<><p><strong>Competição inicial:</strong> {entryPreview} · {form.mode==='FPS'?'Circuito aberto':'Divisão de desenvolvimento'}</p>
    <p>{form.mode==='FPS'?'Os resultados oficiais definem o ranking. As oito equipes elegíveis mais bem colocadas recebem vaga no Major da temporada seguinte.':'O título da divisão de entrada dá acesso à '+defaultCompetitionConfig[regionalLeague(form.country)].name+' na temporada seguinte.'}</p></>:<p role="status">Competição inicial indisponível para esta seleção.</p>}<p className="muted">Sua organização começa com o elenco vazio. Use o mercado para contratar agentes livres.</p></div></div>}
  </section><footer><button onClick={()=>step?setStep(step-1):setScreen('menu')}>← Voltar</button><button className="primary" disabled={!ready||busy||(step===4&&!entryPreview)||(step===0&&(!form.name.trim()||!form.code.trim()))} onClick={()=>step===4?start():setStep(step+1)}>{busy?'Salvando…':step===4?'Criar carreira':'Próximo →'}</button></footer></main>:
@@ -251,7 +251,7 @@ export function App(){
    {!saves.length&&<p>Nenhuma carreira criada ainda.</p>}
    {saves.map(c=><article className="save-card" key={c.id}>
      <button className="save-row" aria-label={'Abrir carreira '+c.name} onClick={()=>{setPendingDeletion(null);openCareer(c);}}>
-       {emblem(c)}<div><h2>{c.saveName||c.name}</h2><p>{c.saveName?c.name+' · ':''}{c.mode} · {difficultyLabel(c.difficulty)} · Dia {c.day}</p><small>{c.createdVersion?`Criada na v${c.createdVersion}`:'Versão anterior'}</small></div><strong>{money(c.balance)} →</strong>
+       {emblem(c)}<div><h2>{c.saveName||c.name}</h2><p>{c.saveName?c.name+' · ':''}{modalityLabel(c.mode)} · {difficultyLabel(c.difficulty)} · Dia {c.day}</p><small>{c.createdVersion?`Criada na v${c.createdVersion}`:'Versão anterior'}</small></div><strong>{money(c.balance)} →</strong>
      </button>
      <button disabled={busy||deleting} aria-label={'Renomear save '+c.name} onClick={()=>{setPendingDeletion(null);setRenameDraft({id:c.id,name:c.saveName||c.name});}}>Renomear</button>
      <button className="delete-save" aria-label={'Excluir carreira '+c.name} disabled={deleting} onClick={()=>{setRenameDraft(null);setPendingDeletion(c);}}>Excluir</button>

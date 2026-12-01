@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import type {Player} from '../game-core/recruitment';
@@ -82,7 +83,7 @@ export function Finances({career,players,onUpdated,onCalendar,onShop}:{career:Ca
      </>}
      {tab==='Planejamento'&&<>
      {cashChart}
-     {study&&<section className="panel"><h2>Viabilidade de expansão para {target==='FPS'?'CS2':'MOBA'}</h2>
+     {study&&<section className="panel"><h2>Viabilidade de expansão para {modalityLabel(target)}</h2>
        <p><strong>{study.viable?'Há margem inicial para estudar a expansão.':'Adie a expansão e reforce o caixa.'}</strong></p>
        <p>Custo inicial estimado {money(study.initial)} · Equipamentos {money(study.equipment)} · Instalações {money(study.infrastructure)}</p>
        <p>Folha adicional de cinco atletas {money(study.payroll)} por mês · Reserva de três meses {money(study.reserve)}.</p>
@@ -102,7 +103,7 @@ export function Finances({career,players,onUpdated,onCalendar,onShop}:{career:Ca
        <h3>Propostas disponíveis</h3>{!offers.length&&<p>Nenhuma proposta disponível neste momento. Novas oportunidades são verificadas a cada ciclo de 30 dias.</p>}
        <div className="finance-cards">{offers.map(s=><article key={s.id}><SponsorName offer={s}/><p><strong>{sponsorValue(s)}</strong> · {s.duration} dias</p>
          {sponsorKit(s.id)&&<p>Equipamentos entregues na assinatura. Valor de referência de {money(sponsorKitCount(s.id)*(equipmentCatalog.find(item=>item.mode===career.mode&&item.tier===4)?.price??0))}, calculado com kits Elite.</p>}
-         {sponsorSpecialty(s.id)&&<p>{sponsorSpecialty(s.id)?.sector} · {sponsorSpecialty(s.id)?.mode==='FPS'?'CS2':sponsorSpecialty(s.id)?.mode??sponsorSpecialty(s.id)?.region}</p>}
+         {sponsorSpecialty(s.id)&&<p>{sponsorSpecialty(s.id)?.sector} · {modalityLabel(sponsorSpecialty(s.id)?.mode??sponsorSpecialty(s.id)?.region??'')}</p>}
          <p>Reputação mínima {s.min_reputation} · Proposta até {formatCareerDay(s.expires_day)}</p>
          <button className="primary" disabled={busy||active.length>=2||data.reputation<s.min_reputation} onClick={()=>{
            if(!window.confirm(`Assinar com ${s.company} por ${s.duration} dias? O contrato ocupa uma vaga de patrocínio.`))return;

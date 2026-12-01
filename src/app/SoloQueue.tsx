@@ -1,3 +1,4 @@
+import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import {formatCareerDay} from '../game-core/calendar';
 import {countryRegions} from '../game-core/countries';
@@ -10,7 +11,6 @@ import {attributeLabels,roleNames} from './player-labels';
 import {RankedHistory} from './RankedWatch';
 
 const regions=new Intl.DisplayNames(['pt-BR'],{type:'region'});
-const modeName=(mode:string)=>mode==='FPS'?'CS2':'MOBA';
 
 export function SoloQueueSeasons({careerId,day,players,mode,onPlayer}:{
  careerId:string;day:number;players:Player[];mode:string;onPlayer:(player:Player)=>void;
@@ -39,7 +39,7 @@ export function SoloQueueSeasons({careerId,day,players,mode,onPlayer}:{
    {error&&<p role="alert">{error}</p>}
    {season?<p>Temporada atual · {formatCareerDay(season.start_day)} a {formatCareerDay(season.end_day)}. A pontuação passa por um ajuste parcial entre temporadas.</p>:
      data&&<p>A primeira temporada começa no próximo avanço do calendário.</p>}
-   <details><summary>Destaques semanais · {modeName(mode)}</summary>
+   <details><summary>Destaques semanais · {modalityLabel(mode)}</summary>
      {comparison?<p>{formatCareerDay(comparison.from)} a {formatCareerDay(comparison.to)}</p>:<p>Aguardando dois registros semanais da mesma temporada.</p>}
      {comparison&&!climbers.length&&<p>Nenhuma subida registrada neste período.</p>}
      {!!climbers.length&&<ol>{climbers.map(row=>{
@@ -51,7 +51,7 @@ export function SoloQueueSeasons({careerId,day,players,mode,onPlayer}:{
      <label>Temporada <select value={selected} onChange={event=>setSelected(event.target.value)}>
        <option value="">Selecione</option>{data.seasons.filter(row=>row.closed).map(row=><option key={row.start_day} value={row.start_day}>{formatCareerDay(row.start_day)} a {formatCareerDay(row.end_day)}</option>)}
      </select></label>
-     {archive&&<details open><summary>{modeName(mode)} · {archive[mode]?.length??0} atletas</summary>
+     {archive&&<details open><summary>{modalityLabel(mode)} · {archive[mode]?.length??0} atletas</summary>
        <ol>{archive[mode]?.map(([id,position,points])=><li key={id}>#{position} · {names.get(id)?.nickname??'Atleta '+id} · {points.toLocaleString('pt-BR')} pts</li>)}</ol>
      </details>}
    </details>}
@@ -82,7 +82,7 @@ export function ScoutingReports({players,history,onPlayer}:{players:Player[];his
  return <section className="panel solo-queue-panel">
    <h2>Central de scouting</h2>
    <div className="world-filters">
-     <label>Modalidade<select value={mode} onChange={event=>setMode(event.target.value)}><option value="">Todas</option><option value="MOBA">MOBA</option><option value="FPS">CS2</option></select></label>
+     <label>Modalidade<select value={mode} onChange={event=>setMode(event.target.value)}><option value="">Todas</option>{modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}</select></label>
      <label>Região<select value={region} onChange={event=>setRegion(event.target.value)}><option value="">Todas</option>
        {[...new Set(reports.map(row=>regionOf(row.player)))].sort().map(value=><option key={value}>{value}</option>)}
      </select></label>

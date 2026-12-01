@@ -1,3 +1,4 @@
+import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {MarketNegotiations} from './MarketNegotiations';
 import {Loans} from './Loans';
 import {RankedHistory} from './RankedWatch';
@@ -242,7 +243,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
       }
       <input aria-label="Buscar jogador" placeholder="Buscar nome, nickname ou organização…" value={search} onChange={event=>{setSearch(event.target.value);setPage(0);}}/>
       {(view==='players'||rankedView||view==='market')&&<select aria-label="Modalidade" value={mode} onChange={event=>{setMode(event.target.value);setRole('');setPage(0);}}>
-        {!rankedView&&<option value="">Todas as modalidades</option>}<option value="MOBA">League of Legends</option><option value="FPS">Counter-Strike 2</option>
+        {!rankedView&&<option value="">Todas as modalidades</option>}{modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}
       </select>}
       {view==='market'&&<select aria-label="Situação contratual" value={availability} onChange={e=>{setAvailability(e.target.value);setPage(0);}}><option value="">Livres e contratados</option><option value="free">Agentes livres</option><option value="club">Contratados por clubes</option></select>}
       {rankedView&&<select aria-label="País da ranked" value={country} onChange={event=>{setCountry(event.target.value);setPage(0);}}>
@@ -277,12 +278,12 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     {comparing&&selected.length===2&&<section className="panel profile-panel" aria-label="Comparação de jogadores">
       <div className="profile-heading"><h2>Comparação</h2><button onClick={()=>setComparing(false)}>Fechar comparação</button></div>
       <div className="player-table"><table>
-        <thead><tr><th>Atributo</th>{selected.map(player=><th key={player.id}><PlayerPortrait index={player.portraitIndex}/><br/>{player.nickname} · {player.mode}</th>)}</tr></thead>
+        <thead><tr><th>Atributo</th>{selected.map(player=><th key={player.id}><PlayerPortrait index={player.portraitIndex}/><br/>{player.nickname} · {modalityLabel(player.mode)}</th>)}</tr></thead>
         <tbody>
           <tr><th scope="row">Overall</th>{selected.map(player=><td key={player.id}>{Math.round(player.overall)}</td>)}</tr>
           <tr><th scope="row">Potencial estimado</th>{selected.map(player=><td key={player.id}>{player.estimateLow===null?'—':`${player.estimateLow}–${player.estimateHigh}`}</td>)}</tr>
           {[...new Set(selected.flatMap(player=>Object.keys(player.attributes)))].map(key=><tr key={key}>
-            <th scope="row">{attributeLabels[key.split('_').slice(1).join('_')]??key}{selected[0].mode!==selected[1].mode?' · '+key.split('_')[0].toUpperCase():''}</th>
+            <th scope="row">{attributeLabels[key.split('_').slice(1).join('_')]??key}{selected[0].mode!==selected[1].mode?' · '+modalityLabel(key.split('_')[0].toUpperCase()):''}</th>
             {selected.map(player=><td key={player.id}>{key in player.attributes?Math.round(player.attributes[key]):'—'}</td>)}
           </tr>)}
         </tbody>
@@ -321,7 +322,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
           {rankedView&&watchedIds.has(player.id)&&<details className="ranked-watch-details"><summary>Histórico de scouting</summary>
             <RankedHistory history={watch?.history.filter(row=>row.player_id===player.id)??[]} currentPosition={watchOnly||!country?rankById.get(player.id):undefined}/>
           </details>}
-          <span className="muted">{player.mode}</span><strong>OVR {Math.round(player.overall)}</strong>
+          <span className="muted">{modalityLabel(player.mode)}</span><strong>OVR {Math.round(player.overall)}</strong>
           {risingView&&<span>+{gains.get(player.id)!.toLocaleString('pt-BR')} OVR recente</span>}
           <span className="muted">{player.estimateLow!==null?`POT. ${player.estimateLow}–${player.estimateHigh}`:'POT. —'}</span>
           {view==='players'&&<label className="compare-choice">
@@ -357,7 +358,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     {market&&<section className="panel market-quick">
       <h2>Perfil do jogador</h2>
       {quick?<><div className="market-quick-portrait"><PlayerPortrait index={quick.portraitIndex}/></div>
-        <h3>{quick.nickname}</h3><p>{quick.mode} · {roleNames[quick.role]} · OVR {Math.round(quick.overall)}</p>
+        <h3>{quick.nickname}</h3><p>{modalityLabel(quick.mode)} · {roleNames[quick.role]} · OVR {Math.round(quick.overall)}</p>
         <p>{quickContract?'Sua organização':quick.organization?organizations[quick.organization]??quick.organization:quick.status==='retired'?'Aposentado':quick.status==='ranked'?'Ranked · amador':'Agente livre'}</p>
         {!quickContract&&!quick.status&&<p>{quick.organization?'Valor estimado '+money(transferValue(quick)):'Sem taxa de transferência'}</p>}
         <p>{quickContract?.end_day?'Contrato até '+formatCareerDay(quickContract.end_day):quickContract||quick.organization?'Vencimento contratual indisponível':'Sem vínculo ativo conhecido'}</p>

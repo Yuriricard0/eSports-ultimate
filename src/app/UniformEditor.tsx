@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import type {Career} from '../game-core/career';
 import type {Identity} from '../game-core/identity';
@@ -38,7 +39,7 @@ export function UniformEditor({career,onUpdated}:{career:Career;onUpdated:(caree
    try{await action();}catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
  };
  return <section className="panel uniform-editor">
-   <header className="equipment-heading"><div><h1>Editor de Uniformes</h1><p>{career.name} · {career.mode==='FPS'?'CS2':'MOBA'}</p></div></header>
+   <div className="equipment-heading"><div><h1>Editor de Uniformes</h1><p>{career.name} · {modalityLabel(career.mode)}</p></div></div>
    <nav className="event-tabs" aria-label="Versão do uniforme">
      <button aria-pressed={variant==='home'} onClick={()=>setVariant('home')}>Principal</button>
      <button aria-pressed={variant==='away'} onClick={()=>setVariant('away')}>Alternativa</button>

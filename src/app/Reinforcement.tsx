@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import type {Mode} from '../game-core/attributes';
 import type {Career} from '../game-core/career';
 import {defaultIdentity} from '../game-core/identity';
@@ -11,7 +12,6 @@ import type {CSSProperties} from 'react';
 
 const money=(value:number)=>'$ '+(value/100).toLocaleString('pt-BR',{maximumFractionDigits:2});
 const rating=(value:number)=>value.toLocaleString('pt-BR',{maximumFractionDigits:1});
-const modeName=(mode:string)=>mode==='FPS'?'CS2':mode;
 const valueOrUnavailable=(value:number|null)=>value===null?'Indisponível':rating(value);
 const regions=new Intl.DisplayNames(['pt-BR'],{type:'region'});
 
@@ -22,7 +22,7 @@ export function ReinforcementPreview({career,players,contracts,player,offer}:{
  if(!result)return null;
  const delta=result.currentOverall===null||result.projectedOverall===null?null:result.projectedOverall-result.currentOverall;
  return <details className="reinforcement-preview">
-   <summary>Simular reforço · {modeName(player.mode)}</summary>
+   <summary>Simular reforço · {modalityLabel(player.mode)}</summary>
    <div className="reinforcement-lineups">
      <section aria-label="Elenco atual">
        <h3>Elenco atual</h3>
@@ -67,7 +67,7 @@ export function SigningPresentation({career,player,onClose}:{career:Career;playe
    <div className="signing-copy">
      <div className="signing-club"><Emblem identity={identity} code={career.code}/><strong>{career.name}</strong></div>
      <h2>{player.nickname}</h2>
-     <p>{country} · {roleNames[player.role]??player.role} · {modeName(player.mode)} · OVR {rating(player.overall)}</p>
+     <p>{country} · {roleNames[player.role]??player.role} · {modalityLabel(player.mode)} · OVR {rating(player.overall)}</p>
      <button onClick={onClose}>Continuar para o mercado</button>
    </div>
  </section>;

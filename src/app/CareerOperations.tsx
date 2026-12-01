@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import {formatCareerDay} from '../game-core/calendar';
@@ -44,7 +45,7 @@ export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUp
      <form onSubmit={event=>{event.preventDefault();void submit(async()=>{
        setDraft(await saveTravelPolicy(career.id,{...draft,budget:Math.round(Number(budget)*100)}));
      },'Permissões atualizadas.');}}>
-       <label>Viagens · {career.mode==='FPS'?'CS2':'MOBA'}<select value={draft.mode} onChange={event=>setDraft({...draft,mode:event.target.value as TravelPolicy['mode']})}>
+       <label>Viagens · {modalityLabel(career.mode)}<select value={draft.mode} onChange={event=>setDraft({...draft,mode:event.target.value as TravelPolicy['mode']})}>
          <option value="manual">Manual</option><option value="recommend">Recomendação</option><option value="automatic" disabled={!state.logisticsReady}>Automático</option>
        </select></label>
        <label>Padrão preferido<select value={draft.standard} onChange={event=>setDraft({...draft,standard:event.target.value as Trip['standard']})}>

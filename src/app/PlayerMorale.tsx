@@ -22,7 +22,7 @@ export function PlayerMorale({careerId,playerId,day}:{careerId?:string;playerId:
    {evidence&&<>
      <p>Últimos {moraleEvidenceDays} dias da carreira.</p>
      {evidence.wins+evidence.losses>0||evidence.events.length>0?<ul>
-       {evidence.wins+evidence.losses>0&&<li>Resultados disputados · {evidence.wins} vitórias e {evidence.losses} derrotas em mapas, jogos de MOBA ou amistosos. Vitórias favorecem a moral e derrotas pesam contra ela.</li>}
+       {evidence.wins+evidence.losses>0&&<li>Resultados disputados · {evidence.wins} vitórias e {evidence.losses} derrotas em séries oficiais ou amistosos. Vitórias favorecem a moral e derrotas pesam contra ela.</li>}
        {evidence.events.map(event=><li key={event.day}>{formatCareerDay(event.day)} · Variação de motivação registrada ({event.delta>0?'+':''}{event.delta.toLocaleString('pt-BR')} pontos).</li>)}
      </ul>:<p>Nenhum fator individual registrado no período.</p>}
    </>}

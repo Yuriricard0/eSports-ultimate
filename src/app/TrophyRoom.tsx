@@ -1,3 +1,4 @@
+import {competitionLabel,modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useMemo,useState} from 'react';
 import type {Career} from '../game-core/career';
 import {competitionTitles,type Championship} from '../game-core/competition-history';
@@ -42,7 +43,7 @@ export function TitleCelebration({title,edition,season,close}:{title:Championshi
  const mvp=title.honors.find(row=>row.kind==='MVP da final');
  return <section className={'trophy-ceremony panel '+(edition.key==='moba_world'||edition.prestige==='Major'?'trophy-ceremony-world':'')} role="status" aria-label="Cerimônia de campeão">
    <TrophyArt event={edition}/>
-   <div><span className="event-kicker">{edition.name} · {season.year}</span>
+   <div><span className="event-kicker">{competitionLabel(edition.name)} · {season.year}</span>
      <ChampionBadge team={title.champion}/><h2>{title.champion.name} conquista o título</h2>
      {title.champion.uniform&&<Jersey uniform={title.champion.uniform} code={title.champion.code} identity={title.champion.identity}/>}
      {title.runnerUp&&score&&<p>{title.champion.name} {score.join(' × ')} {title.runnerUp.name}</p>}
@@ -60,8 +61,8 @@ function TitleDetails({win,openFixture}:{win:Title;openFixture:(id:string)=>void
  const final=route.find(game=>game.id===history.finalId);
  return <article className="trophy-details">
    <div className="trophy-display panel"><TrophyArt event={edition}/><div>
-     <ChampionBadge team={history.champion}/><h2>{edition.name}</h2>
-     <p>{edition.mode==='FPS'?'CS2':'MOBA'} · {edition.prestige} · {season.year}</p>
+     <ChampionBadge team={history.champion}/><h2>{competitionLabel(edition.name)}</h2>
+     <p>{modalityLabel(edition.mode)} · {edition.prestige} · {season.year}</p>
      <p>{history.champion.name} · Campeã em {formatCareerDay(history.day)}</p>
      {history.runnerUp&&<p>Adversária da final · {history.runnerUp.name}</p>}
      {final?.result&&<button onClick={()=>openFixture(final.id)}>Ver decisão · {final.result.score.join(' × ')}</button>}
@@ -97,7 +98,7 @@ export function TrophyRoom({career,onOpenFixture}:{career:Career;onOpenFixture:(
    {state&&<>
      <div className="trophy-totals"><div><strong>{titles.length}</strong> Títulos</div><div><strong>{local}</strong> Regionais</div><div><strong>{titles.length-local}</strong> Internacionais</div></div>
      <div className="world-filters trophy-filters">
-       <label>Modalidade<select value={mode} onChange={event=>{setMode(event.target.value);setSelected('');}}><option value="">Todas</option><option value="MOBA">MOBA</option><option value="FPS">CS2</option></select></label>
+       <label>Modalidade<select value={mode} onChange={event=>{setMode(event.target.value);setSelected('');}}><option value="">Todas</option>{modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}</select></label>
        <label>Prestígio<select value={prestige} onChange={event=>{setPrestige(event.target.value);setSelected('');}}><option value="">Todos</option><option>Regional</option><option>Internacional</option><option>Major</option></select></label>
        <label>Temporada<select value={season} onChange={event=>{setSeason(Number(event.target.value));setSelected('');}}><option value={0}>Todas</option>{state.seasons.map(item=><option key={item.number} value={item.number}>{item.year}</option>)}</select></label>
      </div>
@@ -111,8 +112,8 @@ export function TrophyRoom({career,onOpenFixture}:{career:Career;onOpenFixture:(
        const spotlight=index===0;
        return <button key={edition.key} className={spotlight?'trophy-card trophy-spotlight':'trophy-card'} onClick={()=>setSelected(edition.id)}>
          <span className="trophy-card-stage"><TrophyArt event={edition}/></span>
-         <span className="trophy-card-caption"><small>{edition.mode==='FPS'?'CS2':'MOBA'} · {edition.prestige}</small>
-           <strong>{edition.name}</strong><span>{wins.length===1?season.year:wins.length+' títulos · '+season.year+' mais recente'}</span>
+         <span className="trophy-card-caption"><small>{modalityLabel(edition.mode)} · {edition.prestige}</small>
+           <strong>{competitionLabel(edition.name)}</strong><span>{wins.length===1?season.year:wins.length+' títulos · '+season.year+' mais recente'}</span>
            {spotlight?<span className="trophy-open">Ver conquista <span aria-hidden="true">↗</span></span>:<b aria-hidden="true">↗</b>}</span>
        </button>;
      })}</div>}

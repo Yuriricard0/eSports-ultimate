@@ -1,3 +1,4 @@
+import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {useMemo,type CSSProperties} from 'react';
 import {fixtureStageName,standings,type Competition,type Fixture,type Season} from '../game-core/competitions';
 import {registrationDeadline} from '../game-core/competition-registration';
@@ -18,7 +19,7 @@ const identities:Record<string,[string,string,string]>={
  br_cup:['#bbdd87','shield','Copa do Brasil'],na_cup:['#aacfff','shield','Copa Norte-Americana'],
 };
 export function eventTheme(event:Competition){
- return identities[event.key]??(event.prestige==='Regional'?['#a3b1c7','entry',event.name]:['#ebca85','orbit',event.name]);
+ return identities[event.key]??(event.prestige==='Regional'?['#a3b1c7','entry',competitionLabel(event.name)]:['#ebca85','orbit',competitionLabel(event.name)]);
 }
 export function eventStatus(event:Competition,day:number){
  return event.champion?'Concluída':day<event.startDay||!event.fixtures.length?'Em breve':'Em andamento';
@@ -62,8 +63,8 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
    <button onClick={back}>← Portal de Competições</button>
    <header className={'event-hero '+(edition.prestige==='Regional'?'event-hero-local':'')}>
      <div><span className="event-kicker">{edition.prestige} · {edition.region}</span>
-       <h1>{edition.name}</h1>
-       <p>{edition.mode==='FPS'?'CS2':'MOBA'} · Temporada {season.year} · {eventStatus(edition,day)}</p>
+       <h1>{competitionLabel(edition.name)}</h1>
+       <p>{modalityLabel(edition.mode)} · Temporada {season.year} · {eventStatus(edition,day)}</p>
        <p>{formatCareerDay(edition.startDay)} a {formatCareerDay(edition.endDay)}</p>
      </div>
      <EventMark event={edition}/>
@@ -122,13 +123,13 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
      {edition.qualification&&<p>{edition.qualification}</p>}
      {edition.qualifierSource&&<p>Quatro vagas pela classificatória aberta e quatro por convite. A campeã conquista vaga na Liga Internacional.</p>}
      {edition.key==='cs_regional'&&season.editions.some(event=>event.qualifierSource===edition.key)&&<p>Os quatro semifinalistas avançam para a classificatória fechada.</p>}
-     {edition.qualifierTarget&&edition.key!=='cs_closed'&&<p>A campeã conquista vaga em {season.editions.find(event=>event.key===edition.qualifierTarget)?.name}.</p>}
+     {edition.qualifierTarget&&edition.key!=='cs_closed'&&<p>A campeã conquista vaga em {competitionLabel(season.editions.find(event=>event.key===edition.qualifierTarget)?.name??'')}.</p>}
      {edition.doubleElimination&&<p>{edition.doubleElimination.rules.grandFinal==='reset'?'Se a chave inferior vencer a primeira final, haverá uma segunda série.':'A grande final é disputada em série única.'}</p>}
      {(edition.openingStage||edition.format==='league')&&<p>Vitórias, saldo de mapas, {edition.stageRules?.tieBreak==='opponent-wins'?'vitórias dos adversários':'confronto entre empatados'} e ID determinam a ordem.</p>}
      {edition.leagueFormat?.splits===2&&<p>As duas etapas acumulam três pontos por vitória.</p>}
      {edition.format==='league'&&<p>Fase regular em {(edition.leagueFormat?.regularSeries??[1]).map(n=>'MD'+n).join(' e ')}. As quatro primeiras equipes avançam aos playoffs.</p>}
      {season.rosterRegistration&&edition.participants.some(team=>team.id==='career')&&<p>Prazo de inscrição do elenco · {formatCareerDay(registrationDeadline(edition))}. {edition.registration?`Lista fechada com ${edition.registration.players.length} atletas.`:'Titulares e reservas com vínculo ativo no prazo serão inscritos.'}</p>}
-     {edition.importRegion&&<p>Limite de dois importados na escalação de MOBA.</p>}
+     {edition.importRegion&&<p>Limite de dois importados na escalação.</p>}
      {edition.internationalSlots&&<ul>{Object.entries(edition.internationalSlots).map(([key,count])=><li key={key}>{season.editions.find(row=>row.key===key)?.region??key} · {count} {count===1?'vaga':'vagas'}</li>)}</ul>}
    </section>}
  </div>;

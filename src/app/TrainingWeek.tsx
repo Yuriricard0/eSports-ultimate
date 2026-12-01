@@ -1,3 +1,4 @@
+import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -14,7 +15,6 @@ import {attributeLabels} from './player-labels';
 
 const weekdays=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
 const weekday=(day:number)=>weekdays.format(new Date(Date.UTC(2027,2,14+day)));
-const modeName=(mode:string)=>mode==='FPS'?'CS2':mode;
 
 export function TrainingWeek({career,players,contracts,training,onUpdated}:{
  career:Career;players:Player[];contracts:Contract[];training:PlayerTraining[];onUpdated:(career:Career)=>Promise<void>;
@@ -85,7 +85,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
      <div><button disabled={busy||week<=-8||start<=7} onClick={()=>{setWeek(week-1);setEditing(null);}}>Semana anterior</button>
        <button disabled={busy||week>=12} onClick={()=>{setWeek(week+1);setEditing(null);}}>Próxima semana</button></div>
    </div>
-   <p>{formatCareerDay(Math.max(1,start))} a {formatCareerDay(Math.max(1,start+6))} · {modeName(mode)} · {load.heavy} dias ou eventos de alta carga · {load.recovery} recuperações</p>
+   <p>{formatCareerDay(Math.max(1,start))} a {formatCareerDay(Math.max(1,start+6))} · {modalityLabel(mode)} · {load.heavy} dias ou eventos de alta carga · {load.recovery} recuperações</p>
    {!!load.reasons.length&&<aside className="training-load"><strong>Alerta de carga</strong><ul>{load.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul></aside>}
    {error&&<p role="alert">{error}</p>}
    {!data&&!error&&<p role="status">Carregando planejamento…</p>}
@@ -98,7 +98,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
        const blocked=officialEvents.some(row=>row.mode===mode);
        return <article key={day} className={day===career.day?'training-today':undefined}>
          <h3>{weekday(day)}</h3><time>{formatCareerDay(day)}</time>
-         {officialEvents.map(row=><p key={row.kind+row.fixture}>{modeName(row.mode)} · {row.name} · {row.done?'Realizado':'Agendado'}</p>)}
+         {officialEvents.map(row=><p key={row.kind+row.fixture}>{modalityLabel(row.mode)} · {competitionLabel(row.name)} · {row.done?'Realizado':'Agendado'}</p>)}
          {event?<><p><strong>{activityNames[event.kind]}</strong> · {intensityNames[event.intensity]}</p>
            <p>{event.done?'Realizado':blocked?'Conflito com partida':day<career.day?'Não realizado':'Planejado'}</p>
            {event.opponentName&&<p>Adversário · {event.opponentName}</p>}
@@ -157,7 +157,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
        <button disabled={busy||!modelId} onClick={()=>void run(async()=>{await updateTrainingModel(career.id,modelId,'delete');setModelId('');})}>Excluir modelo</button>
      </details>
      <details><summary>Condições de treinamento e recomendações</summary>
-       {[{name:modeName(mode),squad:roster,facility:'training'},{name:'Academy',squad:academy,facility:'academy'}].map(group=>{
+       {[{name:modalityLabel(mode),squad:roster,facility:'training'},{name:'Academy',squad:academy,facility:'academy'}].map(group=>{
          const ids=new Set(group.squad.map(player=>player.id));
          const focus=[...new Set(group.squad.map(player=>trainingNames[training.find(row=>row.player_id===player.id)?.focus??'balanced']))];
          return <section key={group.name}>
@@ -174,7 +174,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
      </details>
      <details><summary>Histórico de scrims</summary>
        {data.events.some(row=>row.kind==='scrim'&&row.result)?<ul>{data.events.filter(row=>row.kind==='scrim'&&row.result).slice().reverse().map(row=><li key={row.mode+':'+row.day}>
-         {formatCareerDay(row.day)} · {modeName(row.mode)} · {row.opponentName??row.opponent} · {row.result!.score.join(' × ')}
+         {formatCareerDay(row.day)} · {modalityLabel(row.mode)} · {row.opponentName??row.opponent} · {row.result!.score.join(' × ')}
        </li>)}</ul>:<p>Nenhuma scrim realizada.</p>}
      </details>
    </>}

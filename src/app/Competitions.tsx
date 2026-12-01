@@ -1,3 +1,4 @@
+import {competitionLabel,modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import {optionalEventConflicts,optionalEventDays,regionalLeague,standings,type CompetitionConfig,type Season,type StageRules} from '../game-core/competitions';
@@ -71,7 +72,7 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
        {!!state.seasons.length&&<div className="world-filters"><label>Temporada<select value={season?.number} onChange={e=>{setYear(Number(e.target.value));setEdition('');}}>
          {state.seasons.map(s=><option key={s.number} value={s.number}>{s.year} · Temporada {s.number}</option>)}
        </select></label>
-       <label>Modalidade<select value={mode} onChange={e=>setMode(e.target.value)}><option value="">Todas</option><option value="MOBA">MOBA</option><option value="FPS">CS2</option></select></label>
+       <label>Modalidade<select value={mode} onChange={e=>setMode(e.target.value)}><option value="">Todas</option>{modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}</select></label>
        <label>Região<select value={region} onChange={e=>setRegion(e.target.value)}><option value="">Todas</option>{regions.map(item=><option key={item}>{item}</option>)}</select></label>
        </div>}
      </section>
@@ -80,11 +81,11 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
          <button key={item} aria-pressed={section===item} onClick={()=>setSection(item)}>{item}</button>)}</nav>
        <div className="event-cards">{visible.map(event=><article key={event.id} className="event-card">
          <button className="event-card-main" onClick={()=>setEdition(event.id)}><EventMark event={event}/>
-           <span><small>{event.mode==='FPS'?'CS2':'MOBA'} · {event.prestige} · {event.region}</small><strong>{event.name}</strong>
+           <span><small>{modalityLabel(event.mode)} · {event.prestige} · {event.region}</small><strong>{competitionLabel(event.name)}</strong>
              <small>{eventStatus(event,career.day)} · {formatCareerDay(event.startDay)}</small>
              {event.champion&&<small>Campeã · {event.participants.find(team=>team.id===event.champion)?.name??event.champion}</small>}
            </span></button>
-         <button className="event-card-star" aria-label={'Favoritar '+event.name} aria-pressed={favorites.includes(event.key)} onClick={()=>toggleFavorite(event.key)}>
+         <button className="event-card-star" aria-label={'Favoritar '+competitionLabel(event.name)} aria-pressed={favorites.includes(event.key)} onClick={()=>toggleFavorite(event.key)}>
            {favorites.includes(event.key)?'★':'☆'}
          </button>
        </article>)}</div>
@@ -108,12 +109,12 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
          const enrolled=event.participants.some(team=>team.id==='career');
          const open=career.day>=window.opens&&career.day<=window.closes;
          return [<article key={event.id} className="panel">
-           <h3>{event.name}</h3>
+           <h3>{competitionLabel(event.name)}</h3>
            <p>{event.prestige} · {money(event.prize)} para o campeão</p>
            <p>Torneio de {formatCareerDay(event.startDay)} a {formatCareerDay(event.endDay)}.</p>
            <p>Inscrições de {formatCareerDay(window.opens)} a {formatCareerDay(window.closes)}.</p>
            <p>{window.requirement}</p>
-           {event.qualifierTarget&&<p>O campeão conquista vaga em {season.editions.find(edition=>edition.key===event.qualifierTarget)?.name}.</p>}
+           {event.qualifierTarget&&<p>O campeão conquista vaga em {competitionLabel(season.editions.find(edition=>edition.key===event.qualifierTarget)?.name??'')}.</p>}
            <p>{enrolled?'Inscrição confirmada.':!window.eligible?'Organização inelegível nesta temporada.':career.day<window.opens?'Inscrições em breve.':open?'Inscrições abertas.':'Inscrições encerradas.'}</p>
            {!!conflicts.length&&<p>Conflito com {conflicts.map(item=>item.name).join(', ')}.</p>}
            {!!trainingConflicts.length&&<p>Treinamento marcado em {trainingConflicts.map(item=>formatCareerDay(item.day)).join(', ')}.</p>}
@@ -135,7 +136,7 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
      {!state.awards.length&&<p>Nenhum campeonato concluído.</p>}
      {!!state.awards.length&&<div className="player-table"><table><thead><tr><th>Temporada</th><th>Campeonato</th><th>Campeão</th><th>Prestígio</th><th>Premiação</th></tr></thead><tbody>{state.awards.slice(activeAwardPage*awardPageSize,(activeAwardPage+1)*awardPageSize).map(award=>{
        const old=state.seasons.find(s=>s.number===award.season),competition=old?.editions.find(e=>e.id===award.competition_id);
-       return <tr key={award.season+award.competition_id} className={award.team_id==='career'?'own-team':''}><td>{old?.year??award.season}</td><td>{competition?<button onClick={()=>setEdition(competition.id)}>{award.name}</button>:award.name}</td><td>{competition?.participants.find(p=>p.id===award.team_id)?.name??award.team_id}</td><td>{award.prestige}</td><td>{money(award.prize)}</td></tr>;
+       return <tr key={award.season+award.competition_id} className={award.team_id==='career'?'own-team':''}><td>{old?.year??award.season}</td><td>{competition?<button onClick={()=>setEdition(competition.id)}>{competitionLabel(award.name)}</button>:competitionLabel(award.name)}</td><td>{competition?.participants.find(p=>p.id===award.team_id)?.name??award.team_id}</td><td>{award.prestige}</td><td>{money(award.prize)}</td></tr>;
      })}</tbody></table></div>}
      {awardPages>1&&<footer aria-label="Páginas do histórico de títulos">
        <button disabled={activeAwardPage===0} onClick={()=>setAwardPage(activeAwardPage-1)}>Anterior</button>
@@ -157,7 +158,7 @@ function RankingPanel({rankings,mode}:{rankings:NonNullable<CompetitionState['ra
    return gain===0?'—':gain>0?'↑ '+gain:'↓ '+Math.abs(gain);
  };
  return <section className="panel">
-   <h2>Ranking competitivo · {mode==='FPS'?'CS2':'MOBA'}</h2>
+   <h2>Ranking competitivo · {modalityLabel(mode)}</h2>
    <p className="muted">Pontos por colocação em campeonatos concluídos, com peso pelo nível e tamanho do torneio e redução com o tempo.</p>
    <p className="muted">O ranking mede resultados esportivos. A força estimada mede a capacidade atual do elenco. A posição anterior usa o fechamento da temporada anterior, ou 30 dias atrás na primeira temporada.</p>
    <label>Abrangência<select value={scope} onChange={e=>setScope(e.target.value==='world'?'world':'regional')}>
@@ -168,7 +169,7 @@ function RankingPanel({rankings,mode}:{rankings:NonNullable<CompetitionState['ra
        <td>{row.position}</td><th scope="row">{row.team}</th><td>{row.points}</td><td>{row.previous??'—'}</td><td>{variation(row.position,row.previous)}</td>
      </tr>)}</tbody></table></div>:<p>O ranking começa após os primeiros campeonatos concluídos.</p>}
    {own&&<details><summary>Resultados que mais contribuíram para sua posição</summary>
-     <ul>{own.results.map(result=><li key={result.id}>{result.name} · {result.place}º lugar · {result.points} pts · {formatCareerDay(result.day)}</li>)}</ul>
+     <ul>{own.results.map(result=><li key={result.id}>{competitionLabel(result.name)} · {result.place}º lugar · {result.points} pts · {formatCareerDay(result.day)}</li>)}</ul>
    </details>}
    {!!board.history.length&&<details><summary>Sua evolução por temporada</summary>
      <ul>{board.history.map(row=><li key={row.season}>{row.year} · {row.position===null?'Sem posição':row.position+'º lugar · '+row.points+' pts'}</li>)}</ul>
@@ -224,8 +225,8 @@ function CompetitionSettings({initial,busy,save}:{initial:CompetitionConfig;busy
  </label>;
  const series:[[1,'MD1'],[3,'MD3'],[5,'MD5']]=[[1,'MD1'],[3,'MD3'],[5,'MD5']];
  return <form onSubmit={e=>{e.preventDefault();void save(config);}}>
-   <div className="world-filters"><label>Competição<select value={key} onChange={e=>setKey(e.target.value)}>{Object.entries(config).map(([id,value])=><option value={id} key={id}>{value.name}</option>)}</select></label>
-     <label>Nome<input required maxLength={80} value={selected.name} onChange={e=>change('name',e.target.value)}/></label>
+   <div className="world-filters"><label>Competição<select value={key} onChange={e=>setKey(e.target.value)}>{Object.entries(config).map(([id,value])=><option value={id} key={id}>{competitionLabel(value.name)}</option>)}</select></label>
+     <label>Nome<input required maxLength={80} value={competitionLabel(selected.name)} onChange={e=>change('name',e.target.value)}/></label>
      <label>Premiação ($)<input type="number" required min={0} max={1000000} step=".01" value={selected.prize/100} onChange={e=>change('prize',Math.round(Number(e.target.value)*100))}/></label>
      <label>Reputação do título<input type="number" required min={0} max={15} value={selected.reputationGain} onChange={e=>change('reputationGain',Number(e.target.value))}/></label>
      <label>Final<select value={selected.finalBestOf} disabled={!key.startsWith('cs_')&&!stage} onChange={e=>change('finalBestOf',Number(e.target.value))}><option value={3}>MD3</option><option value={5}>MD5</option></select></label>

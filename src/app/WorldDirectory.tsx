@@ -1,3 +1,4 @@
+import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useMemo,useState} from 'react';
 import {filterOrganizations,type Organization,type WorldCatalog,type WorldFilter} from '../game-core/world';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -57,7 +58,7 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
     <div className="club-profile-title"><ClubLogo club={club}/><div><h1>{club.name}</h1><p>{countryName(club.country)} · Reputação {club.reputation}</p></div></div>
     <div className="world-filters" aria-label="Equipes da organização">
       {teams.map(row=><button key={row.id} aria-pressed={team?.id===row.id} onClick={()=>setTeamId(row.id)}>
-        {row.name} · {leaguesById.get(row.league)?.discipline} · {row.academy?'Academia':'Principal'}
+        {row.name} · {modalityLabel(leaguesById.get(row.league)?.discipline??'')} · {row.academy?'Academia':'Principal'}
       </button>)}
     </div>
     {team&&league&&<section className="central-panel">
@@ -84,7 +85,7 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
     <div className="panel world-filters">
       {view==='organizations'&&<input aria-label="Pesquisar organização" placeholder="Buscar organização ou sigla" value={filter.query} onChange={event=>update({query:event.target.value})}/>}
       <select aria-label="Modalidade" value={filter.mode} onChange={event=>update({mode:event.target.value,league:''})}>
-        <option value="">Todas as modalidades</option><option value="MOBA">League of Legends</option><option value="FPS">Counter-Strike 2</option>
+        <option value="">Todas as modalidades</option>{modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}
       </select>
       {view==='organizations'&&<>
         <select aria-label="País" value={filter.country} onChange={event=>update({country:event.target.value})}>
@@ -109,7 +110,7 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
       <button onClick={()=>setShowStrength(open=>!open)}>{showStrength?'Fechar ranking':'Ver ranking estimado'}</button>
       {showStrength&&<>
         <label>Modalidade<select value={strengthMode} onChange={event=>setStrengthMode(event.target.value)}>
-          <option value="MOBA">League of Legends</option><option value="FPS">Counter-Strike 2</option>
+          {modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}
         </select></label>
         <StrengthRanking catalog={catalog} players={players} mode={strengthMode}/>
       </>}

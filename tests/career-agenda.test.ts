@@ -24,6 +24,7 @@ test('calendário filtra as duas modalidades sem alterar os compromissos',async(
  });
  app.render();await app.flush();
  assert.match(app.text(),/Copa CS2/);assert.match(app.text(),/Liga MOBA/);
+ assert.match(app.text(),/Strike Division/);assert.match(app.text(),/Legends of Eternity/);
  app.control('Modalidade da agenda').props.onChange({target:{value:'FPS'}});app.render();
  assert.match(app.text(),/Copa CS2/);assert.doesNotMatch(app.text(),/Liga MOBA/);
  app.button('Abrir confronto').props.onClick();assert.deepEqual(opened,['Copa CS2']);

@@ -1,9 +1,11 @@
+import {modalities} from './modalities.ts';
+
 export const newsKinds={confirmed:'Confirmado',rumor:'Rumor',opinion:'Opinião'} as const;
 export type NewsKind=keyof typeof newsKinds;
 export const newsOutlets={
  uem:{name:'UEM News',mark:'U',style:'Cobertura geral'},
- nexus:{name:'Rota do Nexus',mark:'RN',style:'Competições MOBA'},
- round:{name:'Último Round',mark:'UR',style:'Competições CS2'},
+ nexus:{name:'Rota do Nexus',mark:'RN',style:'Competições de '+modalities.MOBA.label},
+ round:{name:'Último Round',mark:'UR',style:'Competições de '+modalities.FPS.label},
  desk:{name:'Mesa de Jogo',mark:'MJ',style:'Análise competitiva'},
  market:{name:'Janela do Elenco',mark:'JE',style:'Mercado de transferências'},
 } as const;

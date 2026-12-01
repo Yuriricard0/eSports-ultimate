@@ -1,3 +1,4 @@
+import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {isScheduledFixture,type Season} from '../game-core/competitions';
 import {championshipFromResults} from '../game-core/competition-history';
 import {competitionLineup,registrationDeadline} from '../game-core/competition-registration';
@@ -77,7 +78,7 @@ function FriendlyMatches({career,players,contracts,catalog,onUpdated,onRoster}:{
    finally{try{setRows(await listMatches(career.id));}catch(reason){setError(String(reason));}setBusy(false);}
  };
  return <>
-   <div className="players-heading"><h1>Partidas</h1><span>{mode} · {formatCareerDay(career.day)}</span></div>
+   <div className="players-heading"><h1>Partidas</h1><span>{modalityLabel(mode)} · {formatCareerDay(career.day)}</span></div>
    <p className="muted">Amistosos com os elencos da carreira. Moral, forma e fadiga são atualizadas; o resultado fica salvo no histórico.</p>
    {error&&<p role="alert">{error}</p>}{!loaded&&!error&&<p role="status">Carregando partidas…</p>}
    {!pending&&<form className="panel" onSubmit={e=>{e.preventDefault();void perform(async()=>{
@@ -101,7 +102,7 @@ function FriendlyMatches({career,players,contracts,catalog,onUpdated,onRoster}:{
      {pending&&<>
        <MatchPreparation mode={mode} opponent={pending.opponent_team_id} lineup={away} matches={rows.flatMap(row=>row.result?[row.result]:[])}
          strategy={strategy} onStrategy={setStrategy} mapId={mapId} onMap={setMapId}/>
-       <p>Amistoso no dia atual · {mode==='FPS'?'13 rounds para vencer; em 12–12, prorrogação até 16.':'Simulação simplificada de uma partida MOBA.'}</p>
+       <p>Amistoso no dia atual · {mode==='FPS'?'13 rounds para vencer; em 12–12, prorrogação até 16.':'Partida de '+modalityLabel(mode)+'.'}</p>
        <button className="primary" disabled={busy||!validHome||away.length!==5} onClick={()=>void perform(async()=>{
          const completed=await playMatch(career.id,pending.id,strategy,mapId||undefined);setViewId(pending.id);await onUpdated(completed.career);
        })}>{busy?'Simulando…':'Simular Partida'}</button>
@@ -161,7 +162,7 @@ function CompetitiveMatch({career,players,contracts,fixtureId,onUpdated,onCompet
    {state&&!game&&<p>Confronto não encontrado.</p>}
    {game&&teams.length!==2&&<p role="alert">Confronto inválido: faltam participantes na edição.</p>}
    {game&&edition&&teams.length===2&&<section className="panel">
-     <h2>{edition.name} · MD{game.bestOf}</h2><p>{formatCareerDay(game.day)} · {edition.prestige} · {edition.region}</p>
+     <h2>{competitionLabel(edition.name)} · MD{game.bestOf}</h2><p>{formatCareerDay(game.day)} · {edition.prestige} · {edition.region}</p>
      <div className="match-scoreboard"><TeamBadge team={teams[0]}/><strong>{game.result?game.result.score.join(' × '):'×'}</strong><TeamBadge team={teams[1]}/></div>
      {game.result?<>
        <p><strong>{teams.find(team=>team.id===game.result!.winner)?.name} venceu a série.</strong> {game.result.administrative?'Resultado administrativo por falta de escalação elegível.':game.result.maps.length+' '+(edition.mode==='FPS'?'mapas':'jogos')+' disputados.'}</p>
@@ -194,7 +195,7 @@ function CompetitiveMatch({career,players,contracts,fixtureId,onUpdated,onCompet
 export function MatchResultView({result}:{result:MatchResult}){
  const mvp=result.stats.find(stat=>stat.playerId===result.mvp)!;
  return <section className="panel" aria-label="Resultado da partida">
-   <h2>Resultado · {result.mode} · {formatCareerDay(result.day)}</h2>
+   <h2>Resultado · {modalityLabel(result.mode)} · {formatCareerDay(result.day)}</h2>
    <div className="match-scoreboard"><TeamBadge team={result.teams[0]}/><strong>{result.score[0]} × {result.score[1]}</strong><TeamBadge team={result.teams[1]}/></div>
    <p role="status"><strong>{result.teams[result.winner].name} venceu.</strong> · Duração aproximada {result.durationMinutes.toLocaleString('pt-BR')} min · MVP {mvp.nickname}</p>
    {result.mode==='MOBA'&&<p>Abates das equipes: {result.kills[0]} × {result.kills[1]}</p>}

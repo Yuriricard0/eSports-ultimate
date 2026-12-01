@@ -1,3 +1,4 @@
+import {competitionLabel} from './modalities.ts';
 import type {Mode} from './attributes.ts';
 import type {Career} from './career.ts';
 import {fixtureStageName,isScheduledFixture,type Season} from './competitions.ts';
@@ -17,14 +18,14 @@ export function careerAgenda(career:Pick<Career,'name'|'mode'|'day'>,seasons:Sea
      const own=game.home==='career'||game.away==='career';
      const teamName=(id:string)=>id==='career'?career.name:teams.get(id)??id;
      return {id:`official:${game.id}`,day:game.day,mode:edition.mode,own,target:own?'fixture':null,fixtureId:game.id,
-       label:`${edition.name} · ${teamName(game.home)} × ${teamName(game.away)} · ${fixtureStageName(edition,game)} · MD${game.bestOf}`} satisfies AgendaEvent;
+       label:`${competitionLabel(edition.name)} · ${teamName(game.home)} × ${teamName(game.away)} · ${fixtureStageName(edition,game)} · MD${game.bestOf}`} satisfies AgendaEvent;
    });
  });
  for(const edition of seasons[0]?.editions??[]){
    const window=edition.entryWindow;
    if(!window?.eligible||window.closes<career.day||edition.participants.some(team=>team.id==='career'))continue;
-   if(window.opens>=career.day)entries.push({id:edition.id+':entry-open',day:window.opens,mode:edition.mode,own:true,target:'competitions',label:'Abertura das inscrições · '+edition.name});
-   entries.push({id:edition.id+':entry-close',day:window.closes,mode:edition.mode,own:true,target:'competitions',label:'Último dia de inscrição · '+edition.name});
+   if(window.opens>=career.day)entries.push({id:edition.id+':entry-open',day:window.opens,mode:edition.mode,own:true,target:'competitions',label:'Abertura das inscrições · '+competitionLabel(edition.name)});
+   entries.push({id:edition.id+':entry-close',day:window.closes,mode:edition.mode,own:true,target:'competitions',label:'Último dia de inscrição · '+competitionLabel(edition.name)});
  }
  for(const match of matches)if(!match.result)entries.push({id:`friendly:${match.id}`,day:match.day,mode:match.mode,own:true,target:'matches',label:'Amistoso preparado'});
  for(const contract of contracts)if(contract.salary>0&&contract.end_day>=career.day){
@@ -48,20 +49,20 @@ export function competitionCalendar(career:Pick<Career,'day'>,season:Season|unde
    const own=event.participants.some(team=>team.id==='career');
    const pending=event.qualifierSource&&!event.fixtures.length||event.internationalSources&&!event.participants.length;
    if(!event.champion){
-     add(event.id+':start',event.startDay,event.mode,'Início · '+event.name,own,pending?'forecast':'confirmed');
-     add(event.id+':end',event.endDay,event.mode,'Fase final · '+event.name,own,event.fixtures.some(g=>g.phase==='final'&&g.day===event.endDay)?'confirmed':'forecast');
+     add(event.id+':start',event.startDay,event.mode,'Início · '+competitionLabel(event.name),own,pending?'forecast':'confirmed');
+     add(event.id+':end',event.endDay,event.mode,'Fase final · '+competitionLabel(event.name),own,event.fixtures.some(g=>g.phase==='final'&&g.day===event.endDay)?'confirmed':'forecast');
      if(own){
-       add(event.id+':prep',Math.max(season.startDay,event.startDay-7),event.mode,'Início da preparação · '+event.name,true,'forecast');
-       if(season.rosterRegistration)add(event.id+':roster',registrationDeadline(event),event.mode,'Prazo de inscrição do elenco · '+event.name,true,'confirmed');
+       add(event.id+':prep',Math.max(season.startDay,event.startDay-7),event.mode,'Início da preparação · '+competitionLabel(event.name),true,'forecast');
+       if(season.rosterRegistration)add(event.id+':roster',registrationDeadline(event),event.mode,'Prazo de inscrição do elenco · '+competitionLabel(event.name),true,'confirmed');
      }
      const splits=new Set(event.fixtures.flatMap(game=>game.split&&game.split>1?[game.split]:[]));
      for(const split of splits){
        const day=Math.min(...event.fixtures.filter(game=>game.split===split).map(game=>game.day));
-       add(event.id+':split:'+split,day,event.mode,'Início da etapa '+split+' · '+event.name,own,'confirmed');
+       add(event.id+':split:'+split,day,event.mode,'Início da etapa '+split+' · '+competitionLabel(event.name),own,'confirmed');
      }
    }
    if(season.pyramid?.playIn!==event.key)
-     add(event.id+':projected',transition+(event.startDay-season.startDay),event.mode,'Próxima temporada · '+event.name,own,'forecast');
+     add(event.id+':projected',transition+(event.startDay-season.startDay),event.mode,'Próxima temporada · '+competitionLabel(event.name),own,'forecast');
  }
  return events;
 }

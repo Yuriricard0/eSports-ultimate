@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import {academyChange,type AcademySnapshot} from '../game-core/academy-evaluation';
 import {formatCareerDay} from '../game-core/calendar';
 import type {Career} from '../game-core/career';
@@ -35,7 +36,7 @@ export function AcademyOverview({career,academy,main,players,data,onPlayer,onAth
  return <div className="academy-dashboard">
    <header className="panel academy-dashboard-club">
      <Emblem identity={identity} code={career.code}/>
-     <div><h2>{career.name}</h2><p>Academy · {career.mode==='FPS'?'CS2':career.mode}</p></div>
+     <div><h2>{career.name}</h2><p>Academy · {modalityLabel(career.mode)}</p></div>
    </header>
    <dl className="academy-metrics">
      <div><dt>Jovens na Academy</dt><dd>{academy.length}</dd></div>

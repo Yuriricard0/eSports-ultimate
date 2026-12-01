@@ -1,3 +1,4 @@
+import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {useEffect,useState,type ReactNode} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -70,7 +71,7 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
   const date=formatCareerDay(career.day);
   return <div className="career-dashboard">
     <div className="players-heading"><h1>Central da Organização</h1><button className="primary" disabled={busy||due.length>0} onClick={advance}>{busy?'Avançando…':'Avançar dia →'}</button></div>
-    <p className="central-subtitle">{date} · {career.mode} · {country}</p>
+    <p className="central-subtitle">{date} · {modalityLabel(career.mode)} · {country}</p>
     {!!count&&decisions&&<details className="career-decisions"><summary>{count} {count===1?'decisão pendente':'decisões pendentes'}</summary>
       {decisions.match&&<button onClick={()=>{if(due[0])onNewsFixture(due[0].fixture.id);else navigate('competitions');}}>Confronto oficial disponível</button>}
       {!!decisions.market&&<button onClick={()=>navigate('market')}>Negociações ({decisions.market})</button>}
@@ -101,7 +102,7 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
                 <span aria-hidden="true">×</span><div>{opponent?.logo?<img width={64} height={64} style={{objectFit:'contain'}} src={opponent.logo.replace('res://','/')} alt=""/>:<span className="fixture-placeholder">{opponent?.code??'◇'}</span>}
                 <strong>{opponent?.name??'Adversário indisponível'}</strong></div>
               </div>
-              <p><strong>{status}</strong> · {formatCareerDay(fixture.day)} · {edition.mode==='FPS'?'CS2':'MOBA'} · {edition.name} · {fixtureStageName(edition,fixture)} · MD{fixture.bestOf}</p>
+              <p><strong>{status}</strong> · {formatCareerDay(fixture.day)} · {modalityLabel(edition.mode)} · {competitionLabel(edition.name)} · {fixtureStageName(edition,fixture)} · MD{fixture.bestOf}</p>
               {!opponent&&<p role="alert">O participante {opponentId} não está registrado nesta edição.</p>}
               <button className="primary" onClick={()=>onNewsFixture(fixture.id)}>{fixture.day<=career.day?'Disputar partida':'Ver confronto'} →</button>
             </article>;
@@ -130,7 +131,7 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
         </section>
         <NewsPanel career={career} players={players} contracts={contracts} catalog={catalog} onPlayer={onNewsPlayer} onFixture={onNewsFixture} onNavigate={navigate}/>
         <section className="central-panel"><h2>Situação do elenco</h2>
-          <strong>{starters.length} / 5 titulares</strong><p>{mainContracts.length-starters.length} reservas · {contracts.length-mainContracts.length} na Academy · {career.mode}</p>
+          <strong>{starters.length} / 5 titulares</strong><p>{mainContracts.length-starters.length} reservas · {contracts.length-mainContracts.length} na Academy · {modalityLabel(career.mode)}</p>
           <button onClick={()=>navigate('academy')}>Gerenciar Academy →</button><button onClick={()=>navigate('training')}>Treinamento →</button>
           <p><abbr title="Quanto os titulares estão acostumados a jogar juntos.">Entrosamento</abbr> {chemistry===null?'—':chemistry+'%'}</p>
           <p><abbr title="Estimativa da qualidade da equipe que considera titulares, atributos e vagas abertas.">Força estimada</abbr> {strength===null?'—':strength.toLocaleString('pt-BR')}</p>

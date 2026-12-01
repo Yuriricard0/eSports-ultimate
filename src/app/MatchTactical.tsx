@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useMemo,useState} from 'react';
 import {ChoiceGroup} from './ChoiceGroup';
 import {TacticalMap} from './TacticalMap';
@@ -123,7 +124,7 @@ export function TacticalBoard({result}:{result:MatchResult}){
 
  return <section className="tactical-board broadcast" aria-label="Transmissão tática 2D" data-light={light} data-discipline={result.mode}>
    <div className="broadcast-heading">
-     <div><span className="broadcast-kicker">{mobaReplay?'Legends of Eternity':'Strike Division'}</span>
+     <div><span className="broadcast-kicker">{modalityLabel(result.mode)}</span>
        <h3>{mobaReplay?'Arena de Eternity':map?.name??'Mapa'}</h3>
      </div>
      <div className="broadcast-clock"><strong>{caption}</strong><span>{stage}</span></div>

@@ -1,3 +1,4 @@
+import {modalityLabel} from '../game-core/modalities';
 import {useState} from 'react';
 import type {CareerDiagnostic} from '../game-core/career-diagnostics';
 import {diagnoseCareer} from '../persistence/repository';
@@ -23,7 +24,7 @@ export function CareerDiagnostics({careerId,download}:{careerId:string;download:
    </section>
    {report&&<section className="panel">
      <h2>Resultado da inspeção</h2>
-     <p className="muted">Jogo {report.gameVersion} · Esquema {report.schemaVersion} · Dia {report.day??'desconhecido'}</p>
+     <p className="muted">Jogo {report.gameVersion} · Esquema {report.schemaVersion} · Dia {report.day??'desconhecido'}{report.mode&&' · '+modalityLabel(report.mode)}</p>
      <p>{report.checked.join(' · ')}</p>
      {!report.issues.length&&<p>Nenhum problema encontrado nas verificações executadas.</p>}
      {report.issues.length>0&&<div className="player-table"><table>

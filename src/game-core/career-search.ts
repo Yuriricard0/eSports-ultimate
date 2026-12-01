@@ -1,17 +1,22 @@
 import {newsChannelSql,type NewsItem} from './news.ts';
 import type {Player} from './recruitment.ts';
 import type {WorldCatalog} from './world.ts';
+import {competitionLabel,modalityLabel} from './modalities.ts';
 
 export type SearchHit={id:string;title:string;detail:string;target:string;article?:NewsItem};
 export type SearchGroups={players:SearchHit[];organizations:SearchHit[];staff:SearchHit[];competitions:SearchHit[];news:SearchHit[]};
 export const searchLimit=6;
 export const normalizeSearch=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().slice(0,80);
+const searchAliases:Record<string,string>={MOBA:'MOBA League of Legends',FPS:'FPS CS2 Counter-Strike 2'};
 
 export function searchableCareerDirectory(players:Pick<Player,'id'|'nickname'|'name'|'mode'|'status'>[],catalog:WorldCatalog|null,careerName:string,careerCode:string){
  const indexed=(results:SearchHit[])=>results.map(hit=>({hit,search:normalizeSearch(hit.title+' '+hit.detail)}));
  return {
-   players:indexed(players.filter(player=>player.status!=='ranked').map(player=>({id:String(player.id),title:player.nickname,
-     detail:player.name+' · '+(player.mode==='FPS'?'CS2':player.mode),target:'player:'+player.id}))),
+   players:players.filter(player=>player.status!=='ranked').map(player=>{
+     const hit={id:String(player.id),title:player.nickname,detail:player.name+' · '+modalityLabel(player.mode),target:'player:'+player.id};
+     const aliases=searchAliases[player.mode]??'';
+     return {hit,search:normalizeSearch(hit.title+' '+hit.detail)+' '+normalizeSearch(aliases)};
+   }),
    organizations:indexed([{id:'career',title:careerName,detail:careerCode,target:'dashboard'},...(catalog?.organizations??[]).map(org=>({id:org.id,title:org.name,detail:org.code+' · '+org.country,target:'organization:'+org.id}))]),
  };
 }
@@ -36,11 +41,16 @@ const newsText=sqlSearch("COALESCE(json_extract(data,'$.title'),'')||' '||COALES
 
 export function indexCompetitionSearch(all:All,careerId:string){
  return all(`SELECT s.number season,json_extract(e.value,'$.id') id,json_extract(e.value,'$.name') title,
-   json_extract(s.data,'$.year') year,json_extract(e.value,'$.region') region FROM web_competition_seasons s JOIN json_each(s.data,'$.editions') e
-   WHERE s.career_id=? ORDER BY s.number DESC,e.key`,[careerId]).map(row=>({
-   hit:{id:String(row.id),title:String(row.title),detail:`${row.year} · ${row.region}`,target:`competition:${row.season}:${row.id}`},
-   search:normalizeSearch(row.title+' '+row.region+' '+row.year),
- }));
+   json_extract(s.data,'$.year') year,json_extract(e.value,'$.region') region,json_extract(e.value,'$.mode') mode
+   FROM web_competition_seasons s JOIN json_each(s.data,'$.editions') e
+   WHERE s.career_id=? ORDER BY s.number DESC,e.key`,[careerId]).map(row=>{
+   const title=competitionLabel(String(row.title)),mode=typeof row.mode==='string'?modalityLabel(row.mode):'';
+   const detail=[row.year,row.region,mode].filter(Boolean).join(' · ');
+   return {
+     hit:{id:String(row.id),title,detail,target:`competition:${row.season}:${row.id}`},
+     search:normalizeSearch(row.title+' '+row.region+' '+row.year)+' '+normalizeSearch(title+' '+mode),
+   };
+ });
 }
 
 export function searchSavedCareer(read:Read,all:All,careerId:string,text:string,editions:ReturnType<typeof indexCompetitionSearch>):Pick<SearchGroups,'staff'|'competitions'|'news'>{
