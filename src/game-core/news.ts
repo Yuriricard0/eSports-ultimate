@@ -4,7 +4,12 @@ import type {WorldCatalog} from './world.ts';
 import type {Season} from './competitions.ts';
 import {fixtureStageName,hashSeed} from './competitions.ts';
 import {athleteAge,playerCondition} from './development.ts';
-import {facilityDefinitions,type FacilityKind} from './finance.ts';
+import {commercialRecognition,facilityDefinitions,type FacilityKind} from './finance.ts';
+import {editorialOutlet,editorialQuota,newsKinds,type NewsKind,type NewsOutlet} from './news-editorial.ts';
+import {countryRegions} from './countries.ts';
+import {fanExpectation,socialFromNews,type FanExpectation,type SocialAuthor} from './news-social.ts';
+import {recordedRivalries,resolveRumor} from './news-stories.ts';
+import {academyChampions,seasonRetrospective} from './news-retrospective.ts';
 
 type Bind=(string|number)[];
 type Row=Record<string,unknown>;
@@ -15,10 +20,11 @@ export const newsCategories=['Mercado','Campeonatos','Organizações','Jogadores
 export type NewsCategory=typeof newsCategories[number];
 export type NewsVisual={kind:'match'|'transfer'|'trophy'|'player'|'organization';label?:string;home?:string;away?:string;homeOrganizationId?:string;awayOrganizationId?:string;score?:[number,number];source?:string;destination?:string};
 export type NewsItem={id:string;day:number;category:NewsCategory;title:string;summary:string;playerId?:number;organizationId?:string;fixtureId?:string;target?:'finances';
- content?:string;mode?:string;origin?:string;relevance?:number;channel?:'public'|'messages';competitionId?:string;season?:number;
- relatedOrganizationIds?:string[];visual?:NewsVisual};
-export type NewsFilter={category?:string;query?:string;mode?:string;organizationId?:string;page?:number;pageSize?:number;channel?:'public'|'messages';scope?:'world';order?:'relevance';includeHighlights?:boolean};
-export type NewsPage={items:NewsItem[];total:number;available:{categories:string[];modes:string[];organizations:string[]};highlights?:NewsItem[]};
+ content?:string;mode?:string;origin?:string;relevance?:number;channel?:'public'|'messages'|'social';competitionId?:string;season?:number;socialAuthor?:SocialAuthor;
+ relatedOrganizationIds?:string[];visual?:NewsVisual;kind?:NewsKind;outlet?:NewsOutlet;
+ sourceNewsId?:string;relatedFixtureIds?:string[];relatedStoryIds?:string[];credibility?:'baixa'};
+export type NewsFilter={category?:string;query?:string;mode?:string;organizationId?:string;page?:number;pageSize?:number;channel?:'public'|'messages'|'social';scope?:'world';order?:'relevance';kind?:NewsKind;includeHighlights?:boolean;retrospectives?:boolean};
+export type NewsPage={items:NewsItem[];total:number;available:{categories:string[];modes:string[];organizations:string[]};highlights?:NewsItem[];social?:{limit:number;expectation:FanExpectation}};
 export const newsSchema=`
 CREATE TABLE IF NOT EXISTS web_news (
  career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,news_key TEXT NOT NULL,day INTEGER NOT NULL,
@@ -44,18 +50,22 @@ export function listNews(read:Read,all:All,careerId:string,filter:NewsFilter,pla
  const page=filter.page??0,pageSize=filter.pageSize??20;
  if(!Number.isInteger(page)||page<0||page>100000||!Number.isInteger(pageSize)||pageSize<1||pageSize>50||
    (filter.category&&!newsCategories.includes(filter.category as NewsCategory))||
-   (filter.channel&&!['public','messages'].includes(filter.channel))||
+   (filter.channel&&!['public','messages','social'].includes(filter.channel))||
    (filter.scope&&filter.scope!=='world')||(filter.order&&filter.order!=='relevance')||
+   (filter.kind&&!Object.hasOwn(newsKinds,filter.kind))||
    (filter.mode&&filter.mode!=='MOBA'&&filter.mode!=='FPS'))throw Error('Filtro de notícias inválido.');
  const bind:Bind=[careerId],where=['career_id=?'];
  // Legacy private reports remain stored and accessible, but never become public news.
  const channel="COALESCE(json_extract(data,'$.channel'),CASE WHEN news_key LIKE 'mood:%' OR news_key LIKE 'growth:%' OR news_key LIKE 'prospect:%' THEN 'messages' ELSE 'public' END)";
  if(filter.channel){where.push(channel+'=?');bind.push(filter.channel);}
+ else where.push(channel+"!='social'");
+ if(filter.retrospectives)where.push("news_key LIKE 'retrospective:%'");
  const playerModes=JSON.stringify(Object.fromEntries(players.map(player=>[player.id,player.mode])));
  const mode="COALESCE(json_extract(data,'$.mode'),json_extract(?, '$.' || json_extract(data,'$.playerId')), (SELECT mode FROM careers WHERE id=?))";
- const facets=all('SELECT category,'+mode+" mode,json_extract(data,'$.organizationId') organizationId,json_extract(data,'$.relatedOrganizationIds') related FROM web_news WHERE "+where.join(' AND '),[playerModes,careerId,...bind]);
+ const facets=all('SELECT DISTINCT category,'+mode+" mode,json_extract(data,'$.organizationId') organizationId,json_extract(data,'$.relatedOrganizationIds') related FROM web_news WHERE "+where.join(' AND '),[playerModes,careerId,...bind]);
  const available={categories:[...new Set(facets.map(r=>String(r.category)))].sort(),modes:[...new Set(facets.map(r=>String(r.mode)))].sort(),organizations:[...new Set(facets.flatMap(r=>[...(r.organizationId?[String(r.organizationId)]:[]),...(r.related?JSON.parse(String(r.related)) as string[]:[])]))].sort()};
  if(filter.category){where.push('category=?');bind.push(filter.category);}
+ if(filter.kind){where.push("COALESCE(json_extract(data,'$.kind'),'confirmed')=?");bind.push(filter.kind);}
  if(filter.organizationId){where.push("(json_extract(data,'$.organizationId')=? OR EXISTS(SELECT 1 FROM json_each(json_extract(data,'$.relatedOrganizationIds')) WHERE value=?))");bind.push(filter.organizationId,filter.organizationId);}
  if(filter.scope==='world')where.push("COALESCE(json_extract(data,'$.organizationId'),'')!='career' AND NOT EXISTS(SELECT 1 FROM json_each(json_extract(data,'$.relatedOrganizationIds')) WHERE value='career')");
  if(filter.mode){
@@ -74,7 +84,7 @@ export function listNews(read:Read,all:All,careerId:string,filter:NewsFilter,pla
  const items=all('SELECT data FROM web_news WHERE '+clause+' ORDER BY '+order+' LIMIT ? OFFSET ?',[...bind,...(filter.order==='relevance'?[careerId]:[]),pageSize,page*pageSize])
    .map(row=>JSON.parse(String(row.data)) as NewsItem);
  const highlights=filter.includeHighlights?all('SELECT data FROM web_news WHERE '+clause+' ORDER BY '+relevanceOrder+' LIMIT 3',[...bind,careerId]).map(row=>JSON.parse(String(row.data)) as NewsItem):undefined;
- return {items,total,available,...(highlights?{highlights}:{})};
+ return {items,total,available,...(highlights?{highlights}:{}),...(filter.channel==='social'?{social:socialSettings(read,careerId)}:{})};
 }
 
 export function currentPlayerSituation(player:Player,contracts:Contract[],organizations:Record<string,string>,careerName:string){
@@ -84,14 +94,80 @@ export function currentPlayerSituation(player:Player,contracts:Contract[],organi
  if(player.status==='retired')return 'Aposentado';if(player.status==='ranked')return 'Ranked · amador';return 'Livre no mercado';
 }
 
+export function socialSettings(read:Read,careerId:string){
+ const row=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='social-limit' AND entity_id='feed'",[careerId]);
+ const expectation=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='fan-expectation' ORDER BY day DESC,CAST(entity_id AS INTEGER) DESC LIMIT 1",[careerId]);
+ return {limit:Number(row?.value??2),expectation:Number(expectation?.value??0) as FanExpectation};
+}
+
+export function recordFanExpectation(run:Run,read:Read,career:Career,season:Season,prior:Season[]){
+ const existing=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='fan-expectation' AND entity_id=?",[career.id,String(season.number)]);
+ if(existing)return Number(existing.value) as FanExpectation;
+ const editions=prior.flatMap(previous=>previous.editions);
+ const exposure=editions.reduce((total,event)=>total+event.fixtures.filter(game=>game.result&&(game.home==='career'||game.away==='career')).length,0);
+ const partners=Number(read("SELECT COUNT(*) n FROM web_sponsors WHERE career_id=? AND state='accepted'",[career.id])?.n??0);
+ const starters=Number(read("SELECT COUNT(*) n FROM web_current_contracts WHERE career_id=? AND starter=1",[career.id])?.n??0);
+ const expectation=fanExpectation({reputation:career.reputation??40,recognition:commercialRecognition(career.day,exposure,partners),
+   titles:editions.filter(edition=>edition.champion==='career').length,
+   international:season.editions.some(event=>event.prestige!=='Regional'&&event.participants.some(team=>team.id==='career')),starters});
+ run("INSERT INTO web_news_marks VALUES(?,'fan-expectation',?,?,?)",[career.id,String(season.number),career.day,expectation]);
+ return expectation;
+}
+
+export function relatedNews(read:Read,all:All,career:Career,newsId:string){
+ const row=read("SELECT data FROM web_news WHERE career_id=? AND news_key=? AND COALESCE(json_extract(data,'$.channel'),'public')='public' AND news_key NOT LIKE 'mood:%' AND news_key NOT LIKE 'growth:%' AND news_key NOT LIKE 'prospect:%'",[career.id,newsId]);
+ if(!row)return {items:[]};
+ const item=JSON.parse(String(row.data)) as NewsItem;
+ const fixtures=JSON.stringify([...new Set([...(item.relatedFixtureIds??[]),...(item.fixtureId?[item.fixtureId]:[])])]);
+ const matches=all(`SELECT data FROM web_news WHERE career_id=? AND news_key<>? AND day<=?
+   AND COALESCE(json_extract(data,'$.channel'),'public')='public'
+   AND news_key NOT LIKE 'mood:%' AND news_key NOT LIKE 'growth:%' AND news_key NOT LIKE 'prospect:%'
+   AND (news_key=? OR json_extract(data,'$.sourceNewsId')=? OR json_extract(data,'$.playerId')=?
+   OR news_key IN (SELECT value FROM json_each(?))
+   OR json_extract(data,'$.fixtureId') IN (SELECT value FROM json_each(?))
+   OR EXISTS(SELECT 1 FROM json_each(data,'$.relatedFixtureIds') WHERE value IN (SELECT value FROM json_each(?))))
+   ORDER BY day DESC,sequence DESC LIMIT 12`,[career.id,newsId,career.day,item.sourceNewsId??'',newsId,item.playerId??0,JSON.stringify(item.relatedStoryIds??[]),fixtures,fixtures])
+   .map(record=>JSON.parse(String(record.data)) as NewsItem).reverse();
+ const rumor=item.kind==='rumor'?resolveRumor(item,item.playerId===undefined?[]:all(`
+   SELECT data FROM web_news WHERE career_id=? AND day>? AND day<=? AND json_extract(data,'$.playerId')=?
+   AND json_extract(data,'$.origin') IN ('contract','ai','retirement') ORDER BY day,sequence`,
+   [career.id,item.day,Math.min(career.day,item.day+30),item.playerId]).map(record=>JSON.parse(String(record.data)) as NewsItem),career.day):undefined;
+ return {items:matches,rumor};
+}
+
 export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:Player[],catalog:WorldCatalog){
  const byId=new Map(players.map(p=>[p.id,p])),organizations=new Map(catalog.organizations.map(org=>[org.id,org.name]));
  const nickname=(id:number)=>byId.get(id)?.nickname??'Atleta '+id;
- const post=(item:NewsItem)=>recordNews(run,read,career.id,{
-   mode:item.playerId?byId.get(item.playerId)?.mode??career.mode:career.mode,
-   origin:item.id.split(':')[0],relevance:item.category==='Mercado'?55:35,content:item.summary,
-   visual:{kind:item.playerId?'player':'organization'},...item,
- });
+ const allowed=editorialQuota();
+ const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[career.id]).map(row=>JSON.parse(String(row.data)) as Season);
+ const archived=new Set(all("SELECT news_key FROM web_news WHERE career_id=? AND news_key LIKE 'retrospective:%'",[career.id]).map(row=>Number(String(row.news_key).slice(14))));
+ const currentSeason=seasons.at(-1),social=socialSettings(read,career.id);
+ const academy=new Map(all('SELECT player_id,MIN(day) day FROM web_academy_snapshots WHERE career_id=? AND day<=? GROUP BY player_id',
+   [career.id,career.day]).map(row=>[Number(row.player_id),Number(row.day)]));
+ const socialQueue:{entry:NewsItem;priority:number}[]=[];
+ const existingStart=read("SELECT day FROM web_news_marks WHERE career_id=? AND kind='social-start' AND entity_id='feed'",[career.id]);
+ const socialStart=Number(existingStart?.day??Math.max(1,career.day-7));
+ if(!existingStart)run("INSERT INTO web_news_marks VALUES(?,'social-start','feed',?,0)",[career.id,socialStart]);
+ if(currentSeason)social.expectation=recordFanExpectation(run,read,career,currentSeason,seasons.slice(0,-1));
+ const expectations=new Map(all("SELECT entity_id,value FROM web_news_marks WHERE career_id=? AND kind='fan-expectation'",[career.id]).map(row=>[Number(row.entity_id),Number(row.value) as FanExpectation]));
+ const post=(item:NewsItem)=>{
+   const player=item.playerId===undefined?undefined:byId.get(item.playerId);
+   const mode=item.mode??player?.mode??career.mode,kind=item.kind??'confirmed';
+   const knownRating=item.day===career.day?player?.overall:player?.developmentHistory?.filter(point=>point.day<=item.day).at(-1)?.overall;
+   const star=item.category==='Mercado'&&(knownRating??0)>=85;
+   const own=item.organizationId==='career'||item.relatedOrganizationIds?.includes('career');
+   const relevance=item.relevance??(star?83:item.category==='Mercado'?55:35);
+   const trophy=item.id.startsWith('champion:');
+   if(item.day>career.day||(!trophy&&!allowed(item.day,mode,kind,own?'own':relevance>=80?'major':'routine')))return false;
+   const article:NewsItem={origin:item.id.split(':')[0],content:item.summary,
+     visual:{kind:item.playerId?'player':'organization'},...item,mode,kind,outlet:editorialOutlet(item.category,mode,kind),relevance};
+   const added=recordNews(run,read,career.id,article);
+   if(added&&social.limit>0&&item.day>=socialStart){
+     const entry=socialFromNews(article,career.name,item.season===undefined?social.expectation:expectations.get(item.season)??0,player?.nickname);
+     if(entry)socialQueue.push({entry,priority:relevance});
+   }
+   return added;
+ };
  for(const contract of all('SELECT * FROM web_contracts WHERE career_id=? AND start_day<=? ORDER BY start_day,player_id',[career.id,career.day])){
    const id=Number(contract.player_id),day=Number(contract.start_day);
    const transfer=read(`SELECT q.organization FROM web_negotiations n JOIN web_transfer_quotes q ON q.negotiation_id=n.id
@@ -133,29 +209,48 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
      summary:[(organizations.get(org)??org)+' reforça o elenco com '+nickname(id)+'.',nickname(id)+' tem chegada confirmada ao elenco de '+(organizations.get(org)??org)+'.'][hashSeed(String(row.event_key))%2],
      visual:{kind:'transfer',destination:organizations.get(org)??org},playerId:id,organizationId:org});
  }
- const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[career.id]).map(row=>JSON.parse(String(row.data)) as Season);
- for(const season of seasons)for(const edition of season.editions){
-   for(const game of edition.fixtures){
+ for(const season of seasons.filter(season=>!archived.has(season.number)))for(const edition of season.editions){
+   const meetings=new Map<string,number>();
+   for(const game of [...edition.fixtures].sort((a,b)=>(a.result?.completedDay??Infinity)-(b.result?.completedDay??Infinity)||a.id.localeCompare(b.id))){
+     if(!game.result||game.result.completedDay>career.day)continue;
+     const pair=[game.home,game.away].sort().join(':');
+     const prior=meetings.get(pair)??0;
+     meetings.set(pair,prior+1);
      if(!game.result||(game.phase==='regular'&&game.home!=='career'&&game.away!=='career'))continue;
      const home=edition.participants.find(p=>p.id===game.home),away=edition.participants.find(p=>p.id===game.away),winner=edition.participants.find(p=>p.id===game.result!.winner);if(!home||!away||!winner)continue;
      const loser=winner.id===home.id?away:home,phase=fixtureStageName(edition,game).toLowerCase();
      const upset=winner.reputation+15<loser.reputation;
+     if(game.result.administrative){
+       post({id:'series:'+game.id,day:game.result.completedDay,category:'Campeonatos',title:'Decisão administrativa dá resultado a '+winner.name,
+         summary:'Resultado oficial atribuído em '+edition.name+' por escalação inelegível.',mode:edition.mode,competitionId:edition.id,season:season.number,
+         relevance:game.phase==='final'?90:60,relatedOrganizationIds:[home.organization,away.organization],organizationId:winner.organization,fixtureId:game.id});
+       continue;
+     }
+     const impact=game.phase==='final'?90:upset?80:game.phase==='regular'?45:65;
+     const prestige=edition.prestige==='Major'?8:edition.prestige==='Internacional'?5:0;
+     const local=edition.region===countryRegions[career.country]||edition.region==='Brasil'&&career.country==='BR';
      post({id:'series:'+game.id,day:game.result.completedDay,category:'Campeonatos',title:upset?winner.name+' surpreende '+loser.name+' em '+edition.name:[winner.name+' supera '+loser.name+' em '+edition.name,winner.name+' vence '+loser.name+' pela '+phase][hashSeed(game.id)%2],
        summary:home.name+' '+game.result.score[0]+' × '+game.result.score[1]+' '+away.name+' · MD'+game.bestOf+'.',
        content:winner.name+' venceu '+loser.name+' pela '+phase+' de '+edition.name+'.\n\n'+home.name+' '+game.result.score[0]+' × '+game.result.score[1]+' '+away.name+'. Série melhor de '+game.bestOf+'.',
-       mode:edition.mode,competitionId:edition.id,season:season.number,relevance:game.phase==='final'?90:upset?80:game.phase==='regular'?45:65,
+       mode:edition.mode,competitionId:edition.id,season:season.number,relevance:Math.min(99,impact+prestige+Math.min(prior,3)+Number(local)*3),
        visual:{kind:'match',label:edition.name,home:home.name,away:away.name,homeOrganizationId:home.organization,awayOrganizationId:away.organization,score:game.result.score},relatedOrganizationIds:[home.organization,away.organization],organizationId:winner.organization,fixtureId:game.id});
+     if(upset&&game.phase==='final')post({
+       id:'analysis:'+game.id,day:game.result.completedDay,kind:'opinion',category:'Campeonatos',title:'A leitura da Mesa de Jogo: a final de '+edition.name,
+       summary:'Na nossa leitura, a final mostra por que a reputação de entrada não decide uma série.',
+       content:`${winner.name} venceu ${loser.name}, que tinha maior reputação registrada entre os participantes. ${prior?`As equipes já haviam se enfrentado ${prior} vez(es) nesta edição. `:''}Para a Mesa de Jogo, o contraste torna o desfecho uma surpresa esportiva.`,
+       mode:edition.mode,competitionId:edition.id,season:season.number,relevance:77,fixtureId:game.id,relatedOrganizationIds:[home.organization,away.organization],
+     });
    }
    // Common results outside the user's organization share one bulletin per completed date/round.
    const groups=new Map<string,typeof edition.fixtures>();
    for(const game of edition.fixtures){
-     if(!game.result||game.phase!=='regular'||game.home==='career'||game.away==='career')continue;
+     if(!game.result||game.result.completedDay>career.day||game.phase!=='regular'||game.home==='career'||game.away==='career')continue;
      const key=game.round+':'+game.result.completedDay;groups.set(key,[...(groups.get(key)??[]),game]);
    }
    for(const [key,games] of groups){
      const lines=games.flatMap(game=>{
        const home=edition.participants.find(p=>p.id===game.home),away=edition.participants.find(p=>p.id===game.away);
-       return home&&away?[home.name+' '+game.result!.score[0]+' × '+game.result!.score[1]+' '+away.name]:[];
+       return home&&away?[game.result!.administrative?`${home.name} × ${away.name} · Resultado administrativo (${game.result!.winner===home.id?home.name:away.name})`:home.name+' '+game.result!.score[0]+' × '+game.result!.score[1]+' '+away.name]:[];
      });if(!lines.length)continue;
      post({id:'round:'+edition.id+':'+key,day:games[0].result!.completedDay,category:'Campeonatos',title:edition.name+': os resultados da rodada '+games[0].round,
        summary:lines.length+' '+(lines.length===1?'confronto concluído':'confrontos concluídos')+' na temporada regular.',content:lines.join('\n\n'),
@@ -164,6 +259,7 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
    }
  }
  for(const award of all('SELECT * FROM web_competition_awards WHERE career_id=? ORDER BY day,competition_id',[career.id])){
+   if(archived.has(Number(award.season)))continue;
    const edition=seasons.flatMap(s=>s.editions).find(e=>e.id===award.competition_id),champion=edition?.participants.find(p=>p.id===award.team_id);
    const name=champion?.name??(award.organization==='career'?career.name:organizations.get(String(award.organization))??String(award.organization));
    const key='champion:'+award.season+':'+award.competition_id,final=edition?.fixtures.filter(g=>g.phase==='final'&&g.result).at(-1);
@@ -173,11 +269,51 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
      content:name+' conquista '+award.name+', competição de prestígio '+String(award.prestige).toLowerCase()+'.'+finalText,
      summary:name+' conquista '+award.name+' e leva o título '+String(award.prestige).toLowerCase()+'.',mode:String(award.mode),competitionId:String(award.competition_id),season:Number(award.season),relevance:100,
      visual:{kind:'trophy',label:String(award.name),destination:name},organizationId:String(award.organization),fixtureId:final?.id});
+   if(edition)for(const story of academyChampions(edition,String(award.organization),career.name,academy))post(story);
  }
  for(const row of all("SELECT event_key,day,description FROM web_cash_events WHERE career_id=? AND category='facility' ORDER BY day,event_key",[career.id])){
    const [,kind,level]=String(row.event_key).split(':'),definition=facilityDefinitions[kind as FacilityKind];if(!definition)continue;
    post({id:'organization:'+row.event_key,day:Number(row.day),category:'Organizações',title:career.name+' melhora '+definition.name,
      summary:'A instalação chegou ao nível '+level+'. '+definition.description,organizationId:'career',target:'finances'});
+ }
+ // An archived, public expiry is evidence of a free athlete, not of buyer interest.
+ for(const row of all("SELECT data FROM web_news WHERE career_id=? AND day BETWEEN ? AND ? AND news_key LIKE 'expiry:%' AND COALESCE(json_extract(data,'$.channel'),'public')='public' ORDER BY day,sequence",
+   [career.id,Math.max(1,career.day-7),career.day])){
+   const source=JSON.parse(String(row.data)) as NewsItem;
+   const player=source.playerId===undefined?undefined:byId.get(source.playerId);
+   if(!player||player.status||player.organization||read('SELECT 1 FROM web_current_contracts WHERE career_id=? AND player_id=?',[career.id,player.id]))continue;
+   post({id:'rumor:'+source.id,day:source.day,kind:'rumor',outlet:'market',credibility:'baixa',category:'Mercado',title:`Futuro de ${player.nickname} segue em aberto`,
+     summary:'O fim do contrato é público. Uma nova assinatura é uma possibilidade, sem destino ou interesse confirmado.',
+     sourceNewsId:source.id,playerId:player.id,mode:source.mode??player.mode,organizationId:source.organizationId,relevance:48});
+ }
+ for(const rivalry of recordedRivalries(seasons,career.day)){
+   const recent=rivalry.milestone.at(-1)!;
+   const facts=rivalry.milestone.map(game=>`${game.names[0]} ${game.score[0]} × ${game.score[1]} ${game.names[1]}${game.decisive?' · eliminatória':''}`);
+   post({id:'rivalry:'+rivalry.id,day:recent.day,kind:'confirmed',category:'Campeonatos',title:`Confronto recorrente: ${recent.names[0]} × ${recent.names[1]}`,
+     summary:'Uma sequência de confrontos oficiais, incluindo ao menos uma eliminatória, marca o retrospecto das equipes.',
+     content:facts.join('\n\n'),mode:rivalry.mode,relatedOrganizationIds:rivalry.organizations,fixtureId:recent.id,
+     relatedFixtureIds:rivalry.milestone.map(game=>game.id),relevance:80});
+ }
+ for(let index=0;index<seasons.length;index++){
+   const season=seasons[index];
+   if(archived.has(season.number)||season.editions.some(event=>!event.champion))continue;
+   const finished=Math.max(...season.editions.map(event=>event.championship?.day??event.endDay));
+   if(!Number.isFinite(finished)||finished>career.day)continue;
+   const stories=all(`SELECT data FROM web_news WHERE career_id=? AND day BETWEEN ? AND ?
+     AND COALESCE(json_extract(data,'$.channel'),'public')='public' AND json_extract(data,'$.kind')='confirmed'
+     AND json_extract(data,'$.origin') IN ('contract','ai','departure','rivalry','academy-champion','foundation','retirement','organization')
+     ORDER BY json_extract(data,'$.relevance') DESC,day DESC,sequence DESC`,
+     [career.id,season.startDay,finished]).map(row=>JSON.parse(String(row.data)) as NewsItem);
+   const archive=seasonRetrospective(season,seasons[index-1],career.day,career.name,stories,academy);
+   if(archive)recordNews(run,read,career.id,{...archive,relatedStoryIds:archive.relatedStoryIds.filter(id=>
+     !!read('SELECT 1 FROM web_news WHERE career_id=? AND news_key=?',[career.id,id]))});
+ }
+ const daily=new Map<number,number>();
+ for(const {entry} of socialQueue.sort((a,b)=>a.entry.day-b.entry.day||b.priority-a.priority||a.entry.id.localeCompare(b.entry.id))){
+   const count=daily.get(entry.day)??Number(read("SELECT COUNT(*) n FROM web_news WHERE career_id=? AND day=? AND news_key LIKE 'social:%'",[career.id,entry.day])?.n??0);
+   if(count>=social.limit){daily.set(entry.day,count);continue;}
+   const added=recordNews(run,read,career.id,entry);
+   daily.set(entry.day,count+Number(added));
  }
 }
 

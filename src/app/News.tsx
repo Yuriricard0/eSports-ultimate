@@ -4,16 +4,33 @@ import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
 import type {WorldCatalog} from '../game-core/world';
 import {type NewsItem,type NewsPage} from '../game-core/news';
+import {newsKinds,newsOutlets,type NewsKind} from '../game-core/news-editorial';
+import {fanExpectations} from '../game-core/news-social';
+import {rumorLabels,type Rivalry} from '../game-core/news-stories';
 import {formatCareerDay} from '../game-core/calendar';
 import {defaultIdentity} from '../game-core/identity';
-import {listCareerNews,listCompetitions} from '../persistence/repository';
+import {getNewsInbox,listCareerNews,listCompetitions,listNewsRivalries,listRelatedNews,replyToInterview,saveSocialLimit} from '../persistence/repository';
+import {groupInboxDecisions,groupInboxMessages,interviewAnswers,type Inbox,type InboxDecision,type InterviewTone} from '../game-core/news-communications';
 import {Emblem} from './IdentityEditor';
 import {PlayerPortrait} from './PlayerPortrait';
+import type {DynamicWorld} from '../game-core/dynamic-world';
+import {countryRegions} from '../game-core/countries';
 
 export type NewsProps={career:Career;players:Player[];contracts:Contract[];catalog?:WorldCatalog|null;onPlayer:(id:number)=>void;onFixture:(id:string)=>void;onNavigate:(screen:string)=>void};
 const categoryNames:Record<string,string>={Campeonatos:'Competições',Jogadores:'Jogadores e talentos',Organizações:'Organizações'};
 const categoryName=(category:string)=>categoryNames[category]??category;
 const discipline=(mode?:string)=>mode==='FPS'?'Counter-Strike 2':mode==='MOBA'?'MOBA':mode;
+
+function EditorialLabel({item}:{item:NewsItem}){
+ if(item.channel==='social'){
+   const author=item.socialAuthor;
+   return author?<span className="news-editorial-kind">{({organization:'Organização',player:'Atleta',fans:'Torcida',comment:'Comentário'}[author.kind])} · Rede UEM</span>:null;
+ }
+ if(item.channel==='messages'||/^(mood|growth|prospect):/.test(item.id))return null;
+ const outlet=newsOutlets[item.outlet??'uem']??newsOutlets.uem,kind=item.kind??'confirmed';
+ return <><span className="news-outlet" title={outlet.style}><b aria-hidden="true">{outlet.mark}</b> {outlet.name}</span>
+   <span className={'news-editorial-kind news-kind-'+kind}>{newsKinds[kind]}</span></>;
+}
 
 function NewsBadge({item,...props}:NewsProps&{item:NewsItem}){
  const [broken,setBroken]=useState('');
@@ -21,6 +38,7 @@ function NewsBadge({item,...props}:NewsProps&{item:NewsItem}){
  const player=props.players.find(player=>player.id===item.playerId);
  if(item.visual?.kind==='player'&&player)return <PlayerPortrait index={player.portraitIndex}/>;
  if(item.organizationId==='career')return <Emblem identity={props.career.identity??{...defaultIdentity,primary:props.career.color,symbol:props.career.symbol}} code={props.career.code}/>;
+ if(org?.identity)return <Emblem identity={org.identity} code={org.code}/>;
  if(org?.logo&&org.logo!==broken)return <img src={org.logo.replace('res://','/')} alt={'Escudo de '+org.name} loading="lazy" onError={()=>setBroken(org.logo)}/>;
  return <span className="news-monogram">{org?.code??(player?'ATLETA':'UEM')}</span>;
 }
@@ -40,16 +58,24 @@ function NewsVisual({item,...props}:NewsProps&{item:NewsItem}){
 function NewsCard({item,variant='list',onRead,...props}:NewsProps&{item:NewsItem;variant?:'hero'|'secondary'|'list'|'compact';onRead:(item:NewsItem)=>void}){
  return <article className={'uem-story uem-story-'+variant}>
    {variant==='hero'||variant==='secondary'?<NewsVisual {...props} item={item}/>:<div className="news-thumbnail"><NewsBadge {...props} item={item}/></div>}
-   <div className="uem-story-copy"><div className="news-meta"><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{discipline(item.mode)}</span>}</div>
+   <div className="uem-story-copy"><div className="news-meta"><EditorialLabel item={item}/><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{discipline(item.mode)}</span>}</div>
      <h3><button className="news-title" onClick={()=>onRead(item)}>{item.title}</button></h3>
      {variant!=='compact'&&<p>{item.summary}</p>}
      {variant==='hero'&&<button className="news-read" onClick={()=>onRead(item)}>Ler notícia completa <span aria-hidden="true">→</span></button>}
    </div>
  </article>;
 }
-function NewsReader({item,onClose,...props}:NewsProps&{item:NewsItem|null;onClose:()=>void}){
+function NewsReader({item,onClose,onRead,...props}:NewsProps&{item:NewsItem|null;onClose:()=>void;onRead:(item:NewsItem)=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const [destinations,setDestinations]=useState<{id:string;fixture:boolean;competition:boolean}|null>(null);
+ const [related,setRelated]=useState<{id:string;data:Awaited<ReturnType<typeof listRelatedNews>>}|null>(null);
+ useEffect(()=>{
+   if(!item||item.channel==='social'||item.channel==='messages')return;
+   let active=true;
+   listRelatedNews(props.career.id,item.id).then(data=>{if(active)setRelated({id:item.id,data});}).catch(()=>{if(active)setRelated(null);});
+   return()=>{active=false;};
+ },[item,props.career.id]);
+ const story=related?.id===item?.id?related?.data:null;
  useEffect(()=>{if(item&&!dialog.current?.open)dialog.current?.showModal();else if(!item&&dialog.current?.open)dialog.current.close();},[item]);
  useEffect(()=>{let active=true;if(item&&(item.fixtureId||item.competitionId))listCompetitions(props.career.id).then(state=>{
    if(active)setDestinations({id:item.id,fixture:state.seasons.some(s=>s.editions.some(e=>e.fixtures.some(f=>f.id===item.fixtureId))),competition:state.seasons.some(s=>s.number===item.season&&s.editions.some(e=>e.id===item.competitionId))});
@@ -59,9 +85,15 @@ function NewsReader({item,onClose,...props}:NewsProps&{item:NewsItem|null;onClos
  return <dialog ref={dialog} className="news-reader" aria-labelledby="news-reader-title" onCancel={onClose} onClose={onClose}>
    {item&&<><div className="news-reader-top"><span>UEM <b>NEWS</b></span><button autoFocus aria-label="Fechar notícia" onClick={onClose}>Fechar ×</button></div>
      <NewsVisual {...props} item={item}/>
-     <div className="news-reader-copy"><div className="news-meta"><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{discipline(item.mode)}</span>}</div>
+     <div className="news-reader-copy"><div className="news-meta"><EditorialLabel item={item}/><span>{categoryName(item.category)}</span><time>{formatCareerDay(item.day)}</time>{item.mode&&<span>{discipline(item.mode)}</span>}</div>
        <h2 id="news-reader-title">{item.title}</h2><p className="news-deck">{item.summary}</p>
-       {item.content&&item.content!==item.summary&&item.content.split('\n\n').map((text,i)=><p key={i}>{text}</p>)}
+       {item.kind==='rumor'&&<p><strong>Credibilidade {item.credibility??'não avaliada'}</strong>{story?.rumor&&<> · Desfecho: {rumorLabels[story.rumor.status]}</>}</p>}
+       {story?.rumor?.evidence&&<button onClick={()=>onRead(story.rumor!.evidence!)}>Abrir fato que esclareceu o rumor →</button>}
+       {item.content&&item.content!==item.summary&&item.content.split('\n\n').map((text,i)=>{
+         if(item.origin!=='retrospective')return <p key={i}>{text}</p>;
+         const [heading,...entries]=text.split('\n');
+         return <section key={heading}><h3>{heading}</h3><ul>{entries.map(entry=><li key={entry}>{entry}</li>)}</ul></section>;
+       })}
        {!item.content&&<p className="muted">Arquivo da carreira · Este registro contém as informações preservadas do acontecimento.</p>}
        <p className="news-source">Origem: {item.origin?({contract:'Contratação confirmada',departure:'Saída de elenco',renewal:'Renovação confirmada',expiry:'Fim de contrato',ai:'Mercado do cenário',series:'Resultado oficial',round:'Resultados oficiais',champion:'Título oficial',organization:'Infraestrutura',retirement:'Aposentadoria'}[item.origin]??'Registro da simulação'):'Arquivo da carreira'}</p>
        <div className="news-actions" aria-label="Entidades relacionadas">
@@ -70,9 +102,35 @@ function NewsReader({item,onClose,...props}:NewsProps&{item:NewsItem|null;onClos
          {destinations?.id===item.id&&destinations.competition&&<button onClick={()=>props.onNavigate('competition:'+item.season+':'+item.competitionId)}>Ver competição →</button>}
          {destinations?.id===item.id&&destinations.fixture&&<button onClick={()=>props.onFixture(item.fixtureId!)}>Ver confronto →</button>}
          {item.target==='finances'&&<button onClick={()=>props.onNavigate('finances')}>Ver instalações →</button>}
+         {item.id.startsWith('prospect:')&&<button onClick={()=>props.onNavigate('ranked:scouting')}>Abrir scouting →</button>}
+         {item.id.startsWith('growth:')&&<button onClick={()=>props.onNavigate('training')}>Ver treinamento →</button>}
        </div>
+       {!!story?.items.length&&<section><h3>Notícias relacionadas</h3><ol>{story.items.map(entry=><li key={entry.id}>
+         <time>{formatCareerDay(entry.day)}</time>{' '}<button onClick={()=>onRead(entry)}>{entry.title}</button>
+       </li>)}</ol></section>}
      </div></>}
  </dialog>;
+}
+
+function RivalryArchive({careerId,onFixture}:{careerId:string;onFixture:(id:string)=>void}){
+ const [open,setOpen]=useState(false),[rows,setRows]=useState<Rivalry[]|null>(null),[error,setError]=useState(false);
+ useEffect(()=>{
+   if(!open||rows)return;
+   let active=true;
+   listNewsRivalries(careerId).then(data=>{if(active)setRows(data);}).catch(()=>{if(active)setError(true);});
+   return()=>{active=false;};
+ },[careerId,open,rows]);
+ return <details className="panel" onToggle={event=>setOpen(event.currentTarget.open)}><summary>Rivalidades e retrospectos</summary>
+   {error&&<p role="alert">Não foi possível consultar os confrontos.</p>}
+   {open&&!rows&&!error&&<p role="status">Consultando resultados oficiais…</p>}
+   {rows?.length===0&&<p>Nenhuma dupla tem pelo menos três confrontos oficiais e uma eliminatória registrada.</p>}
+   {rows?.map(row=><details key={row.id}><summary>{row.recent[0].names.join(' × ')} · {discipline(row.mode)} · Intensidade {row.score}/100</summary>
+     <p>Vitórias registradas: {row.wins[0]} × {row.wins[1]}. Eliminatórias pesam mais e resultados antigos perdem peso com o tempo.</p>
+     <ul>{row.recent.map(match=><li key={match.id}>{formatCareerDay(match.day)} · {match.names[0]} {match.score[0]} × {match.score[1]} {match.names[1]}{' '}
+       <button onClick={()=>onFixture(match.id)}>Ver confronto</button>
+     </li>)}</ul>
+   </details>)}
+ </details>;
 }
 export function NewsPanel(props:NewsProps){
  const [news,setNews]=useState<NewsPage|null>(null),[error,setError]=useState(''),[selected,setSelected]=useState<NewsItem|null>(null);
@@ -82,37 +140,123 @@ export function NewsPanel(props:NewsProps){
    {news&&!news.items.length&&<p className="muted">O cenário ainda não tem notícias públicas. A cobertura acompanha os acontecimentos da carreira.</p>}
    {news?.items.map(item=><NewsCard {...props} item={item} key={item.id} variant="compact" onRead={setSelected}/>)}
    <button className="news-all" onClick={()=>props.onNavigate('news')}>Ver todas as notícias →</button>
-   <NewsReader {...props} item={selected} onClose={()=>setSelected(null)}/>
+   <NewsReader {...props} item={selected} onClose={()=>setSelected(null)} onRead={setSelected}/>
  </section>;
 }
-export function NewsPageView(props:NewsProps){
+const interviewTones={humble:'Humilde',confident:'Confiante',diplomatic:'Diplomático',ambitious:'Ambicioso'} as const;
+
+function NewsInbox({career,players,onNavigate,onFixture,onRecorded}:NewsProps&{onRecorded:()=>void}){
+ const [inbox,setInbox]=useState<Inbox|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ useEffect(()=>{
+   let active=true;
+   getNewsInbox(career.id).then(rows=>{if(active)setInbox(rows);}).catch(reason=>{if(active)setError(String(reason));});
+   return()=>{active=false;};
+ },[career]);
+ async function answer(id:string,tone:InterviewTone){
+   setBusy(true);setError('');
+   try{
+     await replyToInterview(career.id,id,tone);
+     onRecorded();
+     setInbox(await getNewsInbox(career.id));
+   }catch(reason){setError(String(reason));}
+   finally{setBusy(false);}
+ }
+ const decisionLink=(item:InboxDecision)=>{
+   const player=players.find(player=>player.id===item.playerId);
+   return <button onClick={()=>item.fixtureId?onFixture(item.fixtureId):onNavigate(item.target)}>
+     {item.label}{player?' · '+player.nickname:''} →</button>;
+ };
+ return <section className="panel">
+   <h2>Caixa de entrada</h2>
+   {error&&<p role="alert">{error}</p>}
+   {!inbox&&!error&&<p role="status">Carregando mensagens…</p>}
+   {inbox&&!inbox.decisions.length&&!inbox.interviews.length&&<p>Nenhuma decisão ou entrevista pendente.</p>}
+   {!!inbox?.decisions.length&&<><h3>Decisões por prazo</h3><ul className="news-decisions">{groupInboxDecisions(inbox.decisions).map(group=>{
+     const [first]=group;
+     const deadline=<time>{formatCareerDay(first.deadline)}</time>;
+     return <li key={first.id}>{group.length===1?<>{decisionLink(first)} {deadline}</>:<details className="news-message-group">
+       <summary>{first.label} · {group.length} decisões · {deadline}</summary>
+       <ul>{group.map(item=><li key={item.id}>{decisionLink(item)}</li>)}</ul>
+     </details>}</li>;
+   })}</ul></>}
+   {!!inbox?.interviews.length&&<h3>Convites da imprensa</h3>}
+   {inbox?.interviews.map(item=><details key={item.id} className="news-message-group">
+     <summary>{item.question}</summary>
+     {item.mode&&<p>{discipline(item.mode)} · {formatCareerDay(item.day)}</p>}
+     {Object.entries(interviewAnswers).map(([tone,quote])=><p key={tone}><button disabled={busy} onClick={()=>answer(item.id,tone as keyof typeof interviewAnswers)}>
+       {interviewTones[tone as keyof typeof interviewAnswers]}</button> {quote}</p>)}
+     <button disabled={busy} onClick={()=>answer(item.id,'ignore')}>Ignorar entrevista</button>
+     <button disabled={busy} onClick={()=>answer(item.id,'delegate')}>Delegar à assessoria</button>
+   </details>)}
+ </section>;
+}
+
+function WorldPopularity({world,country}:{world:DynamicWorld;country:string}){
+ const local=countryRegions[country]??country;
+ return <details className="panel">
+   <summary>Popularidade competitiva</summary>
+   <p>Os índices são atualizados na troca de temporada. A base inicial é 50.</p>
+   <table><thead><tr><th>Região</th><th>MOBA</th><th>Counter-Strike 2</th></tr></thead>
+     <tbody>{[...new Set(['Mundo',local,...world.popularity.map(row=>row.region)])].map(region=><tr key={region}>
+       <th scope="row">{region}</th>
+       {(['MOBA','FPS'] as const).map(mode=><td key={mode}>{world.popularity.find(row=>row.mode===mode&&row.region===region)?.index??50} / 100</td>)}
+     </tr>)}</tbody>
+   </table>
+ </details>;
+}
+
+export function NewsPageView(props:NewsProps&{initialMessages?:boolean;dynamicWorld?:DynamicWorld}){
  const [category,setCategory]=useViewPreference(`${props.career.id}:news:category`,'');
  const [query,setQuery]=useViewPreference(`${props.career.id}:news:query`,'');
  const [mode,setMode]=useViewPreference(`${props.career.id}:news:mode`,'');
  const [organizationId,setOrganizationId]=useViewPreference(`${props.career.id}:news:organization`,'');
- const [scope,setScope]=useState(false),[channel,setChannel]=useState<'public'|'messages'>('public');
+ const [kind,setKind]=useViewPreference<NewsKind|''>(`${props.career.id}:news:kind`,'');
+ const [scope,setScope]=useState(false),[channel,setChannel]=useState<'public'|'messages'|'social'>(props.initialMessages?'messages':'public');
+ const [archive,setArchive]=useState(false);
+ const [socialRefresh,setSocialRefresh]=useState(0),[changingLimit,setChangingLimit]=useState(false);
  const [page,setPage]=useState(0),[selected,setSelected]=useState<NewsItem|null>(null);
  const [news,setNews]=useState<NewsPage|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
    let active=true;setError('');setLoading(true);
-   const timer=setTimeout(()=>{listCareerNews(props.career.id,{category,query,mode,organizationId,page,pageSize:20,channel,scope:scope?'world':undefined,includeHighlights:page===0&&channel==='public'&&!category&&!query&&!mode&&!organizationId&&!scope}).then(rows=>{if(active){setNews(rows);setLoading(false);}}).catch(reason=>{if(active){setError(String(reason));setLoading(false);}});},180);
+   const timer=setTimeout(()=>{listCareerNews(props.career.id,{category,query,mode,organizationId,kind:kind||undefined,page,pageSize:20,channel,retrospectives:archive,scope:scope?'world':undefined,includeHighlights:page===0&&channel==='public'&&!archive&&!category&&!query&&!mode&&!organizationId&&!scope&&!kind}).then(rows=>{if(active){setNews(rows);setLoading(false);}}).catch(reason=>{if(active){setError(String(reason));setLoading(false);}});},180);
    return()=>{active=false;clearTimeout(timer);};
- },[props.career,category,query,mode,organizationId,page,channel,scope]);
- const reset=()=>{setCategory('');setQuery('');setMode('');setOrganizationId('');setScope(false);setPage(0);};
+ },[props.career,category,query,mode,organizationId,kind,page,channel,scope,socialRefresh,archive]);
+ const reset=()=>{setCategory('');setQuery('');setMode('');setOrganizationId('');setKind('');setScope(false);setPage(0);};
  const available=news?.available;
- const hasFilters=!!(category||query||mode||organizationId||scope);
- const featured=page===0&&channel==='public'&&!hasFilters?news?.highlights??[]:[];
+ const hasFilters=!!(category||query||mode||organizationId||scope||kind);
+ const featured=page===0&&channel==='public'&&!archive&&!hasFilters?news?.highlights??[]:[];
  const rest=(news?.items??[]).filter(item=>!featured.some(story=>story.id===item.id));
  return <div className="uem-news">
    <div className="news-masthead"><div><span className="news-edition">ULTIMATE ESPORTS MANAGER · CENÁRIO COMPETITIVO</span><h1>UEM <span>NEWS</span></h1><p>O jogo acontece. A história fica.</p></div><time>{formatCareerDay(props.career.day)}</time></div>
-   <nav className="news-channels" aria-label="Tipo de comunicação"><button aria-pressed={channel==='public'} onClick={()=>{setChannel('public');reset();}}>Notícias</button><button aria-pressed={channel==='messages'} onClick={()=>{setChannel('messages');reset();}}>Mensagens</button><button onClick={()=>props.onNavigate('dashboard')}>Decisões da organização ↗</button></nav>
-   {channel==='messages'&&<p className="news-internal">Comunicação interna · Informes de treinamento, observação e moral direcionados à sua organização.</p>}
+   <nav className="news-channels" aria-label="Tipo de comunicação">
+     <button aria-pressed={channel==='public'&&!archive} onClick={()=>{setArchive(false);setChannel('public');reset();}}>Notícias</button>
+     <button aria-pressed={channel==='public'&&archive} onClick={()=>{setArchive(true);setChannel('public');reset();}}>Retrospectivas</button>
+     <button aria-pressed={channel==='social'} onClick={()=>{setArchive(false);setChannel('social');reset();}}>Rede UEM</button>
+     <button aria-pressed={channel==='messages'} onClick={()=>{setArchive(false);setChannel('messages');reset();}}>Mensagens</button>
+     <button onClick={()=>props.onNavigate('dashboard')}>Decisões da organização ↗</button>
+   </nav>
+   {channel==='social'&&news?.social&&<section className="panel">
+     <h2>Expectativa da torcida</h2><p>{fanExpectations[news.social.expectation]}</p>
+     <label>Publicações novas por dia da carreira<select disabled={changingLimit} value={news.social.limit} onChange={async event=>{
+       const limit=Number(event.target.value);
+       setChangingLimit(true);setError('');
+       try{await saveSocialLimit(props.career.id,limit);setSocialRefresh(value=>value+1);}
+       catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
+       finally{setChangingLimit(false);}
+     }}>
+       <option value={0}>Pausar novas publicações</option>{[1,2,3].map(value=><option key={value} value={value}>Até {value}</option>)}
+     </select></label>
+   </section>}
+   {channel==='messages'&&<NewsInbox key={props.career.id+':'+props.career.day} {...props} onRecorded={()=>setSocialRefresh(value=>value+1)}/>}
+   {channel==='public'&&!archive&&<RivalryArchive key={props.career.id+':'+props.career.day} careerId={props.career.id} onFixture={props.onFixture}/>}
+   {channel==='public'&&!archive&&props.dynamicWorld&&<WorldPopularity world={props.dynamicWorld} country={props.career.country}/>}
    <div className="news-topics" aria-label="Categorias de notícias"><button aria-pressed={!category&&!organizationId&&!scope} onClick={()=>{setCategory('');setOrganizationId('');setScope(false);setPage(0);}}>Todas</button>
      {available?.organizations.includes('career')&&<button aria-pressed={organizationId==='career'} onClick={()=>{setOrganizationId(organizationId==='career'?'':'career');setScope(false);setPage(0);}}>Minha organização</button>}
      {available?.categories.map(name=><button key={name} aria-pressed={category===name} onClick={()=>{setCategory(category===name?'':name);setPage(0);}}>{categoryName(name)}</button>)}
      {available?.organizations.some(id=>id!=='career')&&channel==='public'&&<button aria-pressed={scope} onClick={()=>{setScope(!scope);setOrganizationId('');setPage(0);}}>Mundo competitivo</button>}
    </div>
    <div className="news-filters"><label>Pesquisar<input type="search" placeholder="Buscar título e conteúdo…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
+     {channel==='public'&&<label>Tipo de publicação<select value={kind} onChange={e=>{setKind(e.target.value as NewsKind|'');setPage(0);}}><option value="">Todos os tipos</option>{Object.entries(newsKinds).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
      <label>Modalidade<select value={mode} onChange={e=>{setMode(e.target.value);setPage(0);}}><option value="">Todas as modalidades</option>{[...new Set([...(available?.modes??[]),...(mode?[mode]:[])])].map(value=><option key={value} value={value}>{discipline(value)}</option>)}</select></label>
      <label>Organização<select value={organizationId} onChange={e=>{setOrganizationId(e.target.value);setScope(false);setPage(0);}}><option value="">Todas as organizações</option>{[...new Set([...(available?.organizations??[]),...(organizationId?[organizationId]:[])])].map(id=><option key={id} value={id}>{id==='career'?props.career.name:props.catalog?.organizations.find(org=>org.id===id)?.name??id}</option>)}</select></label>
      {hasFilters&&<button onClick={reset}>Limpar filtros</button>}
@@ -121,13 +265,17 @@ export function NewsPageView(props:NewsProps){
    {!loading&&!error&&news&&<div aria-live="polite">
      {!news.items.length?<section className="news-empty"><span>UEM / NEWS</span><h2>{hasFilters?'Nenhuma notícia encontrada':'A próxima história ainda vai acontecer'}</h2><p>{hasFilters?'Experimente outros termos ou remova os filtros.':'As publicações aparecem quando há acontecimentos registrados na simulação.'}</p>{hasFilters&&<button onClick={reset}>Limpar filtros</button>}</section>:<>
        {!!featured.length&&<section className="news-front" aria-label="Destaques"><NewsCard {...props} item={featured[0]} variant="hero" onRead={setSelected}/>{featured.length>1&&<div className="news-secondary">{featured.slice(1).map(item=><NewsCard {...props} key={item.id} item={item} variant="secondary" onRead={setSelected}/>)}</div>}</section>}
-       <section className="news-latest"><div className="news-section-heading"><h2>{channel==='messages'?'Informes da organização':hasFilters?'Resultados da busca':'Últimas notícias'}</h2><span>{news.total} {news.total===1?'publicação':'publicações'}</span></div>
-         {rest.map(item=><NewsCard {...props} key={item.id} item={item} onRead={setSelected}/>)}
+       <section className="news-latest"><div className="news-section-heading"><h2>{channel==='social'?'Publicações da Rede UEM':channel==='messages'?'Informes da organização':hasFilters?'Resultados da busca':'Últimas notícias'}</h2><span>{news.total} {news.total===1?'publicação':'publicações'}</span></div>
+         {channel==='messages'?groupInboxMessages(rest).map(group=>group.label&&group.items.length>1?
+           <details key={group.items[0].id} className="news-message-group"><summary>{group.label} · {group.items.length} informes</summary>
+             {group.items.map(item=><NewsCard {...props} key={item.id} item={item} onRead={setSelected}/>)}
+           </details>:<NewsCard {...props} key={group.items[0].id} item={group.items[0]} onRead={setSelected}/>):
+           rest.map(item=><NewsCard {...props} key={item.id} item={item} onRead={setSelected}/>)}
          {!rest.length&&!!featured.length&&<p className="muted">Você está em dia. Todas as notícias disponíveis estão nos destaques.</p>}
        </section>
        {news.total>20&&<footer className="news-pagination"><button disabled={page===0} onClick={()=>setPage(page-1)}>← Anterior</button><span>Página {page+1} de {Math.ceil(news.total/20)}</span><button disabled={(page+1)*20>=news.total} onClick={()=>setPage(page+1)}>Próxima →</button></footer>}
      </>}
    </div>}
-   <NewsReader {...props} item={selected} onClose={()=>setSelected(null)}/>
+   <NewsReader {...props} item={selected} onClose={()=>setSelected(null)} onRead={setSelected}/>
  </div>;
 }

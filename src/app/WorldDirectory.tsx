@@ -8,6 +8,7 @@ import {estimatedStrength} from '../game-core/team-analysis';
 import {ClubDna} from './ClubDna';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
 import {useViewPreference} from './view-preferences';
+import {Emblem} from './IdentityEditor';
 
 const displayCountries=new Intl.DisplayNames(['pt-BR'],{type:'region'});
 const countryName=(code:string)=>code==='ZZ'?'País não informado':displayCountries.of(code)??code;
@@ -15,6 +16,7 @@ const defaults:WorldFilter={query:'',mode:'',country:'',league:'',tier:0};
 const pageSize=18;
 
 function ClubLogo({club}:{club:Organization}) {
+  if(club.identity)return <span className="world-club-emblem"><Emblem identity={club.identity} code={club.code}/></span>;
   return club.logo ? <img src={club.logo.replace('res://','/')} alt={'Logo '+club.name} loading="lazy"/>
     : <span className="monogram" title="Logo original pendente">{club.code}</span>;
 }

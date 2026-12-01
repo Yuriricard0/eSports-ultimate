@@ -85,6 +85,13 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
      const cash=await request('finance-state',{careerId:id});assert.equal(cash.openingBalance+cash.ledgerTotal,cash.balance);assert.equal(cash.outstanding,0);
      assert.ok(cash.income>=0&&cash.expenses>0);
      const news=await request('news',{careerId:id,filter:{pageSize:3}});assert.equal(news.items.length,3);
+     const archive=await request('news',{careerId:id,filter:{channel:'public',retrospectives:true}});
+     assert.equal(archive.total,year);
+     assert.equal(new Set(archive.items.map((item:any)=>item.id)).size,year);
+     assert.ok(archive.items.every((item:any)=>item.day<=career.day&&JSON.stringify(item).length<12000));
+     assert.ok(Number(db.prepare(`SELECT COALESCE(MAX(n),0) most FROM (
+       SELECT COUNT(*) n FROM web_news WHERE career_id=? AND news_key LIKE 'social:%' GROUP BY day
+     )`).get(id)?.most)<=2);
      const versionedDay=career.day,balance=career.balance;
      db.close();db=new DatabaseSync(filePath);request=harness();
      career=(await request('list')).find((c:Career)=>c.id===id);assert.equal(career.day,versionedDay);assert.equal(career.balance,balance);
@@ -93,6 +100,8 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
    players=await request('world-players',id);assert.equal(new Set(players.map(p=>p.id)).size,players.length);
    assert.ok((await request('contracts',id)).some((c:Contract)=>c.player_id===student.id&&c.academy));
    const currentNews=await request('news',{careerId:id,filter:{pageSize:50}}),financial=await request('finance-state',{careerId:id}),training=await request('training',id);
+   const historySize=db.prepare('SELECT COUNT(*) n,SUM(LENGTH(data)) bytes FROM web_news WHERE career_id=?').get(id)!;
+   assert.ok(Number(historySize.n)<6000&&Number(historySize.bytes)<12*1024*1024,'histórico editorial deve continuar compacto após seis temporadas');
    const bytes=await request('export') as Uint8Array;assert.equal(new TextDecoder().decode(bytes.subarray(0,16)),'SQLite format 3\0');
    const restored=await request('import',{bytes:new Uint8Array(bytes).buffer,kind:'web'});
    assert.equal(restored.length,2);const copy=restored.find((c:Career)=>c.id!==id)!;assert.ok(copy);
@@ -100,6 +109,9 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
    assert.equal((await request('competition-state',copy.id)).seasons.length,seasonCount);
    assert.deepEqual(JSON.parse(JSON.stringify(await request('training',copy.id))),JSON.parse(JSON.stringify(training)));
    assert.deepEqual(JSON.parse(JSON.stringify(await request('news',{careerId:copy.id,filter:{pageSize:50}}))),JSON.parse(JSON.stringify(currentNews)));
+   const archiveFilter={channel:'public',retrospectives:true};
+   assert.equal(JSON.stringify(await request('news',{careerId:copy.id,filter:archiveFilter})),
+     JSON.stringify(await request('news',{careerId:id,filter:archiveFilter})));
    const copiedFinances=await request('finance-state',{careerId:copy.id});assert.equal(copiedFinances.ledgerTotal,financial.ledgerTotal);assert.equal(copiedFinances.balance,financial.balance);
    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);assert.equal(db.prepare('PRAGMA quick_check').get()!.quick_check,'ok');
    t.diagnostic(JSON.stringify({mode,day:career.day,seasons:seasonCount,players:players.length,backupMiB:Math.round(bytes.byteLength/1048576*100)/100,

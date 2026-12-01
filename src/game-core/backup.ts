@@ -63,6 +63,7 @@ const tables={
   web_ai_cash_events:['career_id','event_key','organization','day','amount','description'],
   web_news:['career_id','news_key','day','category','sequence','data'],
   web_news_marks:['career_id','kind','entity_id','day','value'],
+  web_dynamic_world:['career_id','data'],
   web_world_events:['career_id','event_key','day','player_id','kind','delta'],
 } as const;
 
