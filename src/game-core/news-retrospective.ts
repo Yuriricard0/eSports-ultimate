@@ -15,12 +15,18 @@ export function academyChampions(edition:Competition,organizationId:string,caree
  } satisfies NewsItem));
 }
 
-export function seasonRetrospective(season:Season,previous:Season|undefined,day:number,careerName:string,stories:NewsItem[],academy:ReadonlyMap<number,number>){
+export function retrospectiveDay(season:Season){
  if(!season.editions.length||season.editions.some(event=>!event.champion))return;
+ return Math.max(...season.editions.map(event=>event.championship?.day??
+   (event.fixtures.filter(game=>game.result).map(game=>game.result!.completedDay).sort((a,b)=>b-a)[0]??event.endDay)));
+}
+
+export function seasonRetrospective(season:Season,previous:Season|undefined,day:number,careerName:string,stories:NewsItem[],academy:ReadonlyMap<number,number>){
+ const finished=retrospectiveDay(season);
+ if(finished===undefined||finished>day)return;
  const titles=competitionTitles([season]);
  if(!titles.length)return;
- const finished=Math.max(...season.editions.map(event=>event.championship?.day??event.endDay));
- if(finished>day)return;
+ const recorded=stories.filter(item=>item.day>=season.startDay&&item.day<=finished&&item.kind==='confirmed'&&(item.channel??'public')==='public');
  const ordered=titles.slice().sort((a,b)=>b.edition.reputationGain-a.edition.reputationGain||b.edition.prize-a.edition.prize||a.edition.id.localeCompare(b.edition.id));
  const paragraphs:string[]=[];
  const add=(label:string,values:string[])=>{if(values.length)paragraphs.push(label+'\n'+values.join('\n'));};
@@ -40,10 +46,14 @@ export function seasonRetrospective(season:Season,previous:Season|undefined,day:
      academy:(academy.get(honor.athlete.id)??Infinity)<=history.day});
  }
  add('Destaques individuais',[...honors.values()].slice(0,4).map(row=>row.text));
- add('Atletas com passagem pela Academy',[...honors.values()].filter(row=>row.academy).slice(0,3).map(row=>row.text));
- const market=stories.filter(item=>item.category==='Mercado'&&['contract','ai','departure'].includes(item.origin??'')).slice(0,3);
- const rivalries=stories.filter(item=>item.origin==='rivalry').slice(0,2);
- const milestones=stories.filter(item=>['academy-champion','foundation','retirement','organization'].includes(item.origin??'')).slice(0,3);
+ const academyStories=recorded.filter(item=>item.origin==='academy-champion').slice(0,3);
+ add('Atletas com passagem pela Academy',[
+   ...academyStories.map(item=>item.title+'.'),
+   ...[...honors.entries()].filter(([id,row])=>row.academy&&!academyStories.some(item=>item.playerId===id)).map(([,row])=>row.text),
+ ].slice(0,3));
+ const market=recorded.filter(item=>item.category==='Mercado'&&['contract','ai','departure'].includes(item.origin??'')).slice(0,3);
+ const rivalries=recorded.filter(item=>item.origin==='rivalry').slice(0,2);
+ const milestones=recorded.filter(item=>['foundation','retirement','organization'].includes(item.origin??'')).slice(0,3);
  add('Mercado',market.map(item=>item.title+'.'));
  add('Rivalidades',rivalries.map(item=>item.title+'.'));
  add('Histórias da temporada',milestones.map(item=>item.title+'.'));
@@ -72,6 +82,6 @@ export function seasonRetrospective(season:Season,previous:Season|undefined,day:
    outlet:'uem',season:season.number,mode:ordered[0].edition.mode,organizationId:'career',relevance:99,
    title:'Retrospectiva '+season.year+' · Temporada '+season.number,
    summary:titles.length+' campeonato(s) concluído(s). '+careerName+' terminou a temporada com '+ownTitles+' título(s).',
-   content:paragraphs.join('\n\n'),relatedStoryIds:[...new Set([...titles.map(({edition})=>'champion:'+season.number+':'+edition.id),...market.map(item=>item.id),...rivalries.map(item=>item.id),...milestones.map(item=>item.id)])].slice(0,12),
+   content:paragraphs.join('\n\n'),relatedStoryIds:[...new Set([...academyStories.map(item=>item.id),...titles.map(({edition})=>'champion:'+season.number+':'+edition.id),...market.map(item=>item.id),...rivalries.map(item=>item.id),...milestones.map(item=>item.id)])].slice(0,12),
    visual:{kind:'trophy',label:'Edição de fim de temporada'}} satisfies NewsItem;
 }

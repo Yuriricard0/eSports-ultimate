@@ -9,7 +9,7 @@ import {editorialOutlet,editorialQuota,newsKinds,type NewsKind,type NewsOutlet} 
 import {countryRegions} from './countries.ts';
 import {fanExpectation,socialFromNews,type FanExpectation,type SocialAuthor} from './news-social.ts';
 import {recordedRivalries,resolveRumor} from './news-stories.ts';
-import {academyChampions,seasonRetrospective} from './news-retrospective.ts';
+import {academyChampions,retrospectiveDay,seasonRetrospective} from './news-retrospective.ts';
 
 type Bind=(string|number)[];
 type Row=Record<string,unknown>;
@@ -296,9 +296,9 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
  }
  for(let index=0;index<seasons.length;index++){
    const season=seasons[index];
-   if(archived.has(season.number)||season.editions.some(event=>!event.champion))continue;
-   const finished=Math.max(...season.editions.map(event=>event.championship?.day??event.endDay));
-   if(!Number.isFinite(finished)||finished>career.day)continue;
+   if(archived.has(season.number))continue;
+   const finished=retrospectiveDay(season);
+   if(finished===undefined||finished>career.day)continue;
    const stories=all(`SELECT data FROM web_news WHERE career_id=? AND day BETWEEN ? AND ?
      AND COALESCE(json_extract(data,'$.channel'),'public')='public' AND json_extract(data,'$.kind')='confirmed'
      AND json_extract(data,'$.origin') IN ('contract','ai','departure','rivalry','academy-champion','foundation','retirement','organization')

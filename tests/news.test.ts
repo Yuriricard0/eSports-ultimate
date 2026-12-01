@@ -14,8 +14,27 @@ import {definitions} from '../src/game-core/attributes.ts';
 import {editorialOutlet,editorialQuota} from '../src/game-core/news-editorial.ts';
 import {fanExpectation,socialFromNews} from '../src/game-core/news-social.ts';
 import {recordedRivalries,resolveRumor} from '../src/game-core/news-stories.ts';
-import {academyChampions} from '../src/game-core/news-retrospective.ts';
+import {academyChampions,seasonRetrospective} from '../src/game-core/news-retrospective.ts';
 import type {Competition,Season} from '../src/game-core/competitions.ts';
+
+test('retrospectiva legada usa a data jogada e inclui só fatos públicos da temporada',()=>{
+ const event={id:'s1:liga',key:'liga',season:1,mode:'MOBA',name:'Liga',prestige:'Regional',champion:'career',finalOrder:['career','r'],
+   participants:[{id:'career',name:'Aurora'},{id:'r',name:'Rival'}],endDay:100,
+   fixtures:[{id:'final',phase:'final',home:'career',away:'r',result:{winner:'career',completedDay:90,score:[3,1],maps:[]}}]} as Competition;
+ const season={number:1,year:2027,startDay:10,editions:[event]} as Season;
+ const make=(id:string,day:number,kind:'confirmed'|'rumor',channel:'public'|'messages')=>
+   ({id,day,kind,channel,category:'Mercado',origin:'contract',title:id} as const);
+ const stories=[make('Contrato válido',50,'confirmed','public'),make('Fora do período',95,'confirmed','public'),
+   make('Informação privada',52,'confirmed','messages'),make('Apenas rumor',55,'rumor','public'),
+   {...make('Nyx venceu o Mundial',82,'confirmed','public'),origin:'academy-champion' as const,playerId:7}];
+ assert.equal(seasonRetrospective(season,undefined,89,'Aurora',stories,new Map()),undefined);
+ const archive=seasonRetrospective(season,undefined,90,'Aurora',stories,new Map())!;
+ assert.equal(archive.day,90);
+ assert.match(archive.content,/Contrato válido/);
+ assert.match(archive.content,/Atletas com passagem pela Academy\nNyx venceu o Mundial/);
+ assert.ok(archive.relatedStoryIds.includes('Nyx venceu o Mundial'));
+ assert.doesNotMatch(archive.content,/Fora do período|Informação privada|Apenas rumor/);
+});
 
 test('trajetória da Academy exige passagem anterior e presença comprovada na final mundial',()=>{
  const event={id:'s4:moba_world',key:'moba_world',season:4,mode:'MOBA',name:'Mundial de MOBA',championship:{
