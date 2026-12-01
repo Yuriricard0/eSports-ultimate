@@ -68,9 +68,11 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
      for(const days of [1,30]){
        const before=performance.now();
        const advanced=await request('advance',{careerId:id,expectedDay:career.day,days});
-       assert.equal(advanced.career.day-career.day,days);
+       const actual=advanced.career.day-career.day;
+       assert.equal(actual,advanced.report.advancedDays);
+       if(actual<days)assert.ok(advanced.report.blockedFixtureId);
        career=advanced.career;
-       t.diagnostic(`Avanço integral de ${days} dia(s): ${Math.round(performance.now()-before)} ms`);
+       t.diagnostic(`Avanço de ${actual}/${days} dia(s): ${Math.round(performance.now()-before)} ms`);
      }
    }
    const opponent=catalog.teams.find(team=>catalog.leagues.find(l=>l.id===team.league)?.discipline===mode&&!team.academy)!;
@@ -79,7 +81,8 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
    await assert.rejects(()=>request('play-match',{careerId:id,id:friendly.id}),/concluída/);
    for(let year=1;year<=seasonCount;year++){
      const seasonStarted=performance.now();
-     let season=await request('start-season',id) as Season;assert.equal(season.number,year);
+     let season=(baseline&&year===1?(await request('competition-state',{careerId:id})).seasons[0]:await request('start-season',id)) as Season;
+     assert.equal(season.number,year);
      let steps=0;
      while(season.editions.some(e=>!e.champion)){
        assert.ok(++steps<100,'calendário precisa progredir');

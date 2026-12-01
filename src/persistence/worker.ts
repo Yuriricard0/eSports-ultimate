@@ -23,6 +23,7 @@ import {assertBackupFile,readGodotCareer,readGodotRoster,restoreWebBackup,valida
 import {gameVersion} from '../version';
 import {indexCompetitionSearch,normalizeSearch,searchSavedCareer} from '../game-core/career-search';
 import {inspectCareer} from '../game-core/career-diagnostics';
+import {moraleEvidenceDays,recentMoraleEvidence} from '../game-core/player-morale';
 import {overall,roles,type Mode} from '../game-core/attributes';
 import {startingEntry} from '../game-core/entry';
 import type {WorldCatalog} from '../game-core/world';
@@ -351,6 +352,55 @@ async function handleRequest(event:MessageEvent){
    sql:'INSERT OR IGNORE INTO web_career_entry VALUES(?,?,?,?)',
    bind:[careerId,entry.leagueId,entry.kind,entry.displacedTeamId],
  });
+ const startSeason=async(input:string)=>{
+ const current=get(input)!;if(!current)throw Error('Carreira não encontrada.');
+ const old=latestSeason(read,input);
+ if(old?.editions.some(event=>!event.champion))throw Error('Conclua as competições da temporada atual.');
+ let players=await marketPlayers(input),catalog=await careerCatalog(input);
+ const config=JSON.parse(String(read('SELECT data FROM web_competition_config WHERE career_id=?',[input])?.data??JSON.stringify(defaultCompetitionConfig)));
+ const bonuses=Object.fromEntries(all('SELECT organization,SUM(reputation) gain FROM web_competition_awards WHERE career_id=? GROUP BY organization',[input]).map(row=>[String(row.organization),Number(row.gain)]));
+ const start=nextSeasonStart(old,current.day),loans=loansFor(input);
+ const world=dynamicWorld(input),number=(old?.number??0)+1;
+ const commercial=old?Number(read(`SELECT COUNT(*) total FROM web_cash_events
+   WHERE career_id=? AND day BETWEEN ? AND ? AND category IN ('facility','sponsor','equipment')`,[input,old.startDay,current.day])?.total??0):0;
+ if(old)world.popularity=updatePopularity(world.popularity,old,catalog,current.country,commercial*6);
+ const proposal=old&&current.createdVersion===careerCreationVersion&&current.entry&&typeof savedPlayers(input)==='string'?
+   planWorldClub(catalog,world.clubs,old,current.country,current.entry.leagueId,players,ownedIds(input),current.day,current):undefined;
+ const recruitIds=new Set(proposal?.recruits.map(player=>player.id));
+ const recruited=proposal?players.map(player=>recruitIds.has(player.id)?{...player,organization:proposal.club.organization.id,team:proposal.club.team.id,
+   history:[{day:current.day,description:'Contratado por '+proposal.club.organization.name+' na fundação do clube.'},...(player.history??[])]}:player):players;
+ const history=current.mode==='MOBA'&&config.moba_world?.stageRules?.regionalSlots==='prestige'
+   ?all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number DESC',[input]).map(row=>JSON.parse(String(row.data)) as Season)
+   :undefined;
+ const generate=(worldCatalog:WorldCatalog,roster:Player[])=>{
+   const sport=loanPlayers(roster,loans,start);
+   return generateSeason(current,worldCatalog,sport,loanContracts(sport,contractsFor(input),loans,start),number,start,config,bonuses,old,true,history);
+ };
+ const trial=proposal?generate(extendCatalog(catalog,[proposal.club]),recruited):undefined;
+ const debut=proposal&&trial?.editions.find(edition=>edition.key===(proposal.club.mode==='MOBA'?trial.pyramid?.access:'cs_regional')&&
+   edition.participants.some(team=>team.id===proposal.club.team.id));
+ const founded=debut?proposal:undefined;
+ const season=founded?trial!:generate(catalog,players);
+ storeNewSeason(run,read,input,season,()=>{
+   const prior=history??all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[input]).map(row=>JSON.parse(String(row.data)) as Season);
+   recordFanExpectation(run,read,current,season,prior);
+   if(founded){
+     const {club}=founded;
+     world.clubs.push(club);
+     run('INSERT INTO web_ai_finances(career_id,organization,balance,last_day,payroll) VALUES(?,?,?,?,0)',[input,club.organization.id,club.budget,current.day]);
+     for(const player of founded.recruits)if(!aiHire(run,read,input,club.organization.id,player,current.day))throw Error('Orçamento insuficiente para o elenco fundador.');
+     writeMarketPlayers(input,recruited,current.day);
+     recordNews(run,read,input,{id:'foundation:'+club.organization.id,day:current.day,category:'Organizações',kind:'confirmed',channel:'public',
+       mode:club.mode,organizationId:club.organization.id,competitionId:debut?.id,season:season.number,
+       origin:'foundation',relevance:85,title:club.organization.name+' estreia no cenário competitivo',
+       summary:club.organization.name+' foi fundada em '+club.organization.country+' e montou seu primeiro elenco com agentes livres da região.',
+       visual:{kind:'organization'}});
+   }
+   if(old)run('INSERT INTO web_dynamic_world VALUES(?,?) ON CONFLICT(career_id) DO UPDATE SET data=excluded.data',[input,JSON.stringify(world)]);
+ });
+ if(old){try{await savePoint(String(input),'season');}catch(error){warnRecovery(String(error));}}
+ return season;
+ };
  if(action==='list'){
    const pending=db.selectObjects('SELECT id,country,mode FROM careers WHERE id NOT IN(SELECT career_id FROM web_career_entry)');
    if(pending.length){
@@ -400,6 +450,16 @@ async function handleRequest(event:MessageEvent){
  if(query.length>=2&&competitionSearch?.careerId!==input.careerId)
    competitionSearch={careerId:input.careerId,editions:indexCompetitionSearch(all,input.careerId)};
  result=searchSavedCareer(read,all,input.careerId,query,competitionSearch?.editions??[]);
+ }else if(action==='player-morale'){
+ const current=get(input.careerId);
+ if(!current||!Number.isSafeInteger(input.playerId))throw Error('Atleta ou carreira inválidos.');
+ const from=Math.max(1,current.day-moraleEvidenceDays+1);
+ const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number DESC LIMIT 2',[current.id]).map(row=>JSON.parse(String(row.data)) as Season);
+ const friendlies=all("SELECT result FROM web_matches WHERE career_id=? AND day BETWEEN ? AND ? AND result<>''",[current.id,from,current.day])
+   .map(row=>JSON.parse(String(row.result)) as MatchResult);
+ const events=all("SELECT day,delta FROM web_world_events WHERE career_id=? AND player_id=? AND kind='morale' AND day BETWEEN ? AND ? ORDER BY day DESC LIMIT 6",
+   [current.id,input.playerId,from,current.day]).map(row=>({day:Number(row.day),delta:Number(row.delta)}));
+ result=recentMoraleEvidence(input.playerId,current.day,seasons,friendlies,events);
  }else if(action==='career-diagnostics'){
  const career=read('SELECT c.*, v.created_version createdVersion FROM careers c LEFT JOIN web_save_versions v ON v.career_id=c.id WHERE c.id=?',[input]);
  if(!career)throw Error('Carreira não encontrada.');
@@ -889,53 +949,7 @@ async function handleRequest(event:MessageEvent){
  const config=validateCompetitionConfig(input.config);
  run('INSERT INTO web_competition_config VALUES(?,?) ON CONFLICT(career_id) DO UPDATE SET data=excluded.data',[input.careerId,JSON.stringify(config)]);result=true;
  }else if(action==='start-season'){
- const current=get(input)!;if(!current)throw Error('Carreira não encontrada.');
- const old=latestSeason(read,input);
- if(old?.editions.some(event=>!event.champion))throw Error('Conclua as competições da temporada atual.');
- let players=await marketPlayers(input),catalog=await careerCatalog(input);
- const config=JSON.parse(String(read('SELECT data FROM web_competition_config WHERE career_id=?',[input])?.data??JSON.stringify(defaultCompetitionConfig)));
- const bonuses=Object.fromEntries(all('SELECT organization,SUM(reputation) gain FROM web_competition_awards WHERE career_id=? GROUP BY organization',[input]).map(row=>[String(row.organization),Number(row.gain)]));
- const start=nextSeasonStart(old,current.day),loans=loansFor(input);
- const world=dynamicWorld(input),number=(old?.number??0)+1;
- const commercial=old?Number(read(`SELECT COUNT(*) total FROM web_cash_events
-   WHERE career_id=? AND day BETWEEN ? AND ? AND category IN ('facility','sponsor','equipment')`,[input,old.startDay,current.day])?.total??0):0;
- if(old)world.popularity=updatePopularity(world.popularity,old,catalog,current.country,commercial*6);
- const proposal=old&&current.createdVersion===careerCreationVersion&&current.entry&&typeof savedPlayers(input)==='string'?
-   planWorldClub(catalog,world.clubs,old,current.country,current.entry.leagueId,players,ownedIds(input),current.day,current):undefined;
- const recruitIds=new Set(proposal?.recruits.map(player=>player.id));
- const recruited=proposal?players.map(player=>recruitIds.has(player.id)?{...player,organization:proposal.club.organization.id,team:proposal.club.team.id,
-   history:[{day:current.day,description:'Contratado por '+proposal.club.organization.name+' na fundação do clube.'},...(player.history??[])]}:player):players;
- const history=current.mode==='MOBA'&&config.moba_world?.stageRules?.regionalSlots==='prestige'
-   ?all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number DESC',[input]).map(row=>JSON.parse(String(row.data)) as Season)
-   :undefined;
- const generate=(worldCatalog:WorldCatalog,roster:Player[])=>{
-   const sport=loanPlayers(roster,loans,start);
-   return generateSeason(current,worldCatalog,sport,loanContracts(sport,contractsFor(input),loans,start),number,start,config,bonuses,old,true,history);
- };
- const trial=proposal?generate(extendCatalog(catalog,[proposal.club]),recruited):undefined;
- const debut=proposal&&trial?.editions.find(edition=>edition.key===(proposal.club.mode==='MOBA'?trial.pyramid?.access:'cs_regional')&&
-   edition.participants.some(team=>team.id===proposal.club.team.id));
- const founded=debut?proposal:undefined;
- const season=founded?trial!:generate(catalog,players);
- storeNewSeason(run,read,input,season,()=>{
-   const prior=history??all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[input]).map(row=>JSON.parse(String(row.data)) as Season);
-   recordFanExpectation(run,read,current,season,prior);
-   if(founded){
-     const {club}=founded;
-     world.clubs.push(club);
-     run('INSERT INTO web_ai_finances(career_id,organization,balance,last_day,payroll) VALUES(?,?,?,?,0)',[input,club.organization.id,club.budget,current.day]);
-     for(const player of founded.recruits)if(!aiHire(run,read,input,club.organization.id,player,current.day))throw Error('Orçamento insuficiente para o elenco fundador.');
-     writeMarketPlayers(input,recruited,current.day);
-     recordNews(run,read,input,{id:'foundation:'+club.organization.id,day:current.day,category:'Organizações',kind:'confirmed',channel:'public',
-       mode:club.mode,organizationId:club.organization.id,competitionId:debut?.id,season:season.number,
-       origin:'foundation',relevance:85,title:club.organization.name+' estreia no cenário competitivo',
-       summary:club.organization.name+' foi fundada em '+club.organization.country+' e montou seu primeiro elenco com agentes livres da região.',
-       visual:{kind:'organization'}});
-   }
-   if(old)run('INSERT INTO web_dynamic_world VALUES(?,?) ON CONFLICT(career_id) DO UPDATE SET data=excluded.data',[input,JSON.stringify(world)]);
- });
- if(old){try{await savePoint(String(input),'season');}catch(error){warnRecovery(String(error));}}
- result=season;
+ result=await startSeason(input);
  }else if(action==='enroll-competition'){
  const current=get(input.careerId),players=await marketPlayers(input.careerId);
  if(!current)throw Error('Carreira não encontrada.');
@@ -1098,9 +1112,13 @@ async function handleRequest(event:MessageEvent){
    lastTime=now;
  };
  if(![1,7,30].includes(input.days))throw Error('Escolha 1, 7 ou 30 dias.');
- const advancingCareer=get(input.careerId)!;
+ const advancingCareer=get(input.careerId);
+ if(!advancingCareer)throw Error('Carreira não encontrada.');
+ if(advancingCareer.day!==input.expectedDay)throw Error('O calendário já foi atualizado. Confira a nova data.');
  const marketCatalog=await careerCatalog(input.careerId);
  let competition=latestSeason(read,input.careerId);
+ if(!competition&&advancingCareer.createdVersion===careerCreationVersion&&advancingCareer.entry)
+   competition=await startSeason(input.careerId);
  const seasonLoans=loansFor(input.careerId);
  let solo=read('SELECT start_day,end_day FROM web_solo_seasons WHERE career_id=? ORDER BY start_day DESC LIMIT 1',[input.careerId]);
  const observedRanked=new Set(watched(input.careerId));

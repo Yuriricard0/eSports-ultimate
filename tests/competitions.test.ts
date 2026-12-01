@@ -24,7 +24,8 @@ test('CS2 conclui confronto de rival sem titulares pela decisão administrativa 
 for(const mode of ['MOBA','FPS'] as const)test(mode+' abre a temporada seguinte com elenco em reconstrução',()=>{
  const {career,players,contracts}=fixture(mode);
  const prior=generateSeason(career,catalog,players,contracts,1,1);
- assert.throws(()=>generateSeason(career,catalog,players,[],1,1),/cinco titulares/);
+ const world=generateSeason(career,catalog,players,[],1,1);
+ assert.ok(world.editions.length>0&&!world.editions.some(edition=>edition.participants.some(team=>team.id==='career')));
  const next=generateSeason({...career,day:prior.endDay},catalog,players,[],2,prior.endDay+1,undefined,{},prior);
  assert.equal(next.number,2);
  assert.ok(next.editions.some(edition=>edition.participants.some(team=>team.id==='career')));

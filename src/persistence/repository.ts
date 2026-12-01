@@ -1,6 +1,7 @@
 import type {Career} from '../game-core/career';
 import type {SearchGroups} from '../game-core/career-search';
 import type {CareerDiagnostic} from '../game-core/career-diagnostics';
+import type {MoralEvidence} from '../game-core/player-morale';
 import type {Negotiation,NegotiationState,Offer} from '../game-core/negotiation';
 import type {CalendarResult} from '../game-core/calendar';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -60,6 +61,7 @@ function request<T>(action:string,input?:unknown):Promise<T>{
 export const listCareers=()=>request<Career[]>('list');
 export const searchCareer=(careerId:string,query:string)=>request<Pick<SearchGroups,'staff'|'competitions'|'news'>>('career-search',{careerId,query});
 export const diagnoseCareer=(careerId:string)=>request<CareerDiagnostic>('career-diagnostics',careerId);
+export const getPlayerMorale=(careerId:string,playerId:number)=>request<MoralEvidence>('player-morale',{careerId,playerId});
 export const listCareerNews=(careerId:string,filter:NewsFilter={})=>request<NewsPage>('news',{careerId,filter});
 export const getNewsInbox=(careerId:string)=>request<Inbox>('news-inbox',{careerId});
 export const replyToInterview=(careerId:string,interviewId:string,tone:InterviewTone)=>request('news-interview',{careerId,interviewId,tone});

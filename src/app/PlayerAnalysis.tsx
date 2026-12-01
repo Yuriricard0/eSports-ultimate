@@ -20,13 +20,6 @@ export function PlayerAnalysis({player,players,day,attributeLabels,roleNames}:{
    <h3>Evolução recente</h3>
    {trend?<p><strong>{trend.label}</strong> · OVR {number(trend.previous.overall)} → {number(trend.current)} ({signed(trend.change)}) · {trend.days} dias, de {formatCareerDay(trend.previous.day)} a {formatCareerDay(day)}.</p>:
      <p>Histórico insuficiente. A análise precisa de um Overall registrado entre 30 e 90 dias atrás.</p>}
-   <details><summary>Como a moral funciona</summary>
-     <ul>
-       <li>Resultados das partidas disputadas pelo atleta afetam sua moral. Vitórias elevam e derrotas reduzem o indicador.</li>
-       <li>Acontecimentos registrados no mundo podem causar pequenas variações. Com o tempo, a moral se aproxima do nível neutro.</li>
-       <li>Características individuais podem modificar a resposta aos resultados. O save não guarda a contribuição de cada causa para a moral atual.</li>
-     </ul>
-   </details>
    {primary&&analysis&&reference?<>
      <h3>Adequação técnica</h3>
      <p>Função principal <strong>{roleNames[player.role]}</strong> · Melhor adequação <strong>{roleNames[primary.roles[0].role]}</strong> · <strong>{primary.versatility}</strong></p>

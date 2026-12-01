@@ -30,7 +30,10 @@ O laboratório usou os comandos do worker, o catálogo distribuído, Brasil, dif
 | --- | ---: | ---: | --- | --- |
 | MOBA `20261120` | 10 | 3618 | 61,77 MiB, 1.771 notícias e zero erros de referência | 558 organizações, 3.998 atletas ativos, 186 novos e 22 aposentadorias na modalidade |
 | CS2 `20261121` | 25 | 9089 | 143,62 MiB, 6.745 notícias e zero erros de referência | 558 organizações, 5.262 atletas ativos, 168 novos e 144 aposentadorias na modalidade |
+| CS2 `20261123` | 50 | 18236 | 277,66 MiB, 17.449 notícias e zero erros de referência | 558 organizações, 5.226 atletas ativos, 179 novos e 182 aposentadorias na modalidade |
 
 O MOBA fechou dez campeonatos na última temporada, com 57 organizações no ranking mundial. A coorte gerou alerta estatístico por atletas ativos com 40 anos ou mais. Na décima temporada, 366 dias avançaram em 16,54 s de tempo acumulado no worker sob carga concorrente.
 
 O CS2 fechou seis campeonatos na 25ª temporada, com 25 organizações no ranking mundial. A temporada processou 365 dias em 34,83 s de tempo acumulado de avanço. Entre as temporadas 10 e 25, o SQLite passou de 66,65 para 143,62 MiB e o histórico editorial passou de 1.375 para 6.745 entradas. Já na 20ª temporada, 117,33 MiB ultrapassavam o orçamento de 96 MiB das cópias rotativas. Na 25ª, o tamanho superou também os 128 MiB aceitos pelo importador. São medidas do SQLite do laboratório. As cotas do navegador ainda exigem validação própria, e restauração de carreiras desse tamanho permanece um risco de publicação.
+
+Na segunda seed de CS2, as 50 temporadas terminaram com SQLite íntegro e sem falhas de execução. A 50ª fechou seis campeonatos, 26 organizações no ranking mundial e 366 dias em 27,89 s acumulados de avanço. A comparação das seeds na temporada 25 mostrou 143,62 e 143,82 MiB, com 6.745 e 6.718 notícias, respectivamente. O cenário de 100 temporadas ficou pendente diante do tempo de execução e do limite de restauração já superado. `npm run verify:release` passou com 232 testes. Após os ajustes finais de abertura, 39 testes focados passaram e o build verificou os 308 recursos offline.

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {PlayerPortrait} from './PlayerPortrait';
 import {PlayerAnalysis} from './PlayerAnalysis';
+import {PlayerMorale} from './PlayerMorale';
 import {RankedHistory} from './RankedWatch';
 import type {RankedObservation} from '../game-core/talent-development';
 import {attributeLabels,roleNames} from './player-labels';
@@ -61,6 +62,7 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
      <p>Estilo de jogo · {styleOf(player)}{condition&&` · Forma ${Math.round(condition.form)} · Fadiga ${Math.round(condition.fatigue)}`}</p>
      {player.personalObjective&&<p>Objetivo pessoal · <strong>{personalObjectiveNames[player.personalObjective]}</strong></p>}
      <PlayerAnalysis player={player} players={players} day={day} attributeLabels={attributeLabels} roleNames={roleNames}/>
+     <PlayerMorale key={`${careerId}:${player.id}:${day}`} careerId={careerId} playerId={player.id} day={day}/>
      {rankedHistory.length>0&&<details><summary>Histórico de scouting na Solo Queue</summary><RankedHistory history={rankedHistory}/></details>}
      {!!knownPerks.length&&<details><summary>Descrição dos traços conhecidos</summary><ul>{knownPerks.map(perk=><li key={perk.id}>{perk.name} · {perk.description}</li>)}</ul></details>}
      <details><summary>Influência dos traços em partidas</summary>
