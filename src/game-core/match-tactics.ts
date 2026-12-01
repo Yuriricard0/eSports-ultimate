@@ -7,6 +7,7 @@ export type MobaObjective='tower'|'dragon'|'baron';
 export const objectiveNames:Record<MobaObjective,string>={tower:'torre',dragon:'dragão',baron:'Barão'};
 export type MobaPhaseResult={phase:MobaPhase;gold:[number,number];experience:[number,number];vision:[number,number];objectives:[number,number];pressure:[number,number];fights:[number,number]};
 export type MobaFrame={phase:MobaPhase;at:number;lane:'top'|'mid'|'bot'|'river';team:0|1;objective?:MobaObjective};
+export const laneNames:Record<MobaFrame['lane'],string>={top:'Rota superior',mid:'Rota central',bot:'Rota inferior',river:'Rio'};
 const phaseAttributes:Record<MobaPhase,string[]>={
  'Early Game':['laning','mechanics','positioning'],
  'Mid Game':['vision','map','objectives','reading'],

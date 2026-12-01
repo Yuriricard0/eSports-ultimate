@@ -1,7 +1,9 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useState} from 'react';
+import {ChoiceGroup} from './ChoiceGroup';
+import {TacticalMap} from './TacticalMap';
 import type {Mode} from '../game-core/attributes';
 import type {MatchResult,MatchStarter} from '../game-core/matches';
-import {mapAffinity,objectiveNames,phaseNames,phaseStrength,preferredStrategy,strategyNames,tacticalMaps,type Strategy} from '../game-core/match-tactics';
+import {laneNames,mapAffinity,objectiveNames,phaseNames,phaseStrength,preferredStrategy,strategyNames,tacticalMaps,type Strategy} from '../game-core/match-tactics';
 import {PlayerPortrait} from './PlayerPortrait';
 import {roleNames} from './player-labels';
 
@@ -48,9 +50,7 @@ export function MatchPreparation({mode,opponent,lineup,matches,strategy,onStrate
  </section>;
 }
 
-const colors=['#4aabff','#fb4c66'];
-const mobaPaths:[number,number][][]=[[[8,90],[8,12],[93,12]],[[8,90],[93,12]],[[8,90],[93,90],[93,12]],[[10,14],[90,86]]];
-const zones={top:[30,12],mid:[50,50],bot:[70,90],river:[58,59]};
+const speeds=[{value:1,label:'1×'},{value:2,label:'2×'},{value:4,label:'4×'}] as const;
 
 export function TacticalBoard({result}:{result:MatchResult}){
  const frames=result.mode==='MOBA'?result.mobaFrames:result.roundFrames;
@@ -58,99 +58,94 @@ export function TacticalBoard({result}:{result:MatchResult}){
  const [step,setStep]=useState(0);
  const [selectedMoment,setSelectedMoment]=useState<{round:number;index:number}|null>(null);
  const [playing,setPlaying]=useState(false);
- const canvas=useRef<HTMLCanvasElement>(null);
+ const [speed,setSpeed]=useState<1|2|4>(1);
+ const [light,setLight]=useState(()=>localStorage.getItem('uem:replay-effects')==='reduced');
  const index=Math.min(step,Math.max(0,count-1));
  const moba=result.mobaFrames?.[index],fps=result.roundFrames?.[index];
  const momentIndex=selectedMoment&&selectedMoment.round===fps?.round?selectedMoment.index:0;
  const moment=fps?.moments?.[momentIndex];
  const alive=moment?.alive??fps?.alive;
  const map=tacticalMaps.find(item=>item.id===result.mapId);
- useEffect(()=>{
-   if(!playing||index>=count-1)return;
-   const timer=setTimeout(()=>setStep(index+1),550);
-   return()=>clearTimeout(timer);
- },[playing,index,count]);
- useEffect(()=>{
-   const context=canvas.current?.getContext('2d');
-   if(!context||(!moba&&!fps))return;
-   const w=640,h=400,px=(x:number)=>x*w/100,py=(y:number)=>y*h/100;
-   context.fillStyle=result.mode==='MOBA'?'#14252b':'#202a38';context.fillRect(0,0,w,h);
-   context.strokeStyle='#ffffff0b';context.lineWidth=1;
-   for(let x=0;x<w;x+=24){context.beginPath();context.moveTo(x,0);context.lineTo(x,h);context.stroke();}
-   for(let y=0;y<h;y+=24){context.beginPath();context.moveTo(0,y);context.lineTo(w,y);context.stroke();}
-   const path=(points:[number,number][],color:string,width:number)=>{
-     context.strokeStyle=color;context.lineWidth=width;context.lineCap='round';context.lineJoin='round';context.beginPath();
-     points.forEach(([x,y],i)=>i?context.lineTo(px(x),py(y)):context.moveTo(px(x),py(y)));context.stroke();
-   };
-   const mark=(x:number,y:number,name:string,color:string,size=12)=>{
-     context.fillStyle=color;context.beginPath();context.arc(px(x),py(y),size,0,Math.PI*2);context.fill();
-     context.fillStyle='#fff';context.font='bold 12px system-ui';context.textAlign='center';context.textBaseline='middle';
-     context.fillText(name,px(x),py(y));
-   };
-   (moba?mobaPaths:map?.paths??[]).forEach((row,i)=>path(row,moba?i===3?'#1e6c91':'#596653':'#647084',moba&&i===3?19:13));
-   if(moba){
-     Object.entries(zones).forEach(([key,[x,y]])=>mark(x,y,key==='river'?'RIO':key.toUpperCase(),'#263747',19));
-     for(const [idx,[x,y]] of [[8,90],[93,12],[8,40],[65,12],[34,90],[93,58]].entries())
-       mark(x,y,idx<2?'B':'T',colors[idx%2],10);
-   }else{
-     map?.sites.forEach(([x,y],idx)=>mark(x,y,idx===0?'A':'B','#9d432b',22));
-   }
-   const point=moba?zones[moba.lane]:map?.sites[fps!.site]??[50,50];
-   if(fps?.utility!=null){
-     context.fillStyle='#d5e7fa39';context.beginPath();context.arc(px(point[0]),py(point[1]),32,0,Math.PI*2);context.fill();
-   }
-   mark(point[0],point[1],moba?.objective?'◆':fps?.utility!=null?'◌':'×',colors[moba?.team??fps!.winner],18);
-   for(const side of [0,1] as const){
-     const players=result.stats.filter(stat=>stat.team===side);
-     players.forEach((player,i)=>{
-       const x=Math.max(5,Math.min(95,point[0]+(side===0?-1:1)*(8+i*4)));
-       const y=Math.max(6,Math.min(94,point[1]+((i%3)-1)*11+(side===0?5:-5)));
-       if(alive?.includes(player.playerId)){
-         context.fillStyle=colors[side]+'29';context.beginPath();context.moveTo(px(x),py(y));
-         context.lineTo(px(x+(side===0?12:-12)),py(y-8));
-         context.lineTo(px(x+(side===0?12:-12)),py(y+8));context.closePath();context.fill();
-       }
-       path([[x+(side===0?-4:4),y+4],[x,y]],colors[side]+'80',2);
-       mark(x,y,String(i+1),alive&&!alive.includes(player.playerId)?'#475264':colors[side],10);
-     });
-   }
- },[fps,moba,map,result,alive]);
- if(!count)return <p className="muted">Visão tática disponível em novas partidas.</p>;
- const caption=moba?`${moba.phase} · ${moba.at} min · ${moba.objective?objectiveNames[moba.objective]:'confronto em '+moba.lane}`:
-   `Round ${fps?.round} · Ponto ${fps?.site===0?'A':'B'}${moment?' · '+moment.label:''} · Bomba ${moment?.bomb??fps?.bomb}`;
  const at=moba?.at??fps?.round;
  const currentEvents=result.events.filter(event=>event.at===at);
  const currentActions=result.roleActions?.filter(action=>action.at===at)??[];
  const boardScore=moment?.score??currentEvents.at(-1)?.score;
- return <section className="tactical-board" aria-label="Visão tática 2D">
-   <h3>{result.mode==='MOBA'?'Mapa tático MOBA':(map?.name??'Mapa')+' · Visão tática'}</h3>
+ const playNext=Boolean(fps?.moments?.[momentIndex+1]);
+ const finished=index===count-1&&!playNext;
+ useEffect(()=>{
+   if(!playing||finished)return;
+   const timer=setTimeout(()=>{
+     if(fps&&playNext)setSelectedMoment({round:fps.round,index:momentIndex+1});
+     else{setSelectedMoment(null);setStep(index+1);}
+   },1100/speed);
+   return()=>clearTimeout(timer);
+ },[playing,finished,index,fps,playNext,momentIndex,speed]);
+ if(!count)return <p className="broadcast-empty" role="status">Visão tática disponível em partidas com marcos registrados.</p>;
+ const roundLabel=fps?'Round '+fps.round+' · Ponto '+(fps.site===0?'A':'B'):'';
+ const caption=moba?moba.at+' min · '+laneNames[moba.lane]:roundLabel;
+ const move=(next:number)=>{setPlaying(false);setSelectedMoment(null);setStep(next);};
+ return <section className="tactical-board broadcast" aria-label="Transmissão tática 2D" data-light={light}>
+   <div className="broadcast-heading">
+     <div><span className="broadcast-kicker">{moba?'MOBA':'COUNTER-STRIKE 2'} · REPLAY</span>
+       <h3>{moba?'Mapa tático MOBA':(map?.name??'Mapa')+' · Visão tática'}</h3>
+     </div>
+     <div className="broadcast-clock"><strong>{caption}</strong><span>{moba?.phase??moment?.label??'Resultado da rodada'}</span></div>
+   </div>
+   <div className="broadcast-scoreboard" aria-label={moba?'Abates acumulados':'Placar do mapa'}>
+     {result.teams.map((team,side)=><div key={team.id} className={'broadcast-score-side side-'+side}>
+       <span className="broadcast-team-badge">{team.code||side+1}</span>
+       <div><strong>{team.name}</strong><small>{fps?(side===fps.attack?'Ataque':'Defesa'):'Equipe '+(side+1)}</small></div>
+       {boardScore&&<b aria-label={team.name+' · '+boardScore[side]}>{boardScore[side]}</b>}
+     </div>)}
+   </div>
    <div className="tactical-layout">
-     {[0,1].map(side=><aside key={side} className={'tactical-side side-'+side}>
-       <strong>{result.teams[side].name}</strong>
-       {result.stats.filter(stat=>stat.team===side).map((stat,i)=><div key={stat.playerId}>
-         {stat.portraitIndex!==undefined&&<PlayerPortrait index={stat.portraitIndex}/>}
-         <span>{i+1} · {stat.nickname}<small>{roleNames[stat.role]}{alive?' · '+(alive.includes(stat.playerId)?'Vivo':'Eliminado'):''}</small></span>
-       </div>)}
-     </aside>)}
-     <canvas ref={canvas} width="640" height="400" aria-label={caption}>{caption}</canvas>
+     {result.teams.map((team,side)=><section key={team.id} className={'tactical-side side-'+side} aria-label={'Jogadores de '+team.name}>
+       <h4>{team.code||team.name}{alive&&<span>{result.stats.filter(stat=>stat.team===side&&alive.includes(stat.playerId)).length} vivos</span>}</h4>
+       <ul>{result.stats.filter(stat=>stat.team===side).map(stat=>{
+         const eliminated=Boolean(alive&&!alive.includes(stat.playerId));
+         return <li key={stat.playerId} data-eliminated={eliminated}>
+           {stat.portraitIndex!==undefined&&<PlayerPortrait index={stat.portraitIndex}/>}
+           <div><strong>{stat.nickname}</strong><small>{roleNames[stat.role]??stat.role}</small></div>
+           {alive&&<span className="broadcast-player-state">{eliminated?'Eliminado':'Vivo'}</span>}
+         </li>;
+       })}</ul>
+     </section>)}
+     <figure className="broadcast-figure">
+       <TacticalMap moba={moba} round={fps} moment={moment} map={map}/>
+       <figcaption>{caption}{moba?.objective?' · Objetivo: '+objectiveNames[moba.objective]:''}
+         {fps?' · Bomba '+(moment?.bomb??fps.bomb):''}</figcaption>
+     </figure>
    </div>
-   <p><strong>{caption}</strong>{fps&&<> · Ataque {result.teams[fps.attack].name}{fps.utility!==null?' · Uso de utilitário registrado':''}</>}</p>
-   {boardScore&&<p>{result.mode==='FPS'?'Placar do mapa':'Abates acumulados'} · {boardScore.join(' × ')}{alive&&
-     <> · Vivos {result.stats.filter(stat=>stat.team===0&&alive.includes(stat.playerId)).length} × {result.stats.filter(stat=>stat.team===1&&alive.includes(stat.playerId)).length}</>}</p>}
-   {fps?.moments&&<div className="advance-actions" aria-label="Momentos do round">{fps.moments.map((row,i)=><button key={row.label} aria-pressed={i===momentIndex} onClick={()=>{
-     setPlaying(false);setSelectedMoment({round:fps.round,index:i});
-   }}>{row.label}</button>)}</div>}
-   {moment?<p>{moment.text}</p>:!!currentEvents.length&&<ul className="tactical-current-events">{currentEvents.map((event,i)=><li key={i}>{event.text}</li>)}</ul>}
-   {!!currentActions.length&&(!moment||moment.label==='Fim do round')&&<details><summary>Ações dos atletas neste marco</summary><ul>{currentActions.map((action,i)=><li key={i}>
-     {result.stats.find(stat=>stat.playerId===action.playerId)?.nickname} · {action.detail}
-   </li>)}</ul></details>}
-   <div className="advance-actions">
-     <button disabled={index===0} onClick={()=>{setPlaying(false);setStep(index-1);}}>Anterior</button>
-     <button onClick={()=>{if(index===count-1)setStep(0);setPlaying(!playing||index===count-1);}}>{playing&&index<count-1?'Pausar':'Reproduzir eventos'}</button>
-     <button disabled={index===count-1} onClick={()=>{setPlaying(false);setStep(index+1);}}>Próximo</button>
-     <input type="range" min={1} max={count} value={index+1} aria-label="Marco da partida" onChange={event=>{setPlaying(false);setStep(Number(event.target.value)-1);}}/>
+   <div className="broadcast-notes">
+     <section aria-label="Acontecimentos do marco">
+       <h4>Acontecimentos</h4>
+       {moment?<p>{moment.text}</p>:currentEvents.length?<ul>{currentEvents.map((event,i)=><li key={i}>{event.text}</li>)}</ul>:<p>Sem acontecimentos adicionais neste marco.</p>}
+       {fps?.utility!=null&&<p className="muted">Utilitário registrado no round · {result.teams[fps.utility].name}</p>}
+       {!!currentActions.length&&(!moment||moment.label==='Fim do round')&&<details><summary>Ações dos atletas neste marco</summary><ul>{currentActions.map((action,i)=><li key={i}>
+         {result.stats.find(stat=>stat.playerId===action.playerId)?.nickname} · {action.detail}
+       </li>)}</ul></details>}
+     </section>
+     <section aria-label="Controles do replay">
+       <h4>Controles do replay</h4>
+       {!!fps?.moments?.length&&<ChoiceGroup label="Momentos do round" options={fps.moments.map((row,i)=>({value:i,label:row.label}))} value={momentIndex}
+         onChange={i=>{setPlaying(false);setSelectedMoment({round:fps.round,index:i});}}/>}
+       <div className="broadcast-actions" role="group" aria-label="Navegação do replay">
+         <button disabled={index===0} onClick={()=>move(index-1)}>Anterior</button>
+         <button className="primary" onClick={()=>{if(finished){setStep(0);setSelectedMoment(null);}setPlaying(!playing||finished);}}>
+           {playing&&!finished?'Pausar':'Reproduzir eventos'}
+         </button>
+         <button disabled={index===count-1} onClick={()=>move(index+1)}>Próximo</button>
+       </div>
+       <label>Marco da partida <input type="range" min={1} max={count} value={index+1} aria-valuetext={(index+1)+' de '+count+' · '+caption}
+         onChange={event=>move(Number(event.target.value)-1)}/></label>
+       <div className="broadcast-actions">
+         <ChoiceGroup label="Velocidade do replay" options={speeds} value={speed} onChange={setSpeed}/>
+         <button aria-pressed={light} onClick={()=>{
+           localStorage.setItem('uem:replay-effects',light?'default':'reduced');setLight(!light);
+         }}>Efeitos reduzidos</button>
+       </div>
+     </section>
    </div>
-   <p className="muted">Diagrama esquemático dos acontecimentos. Posições e trajetórias são indicativas.</p>
  </section>;
 }
 

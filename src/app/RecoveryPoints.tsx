@@ -1,0 +1,57 @@
+import {useEffect,useState} from 'react';
+import type {Career} from '../game-core/career';
+import {createRecoveryPoint,exportRecoveryPoint,listRecoveryPoints,restoreRecoveryPoint,verifyRecoveryPoint,type RecoveryPoint} from '../persistence/repository';
+
+export function RecoveryPoints({careers,onRestore,download}:{careers:Career[];onRestore:(careers:Career[])=>void;download:(bytes:Uint8Array,name:string)=>void}){
+ const [data,setData]=useState<{points:RecoveryPoint[];warning:string}>({points:[],warning:''});
+ const [careerId,setCareerId]=useState('');
+ const [confirm,setConfirm]=useState<RecoveryPoint>();
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ const [error,setError]=useState('');
+ useEffect(()=>{
+   let active=true;
+   listRecoveryPoints().then(value=>{if(active)setData(value);}).catch(reason=>{if(active)setError(String(reason));});
+   return ()=>{active=false;};
+ },[]);
+ const selected=careers.find(career=>career.id===careerId)?.id??careers[0]?.id;
+ const perform=async(operation:()=>Promise<void>)=>{
+   setBusy(true);setMessage('');setError('');
+   try{await operation();}catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
+   finally{setBusy(false);}
+ };
+ return <div>
+   <h3>Pontos de restauração</h3>
+   <p className="muted">Até três cópias por carreira, limitadas a 96 MiB no total. Para proteção fora deste navegador, exporte um arquivo SQLite.</p>
+   <p className="muted">O arquivo exportado contém todas as carreiras que estavam no banco na data da cópia.</p>
+   {data.warning&&<p role="status">Uma cópia automática falhou. {data.warning}</p>}
+   {error&&<p role="alert">{error}</p>}
+   {message&&<p role="status">{message}</p>}
+   {selected&&<><label>Carreira<select value={selected} disabled={busy} onChange={event=>setCareerId(event.target.value)}>
+     {careers.map(career=><option key={career.id} value={career.id}>{career.saveName||career.name}</option>)}
+   </select></label><button disabled={busy} onClick={()=>void perform(async()=>{
+     await createRecoveryPoint(selected);setData(await listRecoveryPoints());setMessage('Ponto de restauração criado.');
+   })}>Criar ponto agora</button></>}
+   {!data.points.length&&<p>Nenhum ponto de restauração disponível.</p>}
+   {data.points.map(point=><article className="save-card" key={point.id}>
+     <strong>{point.name}</strong>
+     <p>{new Date(point.created).toLocaleString('pt-BR')} · {point.version} · Esquema {point.schemaVersion}
+       {point.day?` · Dia ${point.day}`:''} · {(point.bytes/1048576).toFixed(1)} MiB</p>
+     <p>{point.reason==='migration'?'Antes da migração':point.reason==='season'?'Início de temporada':'Cópia manual'}</p>
+     <button disabled={busy} onClick={()=>void perform(async()=>{
+       await verifyRecoveryPoint(point.id);setMessage(`Integridade confirmada para ${point.name}.`);
+     })}>Verificar integridade</button>
+     <button disabled={busy} onClick={()=>void perform(async()=>{
+       download(await exportRecoveryPoint(point.id),`uem-ponto-${point.created.slice(0,10)}.sqlite`);
+     })}>Exportar banco da cópia</button>
+     <button disabled={busy} onClick={()=>setConfirm(point)}>Restaurar</button>
+   </article>)}
+   {confirm&&<section aria-label="Confirmar restauração">
+     <p>Restaurar {confirm.name} de {new Date(confirm.created).toLocaleString('pt-BR')}? A restauração cria {confirm.careerId?'uma nova carreira':'novas carreiras'} e preserva os saves atuais.</p>
+     <button disabled={busy} onClick={()=>setConfirm(undefined)}>Cancelar</button>
+     <button disabled={busy} onClick={()=>void perform(async()=>{
+       onRestore(await restoreRecoveryPoint(confirm.id));setConfirm(undefined);setMessage('Cópia restaurada nas carreiras salvas.');
+     })}>Confirmar restauração</button>
+   </section>}
+ </div>;
+}

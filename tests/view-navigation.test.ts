@@ -4,6 +4,22 @@ import {appHarness} from './helpers/component-harness.ts';
 import {createDoubleElimination,progressDoubleElimination} from '../src/game-core/competition-formats.ts';
 import {defaultCompetitionConfig,type Competition,type Season} from '../src/game-core/competitions.ts';
 
+test('histórico de títulos pagina o acervo sem perder as temporadas antigas',async()=>{
+ const awards=Array.from({length:22},(_,index)=>({season:22-index,competition_id:'award:'+index,
+   team_id:'career',name:'Acervo-'+String(index).padStart(3,'0'),prestige:'Regional',prize:100}));
+ const app=appHarness({listCompetitions:async()=>({seasons:[],awards,config:defaultCompetitionConfig})},[],'Competitions',{
+   career:{id:'archive',mode:'MOBA',day:20},onOpenFixture:()=>{},
+ });
+ app.render();await app.flush();
+ assert.match(app.text(),/Acervo-000/);
+ assert.doesNotMatch(app.text(),/Acervo-020/);
+ app.button('Próxima').props.onClick();app.render();
+ assert.match(app.text(),/Acervo-020/);
+ assert.doesNotMatch(app.text(),/Acervo-000/);
+ app.button('Anterior').props.onClick();app.render();
+ assert.match(app.text(),/Acervo-000/);
+});
+
 test('chave visível segue o motor e abre a série escolhida pelo ID',()=>{
  const participants=['Nova Wolves','Iron Ravens','Aurora','Titan'].map((name,index)=>({id:'t'+index,organization:'org'+index,name,code:'E'+index,logo:'',strength:50,reputation:50}));
  const edition:Competition={id:'s1:major',key:'cs_major',name:'Major',region:'Global',mode:'FPS',season:1,prestige:'Major',prize:0,reputationGain:0,

@@ -6,6 +6,7 @@ import type {Mode} from './attributes.ts';
 import {countryRegions} from './countries.ts';
 import {careerLineup,rivalLineup,matchStrength,simulateMatch,applyMatchConditions,type MatchSide,type MatchTeam,type MatchResult,type MatchOptions} from './matches.ts';
 import {seriesMaps} from './match-tactics.ts';
+import {modalities} from './modalities.ts';
 import {defaultIdentity} from './identity.ts';
 import {exchangeRegionalSlots,regionalPyramid,schedulePermanence,type Pyramid} from './competition-pyramid.ts';
 import {eligibleMobaLineup,leagueMobaRegion,mobaImports,mobaRegion,regionalPolicies,type MobaRegion} from './moba-eligibility.ts';
@@ -114,7 +115,9 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
  const elite=regionalLeague(career.country);
  const promoted=previous?.editions.some(e=>e.key===entryId&&e.champion==='career'||e.key===elite&&e.participants.some(p=>p.id==='career'));
  const ownSide:MatchSide={id:'career',name:career.name,code:career.code,logo:'',identity:career.identity??{...defaultIdentity,primary:career.color,symbol:career.symbol},lineup:careerLineup(players,contracts)};
- const own:Participant={...ownSide,organization:'career',strength:matchStrength(ownSide,mode,career.day),reputation:Math.min(100,40+(bonuses.career??0))};
+ // An established club keeps its place while rebuilding. Lineup eligibility is enforced when the fixture is played.
+ const strength=previous&&ownSide.lineup.length<modalities[mode].roles.length?0:matchStrength(ownSide,mode,career.day);
+ const own:Participant={...ownSide,organization:'career',strength,reputation:Math.min(100,40+(bonuses.career??0))};
  // Only snapshots of team identity belong to participants, not duplicate player objects.
  delete (own as Partial<MatchSide>).lineup;
  const organizations=new Map(catalog.organizations.map(org=>[org.id,org]));
@@ -445,7 +448,7 @@ export function simulateSeries(teams:[MatchSide,MatchSide],mode:Mode,day:number,
  if(![1,3,5].includes(bestOf))throw Error('Formato de série inválido.');
  let current=teams;const score:[number,number]=[0,0],maps:MatchResult[]=[];
  while(Math.max(...score)<Math.ceil(bestOf/2)){
-   const mapId=mode==='FPS'?seriesMaps(seed)[maps.length]?.id:undefined;
+   const mapId=modalities[mode].series==='maps'?seriesMaps(seed)[maps.length]?.id:undefined;
    const result=simulateMatch(mode,day,current,hashSeed(seed+':'+maps.length),{...options,mapId});maps.push(result);score[result.winner]++;
    const updated=new Map(applyMatchConditions(current.flatMap(team=>team.lineup.map(s=>s.player)),result,false).map(player=>[player.id,player]));
    current=current.map(team=>({...team,lineup:team.lineup.map(slot=>({...slot,player:updated.get(slot.player.id)!}))})) as [MatchSide,MatchSide];
@@ -496,7 +499,7 @@ export function playCompetitionFixture(season:Season,fixtureId:string,day:number
    const winner=teams.findIndex(team=>team.id!=='career'),score:[number,number]=[0,0];
    score[winner]=Math.floor(game.bestOf/2)+1;
    result={winner:teams[winner].id,score,maps:[],completedDay:day,administrative:'ineligible-lineup'};
- }else if(edition.importRegion&&unavailable.some(Boolean)&&!teams.some((team,index)=>team.id==='career'&&unavailable[index])){
+ }else if(unavailable.some(Boolean)&&!teams.some((team,index)=>team.id==='career'&&unavailable[index])){
    const winner=unavailable[0]&&unavailable[1]
      ?teams.findIndex(team=>team.id===edition.participants.find(participant=>teams.some(side=>side.id===participant.id))?.id)
      :unavailable[0]?1:0;

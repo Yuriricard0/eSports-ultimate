@@ -19,14 +19,17 @@ import {defaultTravelPolicy,operationsSchema,recordTravel,travelBudgetRemaining,
 import {equipmentCatalog,equipmentCategories,setupTraining,sponsorCashOnlyValue,type EquipmentAssignment} from '../game-core/equipment';
 import {defaultIdentity,phaseOneSchema,validateIdentity} from '../game-core/identity';
 import {validateUniform,uniformVariants,type Uniforms} from '../game-core/uniform';
-import {assertBackupFile,readGodotCareer,readGodotRoster,restoreWebBackup} from '../game-core/backup';
+import {assertBackupFile,readGodotCareer,readGodotRoster,restoreWebBackup,validateWebBackup} from '../game-core/backup';
+import {gameVersion} from '../version';
+import {indexCompetitionSearch,normalizeSearch,searchSavedCareer} from '../game-core/career-search';
+import {inspectCareer} from '../game-core/career-diagnostics';
 import {overall,roles,type Mode} from '../game-core/attributes';
 import {startingEntry} from '../game-core/entry';
 import type {WorldCatalog} from '../game-core/world';
 import {addRankedProspects,addWorldTraits,generateWorld,generationVersion} from '../game-core/generation';
 import {publicTraits} from '../game-core/traits';
 import {publicPerkInfluences,withPersonalObjective} from '../game-core/player-identity';
-import {developPlayer,playerCondition} from '../game-core/development';
+import {developPlayer,maximumTrainingEfficiency,playerCondition} from '../game-core/development';
 import {observeOverall} from '../game-core/player-analysis';
 import {applyFavorite,favoriteIds,favoriteLineupSchema,favoriteName,validateFavoritePlayers} from '../game-core/lineup-favorites';
 import {competitionMilestones,participated,rosterEventNames,type PlayerMilestone} from '../game-core/player-milestones';
@@ -100,34 +103,95 @@ const initialized=(async()=>{
  self.postMessage({diagnostic:'Abrindo armazenamento persistente…'});
  const pool=await sqlite.installOpfsSAHPoolVfs({directory:'/uem-web',initialCapacity:6});
  const db=new pool.OpfsSAHPoolDb('/careers.sqlite');
+ const openBackup=(bytes:Uint8Array)=>{
+   assertBackupFile(bytes);
+   const source=new sqlite.oo1.DB(':memory:');
+   try{
+     const {capi,wasm}=sqlite;
+     const ptr=allocateSqliteBytes(wasm,bytes);
+     const rc=capi.sqlite3_deserialize(source.pointer!,'main',ptr,bytes.byteLength,bytes.byteLength,
+       capi.SQLITE_DESERIALIZE_FREEONCLOSE|capi.SQLITE_DESERIALIZE_READONLY);
+     if(rc!==capi.SQLITE_OK)throw Error('Não foi possível abrir a cópia SQLite.');
+     source.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;');
+     return source;
+   }catch(error){source.close();throw error;}
+ };
+ let recovery:typeof db|undefined;
+ const recoveryDb=()=>{
+   if(recovery)return recovery;
+   const store=new pool.OpfsSAHPoolDb('/recovery.sqlite');
+   try{
+     store.exec(`PRAGMA auto_vacuum=FULL;
+       CREATE TABLE IF NOT EXISTS snapshots(id TEXT PRIMARY KEY,career_id TEXT NOT NULL,name TEXT NOT NULL,
+       day INTEGER,created TEXT NOT NULL,version TEXT NOT NULL,schema_version INTEGER NOT NULL,
+       reason TEXT NOT NULL,data BLOB NOT NULL);`);
+     return recovery=store;
+   }catch(error){store.close();throw error;}
+ };
+ const savePoint=async(careerId:string,reason:'season'|'migration'|'manual')=>{
+   const bytes=await pool.exportFile('/careers.sqlite');
+   const budget=96*1024*1024;
+   if(bytes.byteLength>budget)throw Error('O banco excede o limite de espaço das cópias locais. Exporte um backup SQLite.');
+   const source=openBackup(bytes);
+   let validated:ReturnType<typeof validateWebBackup>;
+   try{validated=validateWebBackup((sql,bind)=>source.selectObjects(sql,bind));}finally{source.close();}
+   const career=validated.careers.find(row=>row.id===careerId);
+   if(careerId&&!career)throw Error('Carreira não encontrada.');
+   const store=recoveryDb();
+   store.transaction(()=>{
+     const retained=store.selectObjects('SELECT id,career_id,length(data) bytes FROM snapshots ORDER BY created DESC,rowid DESC');
+     let total=bytes.byteLength, sameCareer=1;
+     for(const row of retained){
+       if(total+Number(row.bytes)>budget||(row.career_id===careerId&&sameCareer>=3)){
+         store.exec({sql:'DELETE FROM snapshots WHERE id=?',bind:[String(row.id)]});
+       }else{
+         total+=Number(row.bytes);
+         if(row.career_id===careerId)sameCareer++;
+       }
+     }
+     store.exec({sql:'INSERT INTO snapshots VALUES(?,?,?,?,?,?,?,?,?)',bind:[crypto.randomUUID(),careerId,String(career?.name??'Todas as carreiras'),
+       Number(career?.day??0),new Date().toISOString(),gameVersion,validated.version,reason,bytes]});
+   });
+ };
  db.exec('PRAGMA foreign_keys=ON');
  const version=Number(db.selectValue('PRAGMA user_version'));
  if(version>webVersion)throw Error('Save de uma versão mais recente.');
+ const legacyContracts=/CHECK\s*\(\s*bonus\s*>\s*0\s*\)/i.test(String(db.selectValue("SELECT sql FROM sqlite_schema WHERE name='web_contracts'")));
+ let recoveryWarning='';
+ if(version>0&&(version<webVersion||legacyContracts)&&db.selectValue('SELECT 1 FROM careers LIMIT 1')){
+   try{await savePoint('','migration');}catch(error){recoveryWarning=String(error);}
+ }
  if(version===0)db.exec(schema);
  if(version<calendarVersion){
    db.exec(contractSchema);
    migrateCalendar(sql=>{db.exec(sql);},1);
  }
- if(/CHECK\s*\(\s*bonus\s*>\s*0\s*\)/i.test(String(db.selectValue("SELECT sql FROM sqlite_schema WHERE name='web_contracts'")))){
+ if(version>=calendarVersion&&legacyContracts){
    migrateZeroSigningBonus(sql=>{db.exec(sql);});
  }
- db.exec(contractSchema+phaseOneSchema+negotiationSchema+matchSchema+competitionSchema+newsSchema+dynamicWorldSchema+saveVersionSchema+favoriteLineupSchema+approachSchema+marketTargetsSchema+loanSchema+talentSchema+soloQueueSchema+academyEvaluationSchema+trainingWeekSchema+operationsSchema);
  db.transaction(()=>{
+   db.exec(contractSchema+phaseOneSchema+negotiationSchema+matchSchema+competitionSchema+newsSchema+dynamicWorldSchema+saveVersionSchema+favoriteLineupSchema+approachSchema+marketTargetsSchema+loanSchema+talentSchema+soloQueueSchema+academyEvaluationSchema+trainingWeekSchema+operationsSchema);
    for(const row of db.selectObjects('SELECT id FROM careers'))initializeFinance((sql,bind)=>{db.exec({sql,bind});},(sql,bind)=>db.selectObject(sql,bind),(sql,bind)=>db.selectObjects(sql,bind),String(row.id));
-   db.exec('PRAGMA user_version=10;');
+   if(version<webVersion||legacyContracts){
+     if(db.selectValue('PRAGMA quick_check(1)')!=='ok'||db.selectObjects('PRAGMA foreign_key_check').length)throw Error('A migração não passou na verificação de integridade.');
+     db.exec('PRAGMA user_version='+webVersion);
+   }
  });
- self.postMessage({diagnostic:'Banco conectado'});return {db,pool,sqlite};
+ self.postMessage({diagnostic:'Banco conectado'});return {db,pool,openBackup,recoveryDb,savePoint,getRecoveryWarning:()=>recoveryWarning,
+   warnRecovery:(warning:string)=>{recoveryWarning=warning;}};
 })();
 // Serialize entire requests, including catalog awaits, so each operation reads
 // the world committed by the previous one before it mutates a roster.
 let requests=Promise.resolve();
-const newsChanges=new Set(['create','import','delete','world-players','identity','advance','play-competition','start-season',
+const newsChanges=new Set(['create','import','restore-point','delete','world-players','identity','advance','play-competition','start-season',
  'facility-upgrade','confirm-offer','depart-player','renew-contract','start-tryout','create-loan']);
 let editorialContext:{careerId:string;day:number;players:Pick<Player,'id'|'mode'>[]}|undefined;
+const competitionSearchChanges=new Set(['advance','play-competition','start-season','enroll-competition','import','restore-point','delete']);
+let competitionSearch:{careerId:string;editions:ReturnType<typeof indexCompetitionSearch>}|undefined;
 self.onmessage=(event)=>{requests=requests.then(()=>handleRequest(event));};
 async function handleRequest(event:MessageEvent){
  const {id,action,input}=event.data;
- try{const {db,pool,sqlite}=await initialized;let result:unknown;
+ try{const {db,pool,openBackup,recoveryDb,savePoint,getRecoveryWarning,warnRecovery}=await initialized;let result:unknown;
  const list=()=>db.selectObjects(careerQuery+' ORDER BY created DESC').map(hydrate);
  const get=(careerId:string)=>hydrate(db.selectObject(careerQuery+' WHERE careers.id=?',[careerId]));
  const savedPlayers=(careerId:string)=>db.selectValue('SELECT players FROM web_career_world WHERE career_id=?',[careerId]);
@@ -193,11 +257,11 @@ async function handleRequest(event:MessageEvent){
  };
  const aiHiring=(careerId:string,day:number)=>(organization:string,player:Player)=>aiHire(run,read,careerId,organization,player,day);
  const writeMarketPlayers=(careerId:string,players:Player[],day=get(careerId)?.day??1)=>{
-   const existing=savedPlayers(careerId);
-   if(typeof existing!=='string')throw Error('Carregue o mundo da carreira antes de negociar.');
-   players=players.map(player=>withPersonalObjective(player,day));
-   run('UPDATE web_career_world SET players=? WHERE career_id=?',[JSON.stringify(players.filter(p=>p.id>=0)),careerId]);
-   for(const player of players.filter(p=>p.id<0))run('UPDATE web_imported_players SET data=? WHERE career_id=? AND player_id=?',[JSON.stringify(player),careerId,player.id]);
+   if(!read("SELECT 1 FROM web_career_world WHERE career_id=? AND typeof(players)='text'",[careerId]))throw Error('Carregue o mundo da carreira antes de negociar.');
+   const world:Player[]=[],imported:Player[]=[];
+   for(const player of players)(player.id>=0?world:imported).push(withPersonalObjective(player,day));
+   run('UPDATE web_career_world SET players=? WHERE career_id=?',[JSON.stringify(world),careerId]);
+   for(const player of imported)run('UPDATE web_imported_players SET data=? WHERE career_id=? AND player_id=?',[JSON.stringify(player),careerId,player.id]);
  };
  const approaches=(careerId:string,day:number,playerId?:number)=>{
    const rows=all('SELECT data FROM web_ai_approaches WHERE career_id=? AND day>=?'+(playerId===undefined?'':' AND player_id=?')+' ORDER BY day DESC,buyer',
@@ -330,21 +394,36 @@ async function handleRequest(event:MessageEvent){
  const name=validateSaveName(input.name);
  db.exec({sql:'INSERT INTO web_save_names VALUES(?,?) ON CONFLICT(career_id) DO UPDATE SET name=excluded.name',bind:[input.careerId,name]});
  result=list();
- }else if(action==='import'){
- const bytes=new Uint8Array(input.bytes as ArrayBuffer);
- assertBackupFile(bytes);
- const source=new sqlite.oo1.DB(':memory:');
+ }else if(action==='career-search'){
+ if(!get(input.careerId)||typeof input.query!=='string')throw Error('Busca de carreira inválida.');
+ const query=normalizeSearch(input.query);
+ if(query.length>=2&&competitionSearch?.careerId!==input.careerId)
+   competitionSearch={careerId:input.careerId,editions:indexCompetitionSearch(all,input.careerId)};
+ result=searchSavedCareer(read,all,input.careerId,query,competitionSearch?.editions??[]);
+ }else if(action==='career-diagnostics'){
+ const career=read('SELECT c.*, v.created_version createdVersion FROM careers c LEFT JOIN web_save_versions v ON v.career_id=c.id WHERE c.id=?',[input]);
+ if(!career)throw Error('Carreira não encontrada.');
+ result=inspectCareer({career:career as unknown as Career,gameVersion,schemaVersion:Number(db.selectValue('PRAGMA user_version')),all,
+   catalog:await loadWorld(),basePlayers:read('SELECT 1 FROM web_career_world WHERE career_id=?',[input])?[]:await loadPlayers()});
+ }else if(action==='recovery-points'){
+ result={warning:getRecoveryWarning(),points:recoveryDb().selectObjects(
+   'SELECT id,career_id careerId,name,day,created,version,schema_version schemaVersion,reason,length(data) bytes FROM snapshots ORDER BY created DESC,rowid DESC')};
+ }else if(action==='create-point'){
+ await savePoint(String(input),'manual');result=true;
+ }else if(action==='import'||action==='verify-point'||action==='restore-point'||action==='export-point'){
+ const point=action==='import'?undefined:recoveryDb().selectObject('SELECT career_id,data FROM snapshots WHERE id=?',[String(input)]);
+ if(action!=='import'&&!point)throw Error('Esta cópia de segurança não está mais disponível.');
+ const bytes=point?new Uint8Array(point.data as Uint8Array):new Uint8Array(input.bytes as ArrayBuffer);
+ const source=openBackup(bytes);
  try{
-   const {capi,wasm}=sqlite;
-   const ptr=allocateSqliteBytes(wasm,bytes);
-   const rc=capi.sqlite3_deserialize(source.pointer!,'main',ptr,bytes.byteLength,bytes.byteLength,
-     capi.SQLITE_DESERIALIZE_FREEONCLOSE|capi.SQLITE_DESERIALIZE_READONLY);
-   if(rc!==capi.SQLITE_OK)throw Error('Não foi possível abrir a cópia SQLite.');
-   source.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;');
-   const read=(sql:string,bind:Parameters<typeof source.selectObjects>[1])=>source.selectObjects(sql,bind);
-   if(input.kind==='godot'){
-     const c=readGodotCareer(read);
-     const roster=readGodotRoster(read,c.mode as Mode,c.day);
+   const sourceRead=(sql:string,bind:Parameters<typeof source.selectObjects>[1])=>source.selectObjects(sql,bind);
+   if(action==='verify-point'||action==='export-point'){
+     const {careers}=validateWebBackup(sourceRead);
+     if(point?.career_id&&!careers.some(career=>career.id===point.career_id))throw Error('A carreira não existe nesta cópia.');
+     result=action==='export-point'?bytes:true;
+   }else if(action==='import'&&input.kind==='godot'){
+     const c=readGodotCareer(sourceRead);
+     const roster=readGodotRoster(sourceRead,c.mode as Mode,c.day);
      const careerId=crypto.randomUUID();
      db.transaction(()=>{
        db.exec({sql:'INSERT INTO careers VALUES(?,?,?,?,?,?,?,?,?,?,?)',
@@ -356,12 +435,15 @@ async function handleRequest(event:MessageEvent){
          if(contract)db.exec({sql:'INSERT INTO web_contracts VALUES(?,?,?,?,?,?,?,?)',
            bind:[careerId,player.id,player.role,Number(starter),Number(contract.salary_cents),Number(contract.signing_bonus_cents),Number(contract.start_day),Number(contract.end_day)]});
        }
+       initializeFinance(run,read,all,careerId);
      });
    }else{
-     restoreWebBackup(read,(sql,bind)=>{db.exec({sql,bind});},()=>crypto.randomUUID());
+     restoreWebBackup(sourceRead,(sql,bind)=>{db.exec({sql,bind});},()=>crypto.randomUUID(),String(point?.career_id||'')||undefined,
+       careerId=>initializeFinance(run,read,all,careerId));
    }
-   db.transaction(()=>{for(const row of db.selectObjects('SELECT id FROM careers'))initializeFinance((sql,bind)=>{db.exec({sql,bind});},(sql,bind)=>db.selectObject(sql,bind),(sql,bind)=>db.selectObjects(sql,bind),String(row.id));});
-   result=list();
+   if(action==='import'||action==='restore-point'){
+     result=list();
+   }
  }finally{source.close();}
  }else if(action==='godot-source'){
  result=db.selectValue('SELECT file FROM web_godot_source WHERE career_id=?',[input]);
@@ -793,11 +875,16 @@ async function handleRequest(event:MessageEvent){
  }else if(action==='facility-upgrade'){
  upgradeFacility(run,read,input.careerId,input.kind,input.expectedLevel);result=get(input.careerId);
  }else if(action==='competition-state'){
+ if(typeof input!=='string'){
+   const season=latestSeason(read,input.careerId);
+   result={seasons:season?[season]:[]};
+ }else{
  const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number DESC',[input]).map(row=>JSON.parse(String(row.data)) as Season);
  const current=get(input);
  result={seasons,...(current?{rankings:buildCompetitionRankings(seasons,current,await careerCatalog(input))}:{}),
    config:validateCompetitionConfig(JSON.parse(String(read('SELECT data FROM web_competition_config WHERE career_id=?',[input])?.data??JSON.stringify(defaultCompetitionConfig)))),
    awards:all('SELECT * FROM web_competition_awards WHERE career_id=? ORDER BY season DESC,day DESC,competition_id',[input])};
+ }
  }else if(action==='competition-config'){
  const config=validateCompetitionConfig(input.config);
  run('INSERT INTO web_competition_config VALUES(?,?) ON CONFLICT(career_id) DO UPDATE SET data=excluded.data',[input.careerId,JSON.stringify(config)]);result=true;
@@ -846,7 +933,9 @@ async function handleRequest(event:MessageEvent){
        visual:{kind:'organization'}});
    }
    if(old)run('INSERT INTO web_dynamic_world VALUES(?,?) ON CONFLICT(career_id) DO UPDATE SET data=excluded.data',[input,JSON.stringify(world)]);
- });result=season;
+ });
+ if(old){try{await savePoint(String(input),'season');}catch(error){warnRecovery(String(error));}}
+ result=season;
  }else if(action==='enroll-competition'){
  const current=get(input.careerId),players=await marketPlayers(input.careerId);
  if(!current)throw Error('Carreira não encontrada.');
@@ -952,8 +1041,9 @@ async function handleRequest(event:MessageEvent){
  }else if(action==='calendar'){
  result=db.selectObjects('SELECT player_id, due_day, amount, paid FROM web_payroll WHERE career_id=? ORDER BY due_day DESC,player_id',[input]);
  }else if(action==='matches'){
- result=all('SELECT id,opponent_team_id,mode,day,result FROM web_matches WHERE career_id=? ORDER BY day DESC,rowid DESC LIMIT 100',[input])
-   .map(row=>({...row,result:row.result?JSON.parse(String(row.result)):null}));
+ result=typeof input==='string'?all('SELECT id,opponent_team_id,mode,day,result FROM web_matches WHERE career_id=? ORDER BY day DESC,rowid DESC LIMIT 100',[input])
+   .map(row=>({...row,result:row.result?JSON.parse(String(row.result)):null})):
+   all("SELECT id,opponent_team_id,mode,day,NULL result FROM web_matches WHERE career_id=? AND result=''",[input.careerId]);
  }else if(action==='prepare-match'){
  const friendlyCareer=get(input.careerId)!;
  if(read('SELECT 1 FROM web_training_events WHERE career_id=? AND mode=? AND day=?',[input.careerId,friendlyCareer.mode,friendlyCareer.day]))
@@ -999,6 +1089,14 @@ async function handleRequest(event:MessageEvent){
    result=[...events,...competitionMilestones(seasons,input.playerId)];
  }
  }else if(action==='advance'){
+ const observe=(self as typeof self & {observeCalendarStage?:(stage:string,milliseconds:number)=>void}).observeCalendarStage;
+ let lastTime=observe?performance.now():0;
+ const checkpoint=(stage:string)=>{
+   if(!observe)return;
+   const now=performance.now();
+   observe(stage,now-lastTime);
+   lastTime=now;
+ };
  if(![1,7,30].includes(input.days))throw Error('Escolha 1, 7 ou 30 dias.');
  const advancingCareer=get(input.careerId)!;
  const marketCatalog=await careerCatalog(input.careerId);
@@ -1035,13 +1133,14 @@ async function handleRequest(event:MessageEvent){
      AND NOT EXISTS(SELECT 1 FROM web_contracts c WHERE c.career_id=p.career_id AND c.player_id=p.player_id)`,[input.careerId]).map(row=>Number(row.player_id)));
    const plansFor=(id:number):TrainingPlan[]=>{
      const config=training.get(id),focus=config?.focus??'balanced';
-     const efficiency=Math.min(1.12,facilityEfficiency(facilityLevels,!!config?.academy)+(coach&&config?.academy?0.02:0)+setupTraining(advancingCareer.mode as Mode,gear,id));
+     const efficiency=Math.min(maximumTrainingEfficiency,facilityEfficiency(facilityLevels,!!config?.academy)+(coach&&config?.academy?0.02:0)+setupTraining(advancingCareer.mode as Mode,gear,id));
      return legacy.has(id)?[{focus,fromDay:config?.changed_day??1,toDay:to,efficiency}]:contracts.filter(c=>c.player_id===id)
        .map(c=>({focus,fromDay:Math.max(config?.changed_day??1,c.start_day),toDay:c.end_day,efficiency}));
    };
    const trainingPlans=new Map([...new Set([...legacy,...contracts.map(c=>c.player_id)])].map(id=>[id,plansFor(id)]));
    const noTraining:TrainingPlan[]=[];
    const annual=seasonBoundaries(from,to);
+   checkpoint('preparação');
    for(let day=from+1;day<=to;day++){
      if(competition&&lockCompetitionRosters(competition,day,cutoff=>registrationIds(input.careerId,cutoff,seasonLoans)))
        persistSeason(run,read,input.careerId,competition,day);
@@ -1057,8 +1156,8 @@ async function handleRequest(event:MessageEvent){
      const beforeDevelopment=players;
      const monthly=(day-1)%30===0;
      const adaptation=new Map(contracts.filter(c=>c.start_day<=day&&c.end_day>=day&&[30,60].includes(day-c.start_day)).map(c=>[c.player_id,c]));
-     players=players.map(player=>{
-       let updated=developPlayer(player,day-1,day,trainingPlans.get(player.id)??noTraining);
+     if(monthly||adaptation.size)players=players.map(player=>{
+       let updated=monthly?developPlayer(player,day-1,day,trainingPlans.get(player.id)??noTraining):player;
        const contract=adaptation.get(player.id);
        if(contract)updated=applyAdaptation(updated,contract,day,seed);
        return monthly?observeOverall(updated,day):updated;
@@ -1070,10 +1169,12 @@ async function handleRequest(event:MessageEvent){
      const protectedIds=new Set([...legacy,...contracts.filter(c=>c.start_day<=day&&c.end_day>=day).map(c=>c.player_id)]);
      recordDevelopmentNews(run,read,{...advancingCareer,day},beforeDevelopment,players,day,protectedIds);
      players=processMoodEvent(run,read,input.careerId,players,protectedIds,day,seed);
+     checkpoint('desenvolvimento e rotinas diárias');
      if(competition?.editions.some(e=>e.fixtures.some(g=>isScheduledFixture(g)&&g.day<=day&&g.home!=='career'&&g.away!=='career'))){
        players=maintainRosters(players,marketCatalog,protectedIds,day,aiHiring(input.careerId,day));
        players=processAI(competition,day,players,input.careerId,protectedIds,seed);
        const deadline=planCompetitionAdvance(competition,from,to-from).stoppedAt;
+       checkpoint('competições');
        if(deadline)throw new NewFixtureDeadline(deadline);
      }
      if(day%28===0&&competition){
@@ -1111,6 +1212,7 @@ async function handleRequest(event:MessageEvent){
        }
        players=Array.from(indexed.values());
      }
+     checkpoint('contratos');
      if(day%marketLimits.interval===0&&!read('SELECT 1 FROM web_ai_market_days WHERE career_id=? AND day=?',[input.careerId,day])){
        const id=input.careerId;
        run('INSERT INTO web_ai_market_days VALUES(?,?)',[id,day]);
@@ -1138,6 +1240,7 @@ async function handleRequest(event:MessageEvent){
          return bid?{...player,organization:bid.organization,team:bid.team,history:[{day,description:'Transferido para '+bid.name+'.'},...(player.history??[])]}:player;
        });
      }
+     checkpoint('mercado');
      if(careerRegion&&competition&&day>=competition.startDay){
        const assigned=new Map(currentLoans.map(loan=>[loan.player_id,loan.destination]));
        players=players.map(player=>{
@@ -1162,6 +1265,7 @@ async function handleRequest(event:MessageEvent){
        run('INSERT OR IGNORE INTO web_solo_weeks VALUES(?,?,?)',[input.careerId,day,JSON.stringify(soloStandings(players))]);
        run('DELETE FROM web_solo_weeks WHERE career_id=? AND day<?',[input.careerId,day-14]);
      }
+     checkpoint('inscrições, Academy e Solo Queue');
    }
    const owned=ownedIds(input.careerId);
    players=maintainRosters(players,marketCatalog,owned,to,aiHiring(input.careerId,to));
@@ -1173,6 +1277,7 @@ async function handleRequest(event:MessageEvent){
        run('DELETE FROM web_training_focus_overrides WHERE career_id=? AND player_id=?',key);
      }
    }
+   checkpoint('gravação de atletas');
  },(from,to)=>{
    paySponsors(run,read,all,input.careerId,from,to);
    const policy=travelPolicy(advancingCareer);
@@ -1199,7 +1304,7 @@ async function handleRequest(event:MessageEvent){
  });
  let report;
  while(true){
-   try{report=advanceTo();break;}
+   try{report=advanceTo();checkpoint('finanças e finalização');break;}
    catch(error){
      if(!(error instanceof NewFixtureDeadline))throw error;
      // The calendar transaction rolled back. Replay only through the new
@@ -1209,6 +1314,7 @@ async function handleRequest(event:MessageEvent){
      competition=latestSeason(read,input.careerId);
      solo=read('SELECT start_day,end_day FROM web_solo_seasons WHERE career_id=? ORDER BY start_day DESC LIMIT 1',[input.careerId]);
      players=await marketPlayers(input.careerId);
+     checkpoint('recarga após reversão');
    }
  }
  report.balance=Number(get(input.careerId)?.balance);
@@ -1363,6 +1469,7 @@ async function handleRequest(event:MessageEvent){
  }else if(action==='export')result=await pool.exportFile('/careers.sqlite');
  else throw Error('Operação desconhecida.');
  if(newsChanges.has(action))editorialContext=undefined;
+ if(competitionSearchChanges.has(action))competitionSearch=undefined;
  self.postMessage({id,result});
  }catch(e){self.postMessage({id,error:e instanceof Error?e.message:String(e)});}
 };

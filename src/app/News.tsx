@@ -205,7 +205,7 @@ function WorldPopularity({world,country}:{world:DynamicWorld;country:string}){
  </details>;
 }
 
-export function NewsPageView(props:NewsProps&{initialMessages?:boolean;dynamicWorld?:DynamicWorld}){
+export function NewsPageView(props:NewsProps&{initialMessages?:boolean;initialArticle?:NewsItem;dynamicWorld?:DynamicWorld}){
  const [category,setCategory]=useViewPreference(`${props.career.id}:news:category`,'');
  const [query,setQuery]=useViewPreference(`${props.career.id}:news:query`,'');
  const [mode,setMode]=useViewPreference(`${props.career.id}:news:mode`,'');
@@ -214,7 +214,7 @@ export function NewsPageView(props:NewsProps&{initialMessages?:boolean;dynamicWo
  const [scope,setScope]=useState(false),[channel,setChannel]=useState<'public'|'messages'|'social'>(props.initialMessages?'messages':'public');
  const [archive,setArchive]=useState(false);
  const [socialRefresh,setSocialRefresh]=useState(0),[changingLimit,setChangingLimit]=useState(false);
- const [page,setPage]=useState(0),[selected,setSelected]=useState<NewsItem|null>(null);
+ const [page,setPage]=useState(0),[selected,setSelected]=useState<NewsItem|null>(props.initialArticle??null);
  const [news,setNews]=useState<NewsPage|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
    let active=true;setError('');setLoading(true);

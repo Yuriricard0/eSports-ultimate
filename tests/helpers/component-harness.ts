@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 // Isolated component logic test, without DOM/browser. Reuses JSX element objects
 // and minimal hook state; external data boundaries are explicitly supplied.
-export function appHarness(repository:Record<string,unknown>,players:unknown[]=[],entry='App',props:Record<string,unknown>={},storage=new Map<string,string>()){
+export function appHarness(repository:Record<string,unknown>,players:unknown[]=[],entry='App',props:Record<string,unknown>={},storage=new Map<string,string>(),exportName=entry){
  const values:any[]=[],effects=new Map<number,{deps:unknown[];cleanup?:()=>void}>(),components=new Map<string,any>();let cursor=0,queued:(()=>void)[]=[];
  const hooks={
    useMemo<T>(factory:()=>T){return factory();},
@@ -19,7 +19,7 @@ export function appHarness(repository:Record<string,unknown>,players:unknown[]=[
  const compile=(path:string)=>ts.transpileModule(readFileSync(path,'utf8').replaceAll('import.meta.env.BASE_URL','"/"'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  const source=compile(file),preferences={};
  runInNewContext(compile(resolve('src/app/view-preferences.ts')),{exports:preferences,require:()=>hooks});
- runInNewContext(source,{exports,console,localStorage:{getItem:(key:string)=>storage.get(key)??null,
+ runInNewContext(source,{exports,console,TextEncoder,localStorage:{getItem:(key:string)=>storage.get(key)??null,
    setItem:(key:string,value:string)=>storage.set(key,value),removeItem:(key:string)=>storage.delete(key)},
    fetch:async(url:string)=>({ok:true,json:async()=>url.includes('players-v1')?players:{organizations:[],teams:[],leagues:[]}}),
    require:(name:string)=>{
@@ -36,7 +36,7 @@ export function appHarness(repository:Record<string,unknown>,players:unknown[]=[
    },
  });
  let tree:any;
- const render=()=>{cursor=0;tree=exports[entry](props);const next=queued;queued=[];next.forEach(effect=>effect());return tree;};
+ const render=()=>{cursor=0;tree=exports[exportName](props);const next=queued;queued=[];next.forEach(effect=>effect());return tree;};
  const walk=(node:any):any[]=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==='object'&&node.props?[node,...walk(node.props.children)]:[];
  const text=(node:any):string=>Array.isArray(node)?node.map(text).join(' '):node&&typeof node==='object'?text(node.props?.children):node==null?'':String(node);
  return {render,async flush(){for(let i=0;i<10;i++){await Promise.resolve();render();}},

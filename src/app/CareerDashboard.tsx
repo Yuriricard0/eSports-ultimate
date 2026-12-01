@@ -29,8 +29,8 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
   useEffect(()=>{
     let active=true;
     setScheduleError('');
-    const competitionsRequest=listCompetitions(career.id);
-    void Promise.all([competitionsRequest,listMatches(career.id).catch(()=>[])]).then(([state,matches])=>{
+    const competitionsRequest=listCompetitions(career.id,'latest');
+    void Promise.all([competitionsRequest,listMatches(career.id,'pending').catch(()=>[])]).then(([state,matches])=>{
       if(active)setSchedule({careerId:career.id,seasons:state.seasons,matches});
     }).catch(()=>{if(active){setSchedule(null);setScheduleError('Não foi possível consultar a agenda oficial.');}});
     void Promise.all([competitionsRequest,listNegotiations(career.id),listFinances(career.id)]).then(([competitions,negotiations,finances])=>{

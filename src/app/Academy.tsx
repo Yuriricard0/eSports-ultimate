@@ -15,14 +15,14 @@ import {TrainingWeek} from './TrainingWeek';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
 import type {RankedObservation} from '../game-core/talent-development';
 
-export function Academy({career,players,contracts,view,onUpdated,onMarket,onScouting,organizations}:{
+export function Academy({career,players,contracts,view,onUpdated,onMarket,onScouting,organizations,initialTab='overview'}:{
  career:Career;players:Player[];contracts:Contract[];view:'academy'|'training';onUpdated:(career:Career)=>Promise<void>;onMarket:()=>void;
- onScouting?:()=>void;organizations?:Record<string,string>;
+ onScouting?:()=>void;organizations?:Record<string,string>;initialTab?:'overview'|'athletes'|'scouting';
 }){
  const [training,setTraining]=useState<PlayerTraining[]>([]),[loaded,setLoaded]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [search,setSearch]=useState('');
- const [tab,setTab]=useState<'overview'|'athletes'|'scouting'>('overview');
+ const [tab,setTab]=useState(initialTab);
  const [profileId,setProfileId]=useState<number|null>(null);
  const [evaluation,setEvaluation]=useState<Evaluation|null>(null);
  const [watch,setWatch]=useState<{ids:number[];history:RankedObservation[]}>({ids:[],history:[]});

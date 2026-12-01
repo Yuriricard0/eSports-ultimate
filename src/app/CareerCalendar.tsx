@@ -55,7 +55,7 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
   useEffect(()=>{
     let active=true;
     setScheduleError('');
-    void Promise.all([listCompetitions(career.id),listMatches(career.id),onTraining?getTrainingAgenda(career.id):[]]).then(([state,matches,training])=>{if(active)setSchedule({seasons:state.seasons,matches,training});})
+    void Promise.all([listCompetitions(career.id,'latest'),listMatches(career.id,'pending'),onTraining?getTrainingAgenda(career.id):[]]).then(([state,matches,training])=>{if(active)setSchedule({seasons:state.seasons,matches,training});})
       .catch(reason=>{if(active)setScheduleError(String(reason));});
     return()=>{active=false;};
   },[career]);

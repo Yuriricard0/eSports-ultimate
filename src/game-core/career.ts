@@ -2,7 +2,15 @@ import {countries} from './countries.ts';
 import {symbols} from './symbols.ts';
 import type {Identity} from './identity.ts';
 import type {CareerEntry} from './entry.ts';
-export const budgets:Record<string,number>={'Fácil':50000000,'Normal':25000000,'Difícil':12500000,'Realista':7500000};
+import {isMode} from './modalities.ts';
+export const difficulties={
+ 'Fácil':{label:'Casual',balance:50000000,description:'Mais caixa para montar o elenco e absorver despesas iniciais.'},
+ 'Normal':{label:'Padrão',balance:25000000,description:'Caixa inicial de referência para a gestão da organização.'},
+ 'Difícil':{label:'Desafiador',balance:12500000,description:'Menos caixa para equilibrar contratações, salários e investimentos.'},
+ 'Realista':{label:'Realista',balance:7500000,description:'A menor reserva inicial exige priorizar os gastos desde a fundação.'},
+} as const;
+export const budgets:Record<string,number>=Object.fromEntries(Object.entries(difficulties).map(([key,value])=>[key,value.balance]));
+export const difficultyLabel=(key:string)=>Object.hasOwn(difficulties,key)?difficulties[key as keyof typeof difficulties].label:key;
 export type Career={id:string;name:string;code:string;country:string;mode:string;difficulty:string;balance:number;color:string;symbol:string;created:string;day:number;identity?:Identity;uniforms?:import('./uniform.ts').Uniforms;hasGodotSource?:boolean;saveName?:string;entry?:CareerEntry;reputation?:number;createdVersion?:string|null};
 export function validateSaveName(value:unknown){
  if(typeof value!=='string'||value.trim().length>60)throw Error('O nome do save deve ter até 60 caracteres.');
@@ -14,7 +22,7 @@ export const saveVersionSchema=`CREATE TABLE IF NOT EXISTS web_save_versions(
 );`;
 export function careerInput(input:Record<string,unknown>){
  const name=String(input.name??'').trim(),code=String(input.code??'').trim().toUpperCase();
- if(!name||name.length>60||!/^[A-Z]{1,3}$/.test(code)||!['MOBA','FPS'].includes(String(input.mode))||!Object.hasOwn(budgets,String(input.difficulty))||!Object.hasOwn(countries,String(input.country))||!/^#[0-9a-f]{6}$/i.test(String(input.color))||!Object.hasOwn(symbols,String(input.symbol)))throw new Error('Confira nome, sigla, país, modalidade e identidade.');
+ if(!name||name.length>60||!/^[A-Z]{1,3}$/.test(code)||!isMode(input.mode)||!Object.hasOwn(budgets,String(input.difficulty))||!Object.hasOwn(countries,String(input.country))||!/^#[0-9a-f]{6}$/i.test(String(input.color))||!Object.hasOwn(symbols,String(input.symbol)))throw new Error('Confira nome, sigla, país, modalidade e identidade.');
  return {name,code,country:String(input.country),mode:String(input.mode),difficulty:String(input.difficulty),color:String(input.color),symbol:String(input.symbol),balance:budgets[String(input.difficulty)]};
 }
 export const schema=`PRAGMA foreign_keys=ON;

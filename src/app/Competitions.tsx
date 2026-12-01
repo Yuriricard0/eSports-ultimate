@@ -20,6 +20,10 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
    catch{return [];}
  });
  const [training,setTraining]=useState<TrainingAgendaItem[]>([]);
+ const [awardPage,setAwardPage]=useState(0);
+ const awardPageSize=20;
+ const awardPages=Math.max(1,Math.ceil((state?.awards.length??0)/awardPageSize));
+ const activeAwardPage=Math.min(awardPage,awardPages-1);
  useEffect(()=>{if(initialEditionId)setEdition(initialEditionId);},[initialEditionId]);
  useEffect(()=>{let active=true;listCompetitions(career.id).then(data=>{if(active)setState(data);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false;};},[career]);
  useEffect(()=>{
@@ -129,10 +133,15 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
    </>}
    {state&&<section className="panel"><h2>Histórico de títulos</h2>
      {!state.awards.length&&<p>Nenhum campeonato concluído.</p>}
-     {!!state.awards.length&&<div className="player-table"><table><thead><tr><th>Temporada</th><th>Campeonato</th><th>Campeão</th><th>Prestígio</th><th>Premiação</th></tr></thead><tbody>{state.awards.map(award=>{
+     {!!state.awards.length&&<div className="player-table"><table><thead><tr><th>Temporada</th><th>Campeonato</th><th>Campeão</th><th>Prestígio</th><th>Premiação</th></tr></thead><tbody>{state.awards.slice(activeAwardPage*awardPageSize,(activeAwardPage+1)*awardPageSize).map(award=>{
        const old=state.seasons.find(s=>s.number===award.season),competition=old?.editions.find(e=>e.id===award.competition_id);
        return <tr key={award.season+award.competition_id} className={award.team_id==='career'?'own-team':''}><td>{old?.year??award.season}</td><td>{competition?<button onClick={()=>setEdition(competition.id)}>{award.name}</button>:award.name}</td><td>{competition?.participants.find(p=>p.id===award.team_id)?.name??award.team_id}</td><td>{award.prestige}</td><td>{money(award.prize)}</td></tr>;
      })}</tbody></table></div>}
+     {awardPages>1&&<footer aria-label="Páginas do histórico de títulos">
+       <button disabled={activeAwardPage===0} onClick={()=>setAwardPage(activeAwardPage-1)}>Anterior</button>
+       <span>{activeAwardPage+1} de {awardPages}</span>
+       <button disabled={activeAwardPage===awardPages-1} onClick={()=>setAwardPage(activeAwardPage+1)}>Próxima</button>
+     </footer>}
    </section>}
  </>;
 }

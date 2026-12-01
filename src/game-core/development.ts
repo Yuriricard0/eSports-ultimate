@@ -8,6 +8,8 @@ export type Condition={morale:number;form:number;fatigue:number};
 export type DevelopmentPoint={day:number;overall:number};
 const bound=(value:number)=>Math.max(0,Math.min(100,value));
 const round=(value:number)=>Math.round(value*100)/100;
+// Multiplicador máximo sobre o treino base (1,00). Bônus combinados têm teto de 12%.
+export const maximumTrainingEfficiency=1.12;
 
 export function athleteAge(birthDay:number,day:number){
   const date=(value:number)=>new Date(Date.UTC(2027,2,14+value));
@@ -48,7 +50,7 @@ export function developPlayer(player:Player,fromDay:number,toDay:number,training
     const growth=age<=25?Math.min(age<=21?0.34:0.17,Math.max(0,ceiling-current.overall)*0.018):0;
     const decline=age>=30?Math.min(0.45,(age-29)*0.05):0;
     const plan=training.find(plan=>plan.fromDay<=day&&plan.toDay>=day);
-    const efficiency=Math.max(1,Math.min(1.12,plan?.efficiency??1));
+    const efficiency=Math.max(1,Math.min(maximumTrainingEfficiency,plan?.efficiency??1));
     const delta=growth*(0.75+condition.morale/220)*effects.morale_recovery*efficiency*(plan?.focus==='maintenance'?.75:1)-decline;
     if(Math.abs(delta)<0.005)continue;
     const focus=plan?.focus??'balanced';

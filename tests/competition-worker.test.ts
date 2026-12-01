@@ -92,6 +92,8 @@ for(const mode of ['MOBA','FPS'] as const)test('temporada completa '+mode+': age
      }
    };
    const competitionNews=await readCompetitionNews();
+   const diagnostic=await request('career-diagnostics','a');
+   assert.equal(diagnostic.totals.errors,0,JSON.stringify(diagnostic.issues));
    const archive=await request('news',{careerId:'a',filter:{channel:'public',retrospectives:true}});
    assert.equal(archive.total,1);
    const retrospective=archive.items[0];

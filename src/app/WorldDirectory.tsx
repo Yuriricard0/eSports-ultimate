@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {filterOrganizations,type Organization,type WorldCatalog,type WorldFilter} from '../game-core/world';
 import type {Contract,Player} from '../game-core/recruitment';
 import type {Career} from '../game-core/career';
@@ -44,7 +44,7 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
   const strength=estimatedStrength(teamPlayers);
   const countries=[...new Set(catalog.organizations.map(org=>org.country))].sort((a,b)=>countryName(a).localeCompare(countryName(b),'pt-BR'));
   const leagues=catalog.leagues.filter(league=>!filter.mode||filter.mode===league.discipline);
-  const matches=filterOrganizations(catalog,filter);
+  const matches=useMemo(()=>filterOrganizations(catalog,filter),[catalog,filter]);
   const activePage=Math.min(page,Math.max(0,Math.ceil(matches.length/pageSize)-1));
   const update=(next:Partial<WorldFilter>)=>{setFilter({...filter,...next});setPage(0);};
   const openClub=(id:string)=>{

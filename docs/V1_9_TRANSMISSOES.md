@@ -1,0 +1,5 @@
+# V1.9 · Bloco 5
+
+- O replay usa SVG responsivo e os marcos que já existiam nos resultados. Em MOBA, o mapa destaca a rota ou o rio e sinaliza torres, dragões e Barão. Em CS2, os cinco mapas registrados mantêm seus corredores e bombsites. O painel da rodada mostra ataque, defesa, bomba, utilitário registrado e sobreviventes do momento selecionado. Coordenadas individuais, linhas de visão e trajetórias foram removidas do mapa porque o simulador não registra esses dados.
+- O replay avança pelos momentos da rodada, com pausa, velocidade e navegação manual. `ChoiceGroup.tsx` fornece os controles de seleção compartilhados pelos momentos e pelas velocidades. As ações têm rótulos e foco visível, os indicadores têm texto, e o diagrama possui legenda equivalente. O replay respeita a preferência de movimento do sistema e do jogo. Há uma opção própria para reduzir efeitos e outra, em Configurações, para ampliar o texto das transmissões.
+- As mudanças estão concentradas em `MatchTactical.tsx`, `TacticalMap.tsx`, `ChoiceGroup.tsx`, `GameSettings.tsx` e `styles.css`. A estrutura de resultados e o simulador conservam o mesmo formato.

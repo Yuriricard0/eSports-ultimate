@@ -1,6 +1,7 @@
 import type {Identity} from './identity.ts';
+import type {Mode} from './modalities.ts';
 export type Organization={id:string;name:string;code:string;country:string;logo:string;reputation:number;identity?:Identity};
-export type League={id:string;name:string;discipline:'MOBA'|'FPS';tier:number;season:string;kind:string;source:string};
+export type League={id:string;name:string;discipline:Mode;tier:number;season:string;kind:string;source:string};
 export type Team={id:string;organization:string;name:string;league:string;academy:boolean;tier:number;global_rank:number;foundedSeason?:number};
 export type WorldCatalog={organizations:Organization[];teams:Team[];leagues:League[]};
 export type WorldFilter={query:string;mode:string;country:string;league:string;tier:number};

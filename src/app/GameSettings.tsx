@@ -4,6 +4,7 @@ import {getOfflineStatus,prepareOffline} from './offline';
 export function GameSettings(){
   const [contrast,setContrast]=useState(localStorage.getItem('uem:contrast')==='high');
   const [reduceMotion,setReduceMotion]=useState(localStorage.getItem('uem:motion')==='reduced');
+  const [largeText,setLargeText]=useState(localStorage.getItem('uem:text')==='large');
   const [message,setMessage]=useState('');
   const [progress,setProgress]=useState(false);
   return <main className="content">
@@ -22,6 +23,12 @@ export function GameSettings(){
         document.documentElement.dataset.motion=reduced?'reduced':'system';
         setReduceMotion(reduced);
       }}/> Reduzir animações</label>
+      <label className="compare-choice"><input type="checkbox" checked={largeText} onChange={event=>{
+        const value=event.target.checked?'large':'default';
+        localStorage.setItem('uem:text',value);
+        document.documentElement.dataset.text=value;
+        setLargeText(event.target.checked);
+      }}/> Aumentar texto das transmissões</label>
       {document.fullscreenEnabled&&<button onClick={()=>void (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>setMessage('Tela cheia indisponível.'))}>Alternar tela cheia</button>}
     </section>
     <section className="panel">

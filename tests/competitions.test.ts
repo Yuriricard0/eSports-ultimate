@@ -6,6 +6,30 @@ import {careerAgenda,competitionCalendar} from '../src/game-core/career-agenda.t
 import {competitionLineup,lockCompetitionRosters} from '../src/game-core/competition-registration.ts';
 import {hashSeed,progressSeason} from '../src/game-core/competitions.ts';
 
+test('CS2 conclui confronto de rival sem titulares pela decisão administrativa existente',()=>{
+ const missing={id:'missing',organization:'missing',name:'Sem elenco',code:'SE',logo:'',reputation:30,strength:30,lineup:[]};
+ const eligible={...missing,id:'eligible',organization:'eligible',lineup:Array.from({length:5},()=>({}))};
+ const game={id:'s1:final',competitionId:'s1:test',season:1,day:5,home:missing.id,away:eligible.id,phase:'final',round:1,bestOf:3,status:'scheduled',result:null};
+ const edition={id:'s1:test',key:'test',mode:'FPS',format:'knockout',participants:[missing,eligible],fixtures:[game],finalOrder:[],champion:null} as unknown as Competition;
+ const season={editions:[edition]} as Season;
+ const result=playCompetitionFixture(season,game.id,5,[missing,eligible] as unknown as Parameters<typeof playCompetitionFixture>[3],123);
+ assert.equal(result.winner,eligible.id);
+ assert.deepEqual(result.score,[0,2]);
+ assert.equal(result.administrative,'ineligible-lineup');
+ assert.deepEqual(result.maps,[]);
+ assert.equal(edition.champion,eligible.id);
+ assert.throws(()=>playCompetitionFixture(season,game.id,5,[missing,eligible] as unknown as Parameters<typeof playCompetitionFixture>[3],123),/concluído/);
+});
+
+for(const mode of ['MOBA','FPS'] as const)test(mode+' abre a temporada seguinte com elenco em reconstrução',()=>{
+ const {career,players,contracts}=fixture(mode);
+ const prior=generateSeason(career,catalog,players,contracts,1,1);
+ assert.throws(()=>generateSeason(career,catalog,players,[],1,1),/cinco titulares/);
+ const next=generateSeason({...career,day:prior.endDay},catalog,players,[],2,prior.endDay+1,undefined,{},prior);
+ assert.equal(next.number,2);
+ assert.ok(next.editions.some(edition=>edition.participants.some(team=>team.id==='career')));
+});
+
 for(const [mode,country] of [['MOBA','BR'],['MOBA','KR'],['FPS','BR'],['FPS','DE']] as const)test('20 temporadas de calendário · '+mode+' '+country,()=>{
  const f=fixture(mode);
  f.career.country=country;

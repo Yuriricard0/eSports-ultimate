@@ -25,6 +25,8 @@ export type NewsItem={id:string;day:number;category:NewsCategory;title:string;su
  sourceNewsId?:string;relatedFixtureIds?:string[];relatedStoryIds?:string[];credibility?:'baixa'};
 export type NewsFilter={category?:string;query?:string;mode?:string;organizationId?:string;page?:number;pageSize?:number;channel?:'public'|'messages'|'social';scope?:'world';order?:'relevance';kind?:NewsKind;includeHighlights?:boolean;retrospectives?:boolean};
 export type NewsPage={items:NewsItem[];total:number;available:{categories:string[];modes:string[];organizations:string[]};highlights?:NewsItem[];social?:{limit:number;expectation:FanExpectation}};
+// Legacy private reports remain private when old rows omit the channel.
+export const newsChannelSql="COALESCE(json_extract(data,'$.channel'),CASE WHEN news_key LIKE 'mood:%' OR news_key LIKE 'growth:%' OR news_key LIKE 'prospect:%' THEN 'messages' ELSE 'public' END)";
 export const newsSchema=`
 CREATE TABLE IF NOT EXISTS web_news (
  career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,news_key TEXT NOT NULL,day INTEGER NOT NULL,
@@ -56,7 +58,7 @@ export function listNews(read:Read,all:All,careerId:string,filter:NewsFilter,pla
    (filter.mode&&filter.mode!=='MOBA'&&filter.mode!=='FPS'))throw Error('Filtro de notícias inválido.');
  const bind:Bind=[careerId],where=['career_id=?'];
  // Legacy private reports remain stored and accessible, but never become public news.
- const channel="COALESCE(json_extract(data,'$.channel'),CASE WHEN news_key LIKE 'mood:%' OR news_key LIKE 'growth:%' OR news_key LIKE 'prospect:%' THEN 'messages' ELSE 'public' END)";
+ const channel=newsChannelSql;
  if(filter.channel){where.push(channel+'=?');bind.push(filter.channel);}
  else where.push(channel+"!='social'");
  if(filter.retrospectives)where.push("news_key LIKE 'retrospective:%'");
@@ -331,9 +333,10 @@ export function processMoodEvent(run:Run,read:Read,careerId:string,players:Playe
 }
 
 export function recordDevelopmentNews(run:Run,read:Read,career:Career,before:Player[],after:Player[],day:number,owned:Set<number>){
- const old=new Map(before.map(p=>[p.id,p]));
- for(const player of after.filter(p=>owned.has(p.id)&&p.status!=='retired')){
-   const previous=old.get(player.id);if(!previous)continue;
+ const old=before===after?undefined:new Map(before.map(p=>[p.id,p]));
+ for(const player of after){
+   if(!owned.has(player.id)||player.status==='retired')continue;
+   const previous=old?old.get(player.id):player;if(!previous)continue;
    const mark=read("SELECT day,value FROM web_news_marks WHERE career_id=? AND kind='growth' AND entity_id=?",[career.id,String(player.id)]);
    const baseline=Number(mark?.value??previous.overall);
    if(!mark)run("INSERT INTO web_news_marks VALUES(?,'growth',?,?,?)",[career.id,String(player.id),Math.max(1,day-1),baseline]);
@@ -342,6 +345,7 @@ export function recordDevelopmentNews(run:Run,read:Read,career:Career,before:Pla
      summary:'Overall passou de '+baseline.toLocaleString('pt-BR',{maximumFractionDigits:2})+' para '+player.overall.toLocaleString('pt-BR',{maximumFractionDigits:2})+' nos ciclos de desenvolvimento.',playerId:player.id,organizationId:'career'});
    run("UPDATE web_news_marks SET day=?,value=? WHERE career_id=? AND kind='growth' AND entity_id=?",[day,player.overall,career.id,String(player.id)]);
  }
+ if(!old)return;
  const newcomers=after.filter(p=>!old.has(p.id)&&p.status==='ranked'&&(p.estimateLow??0)>=85&&athleteAge(p.birthDay,day)<=21)
    .sort((a,b)=>(b.estimateLow??0)-(a.estimateLow??0)||a.id-b.id).slice(0,3);
  for(const player of newcomers)recordNews(run,read,career.id,{id:'prospect:'+player.id,day,category:'Jogadores',channel:'messages',mode:player.mode,title:player.nickname+' aparece entre as promessas da ranked',

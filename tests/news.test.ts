@@ -272,7 +272,9 @@ test('eventos raros alteram só moral em até três pontos e não repetem o efei
  assert.ok(count>0&&count<=8);assert.equal(all('SELECT * FROM web_world_events').length,count);db.close();
 });
 test('notícia de evolução usa ganho real registrado sem alterar atributos ou reputação',()=>{
- const {db,run,read,all}=setup();recordDevelopmentNews(run,read,career,[player],[player],1,new Set([7]));
+ const {db,run,read,all}=setup();const unchanged=[player];
+ recordDevelopmentNews(run,read,career,unchanged,unchanged,1,new Set([7]));
+ assert.equal(read("SELECT value FROM web_news_marks WHERE kind='growth'")?.value,player.overall);
  recordDevelopmentNews(run,read,career,[player],[{...player,overall:51.1}],91,new Set([7]));
  recordDevelopmentNews(run,read,career,[player],[{...player,overall:51.1}],91,new Set([7]));
  const result=listNews(read,all,'a',{category:'Jogadores'});assert.equal(result.total,1);assert.ok(result.items[0].summary.includes('51,1'));

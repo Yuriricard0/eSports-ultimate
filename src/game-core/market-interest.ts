@@ -5,7 +5,16 @@ import {transferValue,type SaleOption} from './market.ts';
 import type {Player} from './recruitment.ts';
 import type {WorldCatalog} from './world.ts';
 
-export const marketLimits={interval:7,club:2,athlete:2,window:30,repeat:35,refused:60,expires:14};
+type MarketLimits={
+ interval:number; // Dias entre rodadas do mercado. Inteiro positivo.
+ club:number; // Limite de propostas por clube na janela.
+ athlete:number; // Limite de propostas por atleta na janela.
+ window:number; // Dias de histórico para contar propostas recentes.
+ repeat:number; // Dias até repetir uma abordagem para o mesmo atleta.
+ refused:number; // Dias até repetir uma abordagem recusada.
+ expires:number; // Dias para expirar uma proposta.
+};
+export const marketLimits:Readonly<MarketLimits>={interval:7,club:2,athlete:2,window:30,repeat:35,refused:60,expires:14};
 export type Evidence={games:number;impact:number;priorGames?:number};
 type ObservedPlayer=Pick<Player,'id'|'mode'|'role'|'overall'|'birthDay'|'estimateLow'|'organization'> & Pick<Partial<Player>,'rankedPerformance'>;
 export function marketInterest(player:ObservedPlayer,buyer:{reputation:number;academy:boolean},incumbent:number|undefined,day:number,evidence:Evidence={games:0,impact:0},listed=false,remaining?:number){

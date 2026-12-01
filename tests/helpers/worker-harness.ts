@@ -5,7 +5,8 @@ import {resolve,join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import ts from 'typescript';
 
-type HarnessOptions={players?:unknown;filePath?:string;scratchDirectory?:string;seed?:number;observe?:(action:string,milliseconds:number)=>void};
+type HarnessOptions={players?:unknown;filePath?:string;scratchDirectory?:string;seed?:number;observe?:(action:string,milliseconds:number)=>void;
+ observeCalendarStage?:(stage:string,milliseconds:number)=>void;recoveryDatabase?:DatabaseSync;randomUUID?:()=>string};
 export function workerHarness(db:DatabaseSync,catalog:unknown,options:HarnessOptions={}){
  const adapt=(initial:DatabaseSync)=>{
  let connection=initial,temporaryFile:string|undefined;
@@ -27,7 +28,9 @@ export function workerHarness(db:DatabaseSync,catalog:unknown,options:HarnessOpt
  };
  const adapter=adapt(db),buffers=new Map<number,Uint8Array>();let pointer=0;
  const sqlite={
-   installOpfsSAHPoolVfs:async()=>({OpfsSAHPoolDb:class {constructor(){return adapter;}},exportFile:async()=>{
+   installOpfsSAHPoolVfs:async()=>({OpfsSAHPoolDb:class {constructor(path:string){
+     return path==='/careers.sqlite'?adapter:adapt(options.recoveryDatabase??new DatabaseSync(':memory:'));
+   }},exportFile:async()=>{
      if(!options.filePath)throw Error('Exportação de teste requer arquivo SQLite.');return new Uint8Array(readFileSync(options.filePath));
    }}),
    oo1:{DB:class {constructor(){return adapt(new DatabaseSync(':memory:'));}}},
@@ -38,11 +41,12 @@ export function workerHarness(db:DatabaseSync,catalog:unknown,options:HarnessOpt
  };
  let seq=0;const pending=new Map<number,{resolve:(value:any)=>void;reject:(error:Error)=>void}>();
  const self:any={postMessage(data:any){if(!data.id)return;const entry=pending.get(data.id)!;pending.delete(data.id);data.error?entry.reject(Error(data.error)):entry.resolve(data.result);}};
+ self.observeCalendarStage=options.observeCalendarStage;
  const require=createRequire(import.meta.url);
  const workerPath=resolve('src/persistence/worker.ts');
  const source=ts.transpileModule(readFileSync(workerPath,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  runInNewContext(source,{
-   exports:{},self,crypto:options.seed===undefined?globalThis.crypto:{randomUUID:()=>globalThis.crypto.randomUUID(),getRandomValues:(array:Uint32Array)=>{array.fill(options.seed!);return array;}},Uint8Array,console,
+   exports:{},self,performance,crypto:options.seed===undefined?globalThis.crypto:{randomUUID:options.randomUUID??(()=>globalThis.crypto.randomUUID()),getRandomValues:(array:Uint32Array)=>{array.fill(options.seed!);return array;}},Uint8Array,console,
    fetch:async(url:string)=>({ok:true,json:async()=>url.includes('players-v1')?options.players??catalog:catalog}),
    require:(name:string)=>name==='@sqlite.org/sqlite-wasm'?async()=>sqlite:require(resolve('src/persistence',name)+'.ts'),
  });

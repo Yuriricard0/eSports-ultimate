@@ -1,5 +1,6 @@
 import {countryRegions} from './countries.ts';
 import type {WorldCatalog} from './world.ts';
+import {isMode,modalities} from './modalities.ts';
 
 export type CareerEntry={leagueId:string;kind:'career_slot'|'open_circuit';displacedTeamId:string|null};
 const development:Record<string,string>={
@@ -10,10 +11,11 @@ const development:Record<string,string>={
   CR:'lrn',PA:'lrn',EG:'arabian_league',MA:'arabian_league',SA:'arabian_league',AE:'arabian_league',
 };
 export function startingEntry(catalog:WorldCatalog,country:string,mode:string):CareerEntry {
+  if(!isMode(mode))throw Error('Modalidade inicial inválida.');
   const region=countryRegions[country];
   const asiaPacific=region==='Ásia'||region==='Oceania';
   const americas=region==='América do Sul'||region==='América do Norte';
-  if(mode==='FPS'){
+  if(modalities[mode].entry==='ranking-circuit'){
     const leagueId=americas?'vrs_americas':asiaPacific?'vrs_asia':'vrs_europa';
     if(!catalog.leagues.some(league=>league.id===leagueId&&league.kind==='ranking'))throw Error('Circuito inicial indisponível.');
     return {leagueId,kind:'open_circuit',displacedTeamId:null};

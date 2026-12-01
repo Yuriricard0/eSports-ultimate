@@ -10,7 +10,7 @@ import {squadRoleNames,type ContractAlert} from '../game-core/contract-expectati
 import type {Approach} from '../game-core/market-interest';
 import {RosterContracts} from './RosterContracts';
 import {transferValue} from '../game-core/market';
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {PlayerPortrait} from './PlayerPortrait';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
 import {attributeLabels,roleNames} from './player-labels';
@@ -74,7 +74,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     listRankedWatch(career.id).then(value=>{if(active)setWatch(value);}).catch(reason=>{if(active)setWatchError(String(reason));});
     return()=>{active=false;};
   },[career,rankedView]);
-  const watchedIds=new Set(watch?.ids);
+  const watchedIds=useMemo(()=>new Set(watch?.ids),[watch?.ids]);
   const [mode,setMode]=useViewPreference(scope+'mode',rankedView||view==='market'?career.mode:'');
   const [contractAction,setContractAction]=useState<{player:Player;action:'renew'|'sell'|'release'}|null>(null);
   const [availability,setAvailability]=useViewPreference(scope+'availability','');
@@ -90,7 +90,11 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const profilePanel=profile&&<PlayerProfilePanel key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations} startFull={profile.id===initialPlayerId} onClose={()=>setProfile(null)}/>;
   const [selected,setSelected]=useState<Player[]>([]);
   const [comparing,setComparing]=useState(false);
-  const byPlayer=new Map(contracts.map(contract=>[contract.player_id,contract]));
+  const byPlayer=useMemo(()=>new Map(contracts.map(contract=>[contract.player_id,contract])),[contracts]);
+  const risingView=rankedView&&!watchOnly&&rising;
+  const {filtered,gains}=useMemo(()=>{
+  const gains=new Map<number,number>();
+  const query=search.trim().toLowerCase();
   const sortValue=(player:Player)=>{
     switch(sort){
       case 'points':return rankedStats(player).points;
@@ -100,8 +104,6 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
       default:return player.overall;
     }
   };
-  const gains=new Map<number,number>();
-  const risingView=rankedView&&!watchOnly&&rising;
   const filtered=players.filter(player=>{
     if(view==='roster' && player.mode!==career.mode) return false;
     if((view==='players'||rankedView||view==='market') && mode && player.mode!==mode) return false;
@@ -111,20 +113,30 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     if(view==='roster' && (!byPlayer.has(player.id)||byPlayer.get(player.id)?.academy)) return false;
     if(view==='market' && (byPlayer.has(player.id) || player.status || player.onLoan || (availability==='free'&&player.organization) || (availability==='club'&&!player.organization))) return false;
     const organization=player.organization ? organizations[player.organization] : '';
-    if(![player.nickname,player.name,roleNames[player.role],organization].join(' ').toLowerCase().includes(search.trim().toLowerCase()))return false;
+    if(query&&![player.nickname,player.name,roleNames[player.role],organization].join(' ').toLowerCase().includes(query))return false;
     if(!risingView)return true;
     const trend=recentTrend(player.developmentHistory,player.overall,career.day);
     if(!trend||trend.change<0.5)return false;
     gains.set(player.id,trend.change);
     return true;
-  }).sort((a,b)=>risingView?gains.get(b.id)!-gains.get(a.id)!||b.overall-a.overall||b.birthDay-a.birthDay||a.id-b.id:
-    (ascending?1:-1)*(sortValue(a)-sortValue(b))||a.id-b.id);
+  });
+  if(risingView)filtered.sort((a,b)=>gains.get(b.id)!-gains.get(a.id)!||b.overall-a.overall||b.birthDay-a.birthDay||a.id-b.id);
+  else{
+    const sortKeys=new Map(filtered.map(player=>[player.id,sortValue(player)]));
+    const direction=ascending?1:-1;
+    filtered.sort((a,b)=>direction*(sortKeys.get(a.id)!-sortKeys.get(b.id)!)||a.id-b.id);
+  }
+  return {filtered,gains};
+  },[players,byPlayer,view,career.mode,career.day,mode,rankedView,watchOnly,watchedIds,country,rankedOnly,role,availability,organizations,search,risingView,sort,ascending]);
+  const rankById=useMemo(()=>{
   const rankById=new Map<number,number>();
   if(rankedView){
     const leaders=players.filter(player=>player.status==='ranked'&&player.mode===mode&&(watchOnly||!country||player.country===country))
       .sort((a,b)=>rankedStats(b).points-rankedStats(a).points||a.id-b.id);
     leaders.forEach((player,index)=>rankById.set(player.id,index+1));
   }
+  return rankById;
+  },[players,rankedView,mode,watchOnly,country]);
   const market=view==='market';
   const [overview,setOverview]=useState<{targets:number[];usage:Array<[number,MarketUsage]>}|null>(null);
   const [marketError,setMarketError]=useState('');
@@ -140,9 +152,9 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
       .catch(()=>{if(active)setMarketError('Não foi possível carregar os dados do mercado.');});
     return()=>{active=false;};
   },[market,career.id,career.day]);
-  const targets=new Set(overview?.targets??[]);
-  const usage=new Map(overview?.usage??[]);
-  const marketRows=market&&targetsOnly?players.filter(player=>targets.has(player.id)):filtered;
+  const targets=useMemo(()=>new Set(overview?.targets??[]),[overview?.targets]);
+  const usage=useMemo(()=>new Map(overview?.usage??[]),[overview?.usage]);
+  const marketRows=useMemo(()=>market&&targetsOnly?players.filter(player=>targets.has(player.id)):filtered,[market,targetsOnly,players,targets,filtered]);
   const toggleTarget=async(player:Player)=>{
     if(savingTarget||!overview)return;
     setSavingTarget(true);setMarketError('');
@@ -155,19 +167,27 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const targetButton=(player:Player)=><button type="button" className="market-target" aria-pressed={targets.has(player.id)}
     aria-label={(targets.has(player.id)?'Remover alvo ':'Adicionar alvo ')+player.nickname}
     disabled={!overview||savingTarget} onClick={()=>void toggleTarget(player)}>{targets.has(player.id)?'★':'☆'}</button>;
-  const opportunities=market&&!targetsOnly?filtered.filter(player=>player.mode===career.mode).flatMap(player=>{
+  const featured=useMemo(()=>{
+    if(!market||targetsOnly)return [];
+    const highlights=new Map<string,{player:Player;reason:string}>();
+    for(const player of filtered){
+    if(player.mode!==career.mode)continue;
     const record=usage.get(player.id);
     const lowUsage=usageLabel(record);
     const fee=player.organization?transferValue(player):0;
-    if(fee>career.balance)return [];
+    if(fee>career.balance)continue;
     const age=playerAge(player,career.day);
     const reason=!player.organization?'Agente livre · sem taxa de transferência':
       record&&record.played>=3&&record.impact>=2?'Boa fase · participação e desempenho recentes':
       lowUsage?lowUsage+' · '+record!.played+' de '+record!.available+' séries':
       age<=22&&fee<=career.balance/4?'Jovem com taxa estimada de até 25% do caixa':'';
-    return reason?[{player,reason}]:[];
-  }):[];
-  const featured=opportunities.filter((item,index)=>opportunities.findIndex(candidate=>candidate.reason.split(' · ')[0]===item.reason.split(' · ')[0])===index).slice(0,3);
+    if(!reason)continue;
+    const group=reason.split(' · ')[0];
+    if(!highlights.has(group))highlights.set(group,{player,reason});
+    if(highlights.size===3)break;
+    }
+    return [...highlights.values()];
+  },[market,targetsOnly,filtered,career.mode,career.day,career.balance,usage]);
   const quick=market?marketRows.find(player=>player.id===quickId)??marketRows[0]:undefined;
   const quickContract=quick?byPlayer.get(quick.id):undefined;
   const pageSize=8;

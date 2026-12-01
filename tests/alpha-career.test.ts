@@ -16,13 +16,18 @@ import {isMobaImport} from '../src/game-core/moba-eligibility.ts';
 
 const catalog=JSON.parse(readFileSync('public/data/real_teams_2026.json','utf8')) as WorldCatalog;
 const base=JSON.parse(readFileSync('public/data/players-v1.json','utf8')) as Player[];
-const seasonCount=6;
+const baseline=process.env.UEM_BASELINE==='1';
+const seasonCount=baseline?1:6;
 for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCount} temporadas e restaura exportação binária`,async t=>{
  const directory=mkdtempSync(join(tmpdir(),'uem-alpha-')),filePath=join(directory,'careers.sqlite');let db=new DatabaseSync(filePath);
  const durations=new Map<string,number[]>();
+ const calendarStages=new Map<string,number>();
+ const seasonsMs:number[]=[];
+ const started=performance.now();
+ const initialMemory=process.memoryUsage().rss;
  const harness=()=>workerHarness(db,catalog,{players:base,filePath,scratchDirectory:directory,seed:20261119,observe:(action,duration)=>{
    const list=durations.get(action)??[];list.push(duration);durations.set(action,list);
- }});
+ },observeCalendarStage:baseline?(stage,ms)=>calendarStages.set(stage,(calendarStages.get(stage)??0)+ms):undefined});
  let request=harness();
  try{
    let career=await request('create',{name:'Alpha '+mode,code:mode==='MOBA'?'ALM':'ALF',country:'BR',mode,difficulty:'Fácil',color:'#ef123b',symbol:'animals_wolf'}) as Career;
@@ -59,11 +64,21 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
      finances=await request('finance-state',{careerId:id});assert.equal(finances.openingBalance+finances.ledgerTotal,finances.balance);
    };
    await sponsors();
+   if(baseline){
+     for(const days of [1,30]){
+       const before=performance.now();
+       const advanced=await request('advance',{careerId:id,expectedDay:career.day,days});
+       assert.equal(advanced.career.day-career.day,days);
+       career=advanced.career;
+       t.diagnostic(`Avanço integral de ${days} dia(s): ${Math.round(performance.now()-before)} ms`);
+     }
+   }
    const opponent=catalog.teams.find(team=>catalog.leagues.find(l=>l.id===team.league)?.discipline===mode&&!team.academy)!;
    const friendly=await request('prepare-match',{careerId:id,opponentId:opponent.id});
    const friendlyPlayed=await request('play-match',{careerId:id,id:friendly.id});career=friendlyPlayed.career;assert.equal(friendlyPlayed.result.stats.length,10);
    await assert.rejects(()=>request('play-match',{careerId:id,id:friendly.id}),/concluída/);
    for(let year=1;year<=seasonCount;year++){
+     const seasonStarted=performance.now();
      let season=await request('start-season',id) as Season;assert.equal(season.number,year);
      let steps=0;
      while(season.editions.some(e=>!e.champion)){
@@ -96,6 +111,7 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
      db.close();db=new DatabaseSync(filePath);request=harness();
      career=(await request('list')).find((c:Career)=>c.id===id);assert.equal(career.day,versionedDay);assert.equal(career.balance,balance);
      assert.equal((await request('competition-state',id)).seasons.length,year);
+     seasonsMs.push(Math.round(performance.now()-seasonStarted));
    }
    players=await request('world-players',id);assert.equal(new Set(players.map(p=>p.id)).size,players.length);
    assert.ok((await request('contracts',id)).some((c:Contract)=>c.player_id===student.id&&c.academy));
@@ -114,8 +130,37 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
      JSON.stringify(await request('news',{careerId:id,filter:archiveFilter})));
    const copiedFinances=await request('finance-state',{careerId:copy.id});assert.equal(copiedFinances.ledgerTotal,financial.ledgerTotal);assert.equal(copiedFinances.balance,financial.balance);
    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);assert.equal(db.prepare('PRAGMA quick_check').get()!.quick_check,'ok');
+   if(baseline){
+     await request('start-season',id);
+     const {points,warning}=await request('recovery-points');
+     assert.equal(warning,'');
+     assert.equal(points[0]?.reason,'season');
+     assert.equal(points[0]?.careerId,id);
+     assert.equal(await request('verify-point',points[0].id),true);
+     const measure=async(thunk:()=>Promise<unknown>)=>{
+       const times:number[]=[];let value:any;
+       for(let sample=0;sample<5;sample++){
+         const start=performance.now();value=await thunk();times.push(performance.now()-start);
+       }
+       return {value,medianMs:Math.round(times.sort((a,b)=>a-b)[2]),bytes:Buffer.byteLength(JSON.stringify(value))};
+     };
+     const full=await measure(()=>request('competition-state',id));
+     const latest=await measure(()=>request('competition-state',{careerId:id}));
+     assert.equal(full.value.seasons.length,2);
+     assert.equal(JSON.stringify(latest.value.seasons),JSON.stringify([full.value.seasons[0]]));
+     assert.ok(latest.bytes<full.bytes);
+     await request('prepare-match',{careerId:id,opponentId:opponent.id});
+     const pending=await request('matches',{careerId:id});
+     assert.equal(pending.length,1);
+     assert.equal(JSON.stringify(pending),JSON.stringify((await request('matches',id)).filter((match:{result:unknown})=>!match.result)));
+     t.diagnostic(JSON.stringify({mode,agenda:{full:{medianMs:full.medianMs,bytes:full.bytes},latest:{medianMs:latest.medianMs,bytes:latest.bytes}}}));
+   }
    t.diagnostic(JSON.stringify({mode,day:career.day,seasons:seasonCount,players:players.length,backupMiB:Math.round(bytes.byteLength/1048576*100)/100,
      commands:Object.fromEntries([...durations].filter(([name])=>['create','world-players','advance','play-match','play-competition','start-season','export','import'].includes(name))
        .map(([name,list])=>[name,{count:list.length,averageMs:Math.round(list.reduce((a,b)=>a+b,0)/list.length),maxMs:Math.round(Math.max(...list))}]))}));
+   if(baseline)t.diagnostic(JSON.stringify({mode,seed:20261119,seasonsMs,elapsedMs:Math.round(performance.now()-started),
+     loadCareerMs:Math.round(durations.get('list')?.[0]??0),
+     rssStartMiB:Math.round(initialMemory/1048576),rssEndMiB:Math.round(process.memoryUsage().rss/1048576),
+     calendarStagesMs:Object.fromEntries([...calendarStages].map(([stage,ms])=>[stage,Math.round(ms)]))}));
  }finally{db.close();if(!resolve(directory).startsWith(resolve(tmpdir(),'uem-alpha-')))throw Error('Diretório temporário inesperado.');rmSync(directory,{recursive:true,force:true});}
 });

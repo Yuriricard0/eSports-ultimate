@@ -1,4 +1,6 @@
 import type {Career} from '../game-core/career';
+import type {SearchGroups} from '../game-core/career-search';
+import type {CareerDiagnostic} from '../game-core/career-diagnostics';
 import type {Negotiation,NegotiationState,Offer} from '../game-core/negotiation';
 import type {CalendarResult} from '../game-core/calendar';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -41,7 +43,7 @@ export async function initialize(){
  }).catch(reject);
  });
 }
-const saveActions=new Set(['delete','create','import','identity','uniform','rename','starter','prepare-match','play-match','cancel-match',
+const saveActions=new Set(['delete','create','import','create-point','restore-point','identity','uniform','rename','starter','prepare-match','play-match','cancel-match',
  'start-season','competition-config','enroll-competition','play-competition','sponsor-accept','sponsor-reject','facility-upgrade','equipment-buy','equipment-assign','assign-academy',
  'set-training','submit-offer','confirm-offer','cancel-offer','renew-contract','decline-renewal','depart-player','advance',
  'lineup-favorite-create','lineup-favorite-rename','lineup-favorite-delete','lineup-favorite-apply','create-loan','start-tryout','dismiss-tryout','youth-coach',
@@ -56,6 +58,8 @@ function request<T>(action:string,input?:unknown):Promise<T>{
  return saveActions.has(action)?trackSave(send):send();
 }
 export const listCareers=()=>request<Career[]>('list');
+export const searchCareer=(careerId:string,query:string)=>request<Pick<SearchGroups,'staff'|'competitions'|'news'>>('career-search',{careerId,query});
+export const diagnoseCareer=(careerId:string)=>request<CareerDiagnostic>('career-diagnostics',careerId);
 export const listCareerNews=(careerId:string,filter:NewsFilter={})=>request<NewsPage>('news',{careerId,filter});
 export const getNewsInbox=(careerId:string)=>request<Inbox>('news-inbox',{careerId});
 export const replyToInterview=(careerId:string,interviewId:string,tone:InterviewTone)=>request('news-interview',{careerId,interviewId,tone});
@@ -68,6 +72,12 @@ export const saveSocialLimit=(careerId:string,limit:number)=>trackSave(()=>reque
 export const removeCareer=(id:string)=>request<Career[]>('delete',id);
 export const createCareer=(input:unknown)=>request<Career>('create',input);
 export const exportCareers=()=>request<Uint8Array>('export');
+export type RecoveryPoint={id:string;careerId:string;name:string;day:number;created:string;version:string;schemaVersion:number;reason:'season'|'migration'|'manual';bytes:number};
+export const listRecoveryPoints=()=>request<{points:RecoveryPoint[];warning:string}>('recovery-points');
+export const createRecoveryPoint=(careerId:string)=>request<boolean>('create-point',careerId);
+export const verifyRecoveryPoint=(id:string)=>request<boolean>('verify-point',id);
+export const restoreRecoveryPoint=(id:string)=>request<Career[]>('restore-point',id);
+export const exportRecoveryPoint=(id:string)=>request<Uint8Array>('export-point',id);
 export const importCareers=(bytes:ArrayBuffer,kind:'web'|'godot')=>request<Career[]>('import',{bytes,kind});
 export const exportGodotSource=(careerId:string)=>request<Uint8Array>('godot-source',careerId);
 export const saveIdentity=(careerId:string,identity:Identity)=>request<Career>('identity',{careerId,identity});
@@ -105,13 +115,17 @@ export const createFavoriteLineup=(careerId:string,name:string)=>request<boolean
 export const updateFavoriteLineup=(careerId:string,id:string,action:'rename'|'delete'|'apply',name?:string)=>
  request<Career>(`lineup-favorite-${action}`,{careerId,id,name});
 export const listTraining=(careerId:string)=>request<PlayerTraining[]>('training',careerId);
-export const listMatches=(careerId:string)=>request<StoredMatch[]>('matches',careerId);
+export const listMatches=(careerId:string,scope?:'pending')=>request<StoredMatch[]>('matches',scope==='pending'?{careerId}:careerId);
 export const prepareFriendly=(careerId:string,opponentId:string)=>request<StoredMatch>('prepare-match',{careerId,opponentId});
 export const playMatch=(careerId:string,id:string,strategy?:Strategy,mapId?:string)=>request<{career:Career;result:MatchResult}>('play-match',{careerId,id,strategy,mapId});
 export const cancelMatch=(careerId:string,id:string)=>request<boolean>('cancel-match',{careerId,id});
 export type CompetitionAward={season:number;competition_id:string;team_id:string;organization:string;day:number;name:string;mode:string;prestige:string;prize:number;reputation:number};
 export type CompetitionState={seasons:Season[];config:CompetitionConfig;awards:CompetitionAward[];rankings?:import('../game-core/competition-rankings').CompetitionRankings};
-export const listCompetitions=(careerId:string)=>request<CompetitionState>('competition-state',careerId);
+export function listCompetitions(careerId:string):Promise<CompetitionState>;
+export function listCompetitions(careerId:string,scope:'latest'):Promise<Pick<CompetitionState,'seasons'>>;
+export function listCompetitions(careerId:string,scope?:'latest'){
+ return request<CompetitionState|Pick<CompetitionState,'seasons'>>('competition-state',scope==='latest'?{careerId}:careerId);
+}
 export const startCompetitionSeason=(careerId:string)=>request<Season>('start-season',careerId);
 export const enrollCompetition=(careerId:string,id:string)=>request<Season>('enroll-competition',{careerId,id});
 export const saveCompetitionConfig=(careerId:string,config:CompetitionConfig)=>request<boolean>('competition-config',{careerId,config});
