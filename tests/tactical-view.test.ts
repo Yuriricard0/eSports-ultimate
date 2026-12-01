@@ -61,3 +61,26 @@ test('replay MOBA mostra a zona e o objetivo registrados e aceita resultado anti
  legacy.render();
  assert.match(legacy.text(),/partidas com marcos registrados/);
 });
+
+test('replay MOBA mantém objetivos acumulados e inclui a vitória sem inventar uma zona',()=>{
+ const result={mode:'MOBA',teams,stats,events:[
+   {at:19,score:[2,1],kind:'objective',text:'Dragão conquistado'},{at:31,score:[8,3],kind:'victory',text:'Nova Wolves vence.'},
+ ],mobaFrames:[{phase:'Mid Game',at:19,lane:'river',team:0,objective:'dragon'}]} as MatchResult;
+ const view=appHarness({},[],'MatchTactical',{result},new Map(),'TacticalBoard');
+ view.render();
+ assert.match(view.text(),/Dragões\s+1\s+×\s+0/);
+ view.button('Próximo').props.onClick();view.render();
+ assert.match(view.text(),/Nova Wolves vence\./);
+ assert.equal(view.component('TacticalMap').props.moba,undefined);
+ assert.equal(view.component('TacticalMap').props.mode,'MOBA');
+});
+
+test('resultado do round só aparece no histórico quando o round termina',()=>{
+ const result={mode:'FPS',mapId:'nuke',teams,stats,roundFrames:[round],events:[]} as MatchResult;
+ const view=appHarness({},[],'MatchTactical',{result},new Map(),'TacticalBoard');
+ view.render();
+ assert.doesNotMatch(view.text(),/Vitória no round/);
+ view.component('ChoiceGroup').props.onChange(2);view.render();
+ assert.match(view.text(),/Vitória no round/);
+ assert.equal(view.control('Round 1 · Iron Ravens venceu').props['aria-current'],'step');
+});

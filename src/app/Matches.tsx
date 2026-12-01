@@ -109,7 +109,7 @@ function FriendlyMatches({career,players,contracts,catalog,onUpdated,onRoster}:{
        {!validHome&&<p role="alert">A escalação mudou. Complete os cinco titulares no elenco antes de simular.</p>}
      </>}
    </section>}
-   {focused?.result&&<MatchResultView result={focused.result}/>}
+   {focused?.result&&<MatchResultView key={focused.id} result={focused.result}/>}
    <section className="panel"><h2>Histórico de partidas</h2>
      {!rows.some(row=>row.result)&&<p>Nenhuma partida concluída.</p>}
      <div className="match-history">{rows.filter(row=>row.result).map(row=>{
