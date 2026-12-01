@@ -70,9 +70,14 @@ test('loja filtra o catálogo, abre o produto correto e mantém inventário e se
    buy:(id:string)=>{bought=id;},assign:()=>{}});
  app.render();
  app.button('Computador').props.onClick();app.render();
- assert.match(app.text(),/Computador Vector/);
- assert.doesNotMatch(app.text(),/Mouse Vector/);
- app.button('Computador Vector 3').props.onClick();app.render();
+ assert.match(app.text(),/Núcleo Station/);
+ assert.doesNotMatch(app.text(),/Vector One/);
+ app.control('Preço').props.onChange({target:{value:'150000'}});app.render();
+ assert.doesNotMatch(app.text(),/Núcleo Prism.*Comprar equipamento/);
+ app.control('Preço').props.onChange({target:{value:''}});app.render();
+ app.button('Núcleo Air').props.onClick();app.render();
+ app.control('Segundo modelo').props.onChange({target:{value:'fps-computer-4'}});app.render();
+ assert.match(app.text(),/Treino por peça/);
  app.button('Comprar equipamento').props.onClick();assert.equal(bought,'fps-computer-3');
  app.button('Inventário').props.onClick();app.render();
  assert.match(app.text(),/Nenhum equipamento/);

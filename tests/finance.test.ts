@@ -48,6 +48,17 @@ test('extrato recupera valores existentes uma vez sem mexer no saldo',()=>{
  const sum=Number(read('SELECT SUM(amount) total FROM web_cash_events')!.total),opening=Number(read('SELECT opening_balance FROM web_finance_state')!.opening_balance);
  assert.equal(opening+sum,balance);db.close();
 });
+test('patrocínio Loom Input entrega somente o kit exclusivo da divisão MOBA',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   initializeFinance(run,read,all,'a');
+   refreshSponsorOffers(run,read,'a',1,40,'MOBA','América do Sul',20);
+   const offer=read("SELECT id FROM web_sponsors WHERE company='Loom Input'")!;
+   acceptSponsor(run,read,'a',String(offer.id),40);
+   assert.equal(read("SELECT quantity FROM web_equipment_stock WHERE sku='moba-5'")?.quantity,5);
+   assert.equal(read("SELECT quantity FROM web_equipment_stock WHERE sku='fps-5'"),undefined);
+ }finally{db.close();}
+});
 test('dois patrocinadores, recusa e parcelas são persistentes e não duplicam dinheiro',()=>{
  const {db,run,read,all}=setup();initializeFinance(run,read,all,'a');refreshSponsorOffers(run,read,'a',1,40);
  const offers=all('SELECT * FROM web_sponsors ORDER BY id');assert.ok(offers.length>=2);
