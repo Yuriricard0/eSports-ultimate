@@ -1,8 +1,27 @@
+import {useMemo} from 'react';
+import type {Mode} from '../game-core/attributes';
 import type {MobaFrame,TacticalMap as MapDefinition} from '../game-core/match-tactics';
 import {laneNames} from '../game-core/match-tactics';
 import type {RoundFrame,RoundMoment} from '../game-core/matches';
 
-const zones={top:[27,14],mid:[50,49],bot:[73,87],river:[55,62]};
+const zones={top:[28,14],mid:[50,49],bot:[72,86],river:[54,64]};
+const zoneShapes={
+ top:'M64 127Q80 61 136 56L454 48',
+ mid:'M145 303Q236 240 398 146L489 94',
+ bot:'M177 351L492 347Q567 346 570 280L576 175',
+ river:'M200 43C239 79 291 104 297 156S303 228 359 265S426 316 445 372',
+};
+const zoneLabels={top:'Superior',mid:'Central',bot:'Inferior',river:'Rio'};
+const zoneLabelPositions={top:[23,9],mid:[49,43],bot:[74,94],river:[59,73]};
+// These are landmarks on the artwork. Only the recorded zone is highlighted.
+const objectives={dragon:[60,67],baron:[43,32]};
+const landmarks:Record<string,{name:string;at:[number,number]}[]>={
+ mirage:[{name:'Terraços',at:[39,45]},{name:'Arcadas',at:[55,85]}],
+ inferno:[{name:'Telhados',at:[25,14]},{name:'Praça',at:[30,82]}],
+ nuke:[{name:'Galpão',at:[38,14]},{name:'Silos',at:[31.5,48]}],
+ ancient:[{name:'Templo',at:[50,29]},{name:'Ruínas',at:[32,82]}],
+ anubis:[{name:'Canal',at:[44,43]},{name:'Pórtico',at:[89,65]}],
+};
 // Symbols identify the recorded event within a zone, never an athlete's position.
 const symbols={
  tower:'M-9 -11h4v4h3v-4h4v4h3v-4h4v9L6 1v10H-6V1l-3-3Z',
@@ -14,27 +33,47 @@ const width=640,height=400;
 const point=([x,y]:number[])=>`${x*width/100},${y*height/100}`;
 const pathPoints=(path:number[][])=>path.map(point).join(' ');
 
-export function TacticalMap({moba,round,moment,map}:{moba?:MobaFrame;round?:RoundFrame;moment?:RoundMoment;map?:MapDefinition}){
- const active=moba?zones[moba.lane]:round?map?.sites[round.site]:undefined;
+export function TacticalMap({mode,moba,round,moment,map}:{mode?:Mode;moba?:MobaFrame;round?:RoundFrame;moment?:RoundMoment;map?:MapDefinition}){
+ const isMoba=mode==='MOBA'||!!moba;
  const bomb=moment?.bomb??round?.bomb;
- const arena=moba?'eternity':map?.id;
- if(!moba&&!map)return <div className="broadcast-map-empty">Diagrama indisponível para este mapa.</div>;
- return <svg className={'broadcast-map '+(moba?'map-moba':'map-fps')} data-arena={arena} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
+ const arena=isMoba?'eternity':map?.id;
+ const background=useMemo(()=>arena?<g>
    <image href={import.meta.env.BASE_URL+'arenas/'+arena+'.svg'} width={width} height={height}/>
-   {moba?<>
-     <g transform={`translate(${point([9,87])})`} className="map-base side-0"><rect x="-16" y="-16" width="32" height="32" rx="5"/><text y="5">1</text></g>
-     <g transform={`translate(${point([89,14])})`} className="map-base side-1"><rect x="-16" y="-16" width="32" height="32" rx="5"/><text y="5">2</text></g>
-     {Object.entries(zones).map(([id,coordinates])=><text key={id} x={coordinates[0]*width/100} y={coordinates[1]*height/100-25} className="map-zone">{laneNames[id as keyof typeof laneNames]}</text>)}
-   </>:<>
-     {['edge','floor','inlay'].map(layer=><g key={layer} className={'arena-'+layer}>{map?.paths.map((path,i)=><polyline key={i} points={pathPoints(path)}/>)}</g>)}
-     {map?.sites.map((site,index)=><g key={index} transform={`translate(${point(site)})`} className="map-site">
-       <rect x="-28" y="-27" width="56" height="54" rx="10"/><text y="6">{index===0?'A':'B'}</text>
+   {!isMoba&&['shadow','edge','floor','inlay'].map(layer=><g key={layer} className={'arena-'+layer}>
+     {map?.paths.map((path,i)=><polyline key={i} points={pathPoints(path)}/>)}
+   </g>)}
+ </g>:null,[arena,isMoba,map]);
+ if(!arena)return <div className="broadcast-map-empty">Diagrama indisponível para este mapa.</div>;
+ return <svg className={'broadcast-map '+(isMoba?'map-moba':'map-fps')} data-arena={arena} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
+   {background}
+   {isMoba?<>
+     {moba&&<path key={moba.at} d={zoneShapes[moba.lane]} className={'map-zone-highlight side-'+moba.team}/>}
+     <g className="map-base side-0" transform={`translate(${point([9,87])})`}><path d="M0-20 20-8 17 13 0 22-17 13-20-8Z"/><text y="6">1</text></g>
+     <g className="map-base side-1" transform={`translate(${point([89,14])})`}><path d="M0-20 20 0 0 20-20 0Z"/><text y="6">2</text></g>
+     {Object.entries(zoneLabelPositions).map(([id,[x,y]])=><text key={id} x={x*width/100} y={y*height/100} className="map-zone" data-active={moba?.lane===id}>{zoneLabels[id as keyof typeof zoneLabels]}</text>)}
+     {Object.entries(objectives).map(([id,coordinates])=><g key={id} className="map-landmark" transform={`translate(${point(coordinates)})`}>
+       <circle r="13"/><path d={symbols[id as keyof typeof objectives]} transform="scale(.65)"/>
      </g>)}
+     {moba&&<g transform={`translate(${point(moba.objective==='dragon'||moba.objective==='baron'?objectives[moba.objective]:zones[moba.lane])})`}
+       className={'map-event side-'+moba.team}>
+       <title>{laneNames[moba.lane]}</title>
+       <circle key={moba.at} className="map-event-halo" r="26"/>
+       <circle className="map-event-marker" r="17"/><path d={symbols[moba.objective??'fight']} fill="white" transform="scale(.76)"/>
+     </g>}
+   </>:<>
+   {landmarks[arena]?.map(({name,at:[x,y]})=><text key={name} x={x*width/100} y={y*height/100} className="map-landmark-label">{name}</text>)}
+   {map?.sites.map((site,index)=>{
+     const active=round?.site===index;
+     const bombLabel=active&&bomb!=='não plantada'&&bomb?bomb.toLocaleUpperCase('pt-BR'):undefined;
+     return <g key={index} transform={`translate(${point(site)})`} className="map-site" data-active={active} data-bomb={bombLabel?bomb:undefined}>
+       {active&&<circle key={moment?.label??round.round} className="map-event-halo" r="37"/>}
+       <rect className="map-site-pad" x="-23" y="-22" width="46" height="44" rx="7"/>
+       <text y="6">{index===0?'A':'B'}</text>
+       {bombLabel&&<g transform="translate(0 50)" className="map-bomb-tag">
+         <rect x="-52" y="-15" width="104" height="24" rx="5"/><text className="map-bomb" y="1">{bombLabel}</text>
+       </g>}
+     </g>;
+   })}
    </>}
-   {active&&<g transform={`translate(${point(active)})`} className={'map-event '+(moba?'side-'+moba.team:'')}>
-     <circle key={moba?.at??moment?.label} className="map-event-halo" r={moba?29:37}/>
-     {moba&&<><circle className="map-event-marker" r="18"/><path d={symbols[moba.objective??'fight']} fill="white"/></>}
-     {round&&bomb==='plantada'&&<text className="map-bomb" y="54">PLANTADA</text>}
-   </g>}
  </svg>;
 }
