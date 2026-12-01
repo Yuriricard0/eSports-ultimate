@@ -35,7 +35,8 @@ export function saleOptions(player:Player,catalog:WorldCatalog,players:Player[],
    .sort((a,b)=>a.name.localeCompare(b.name)).slice(0,20);
 }
 
-export function maintainRosters(players:Player[],catalog:WorldCatalog,owned:Set<number>,day:number,canHire?:(organization:string,player:Player)=>boolean):Player[]{
+export function maintainRosters(players:Player[],catalog:WorldCatalog,owned:Set<number>,day:number,canHire?:(organization:string,player:Player)=>boolean,
+ priority?:(organization:string,player:Player,day:number)=>number):Player[]{
  const result=players.slice();
  const leagues=new Map(catalog.leagues.map(league=>[league.id,league]));
  const rep=new Map(catalog.organizations.map(org=>[org.id,org.reputation]));
@@ -53,7 +54,8 @@ export function maintainRosters(players:Player[],catalog:WorldCatalog,owned:Set<
      if(occupied.has(team.id+':'+role))continue;
      const target=rep.get(team.organization)??50;
      const candidates=(available.get(mode+':'+role)??[]).filter(player=>!taken.has(player.id));
-     candidates.sort((a,b)=>Math.abs(a.overall-target)-Math.abs(b.overall-target)||a.id-b.id);
+     const score=(player:Player)=>-Math.abs(player.overall-target)+(priority?.(team.organization,player,day)??0);
+     candidates.sort((a,b)=>score(b)-score(a)||a.id-b.id);
      const pick=candidates.find(player=>!canHire||canHire(team.organization,player));
      if(!pick)continue;
      taken.add(pick.id);occupied.add(team.id+':'+role);

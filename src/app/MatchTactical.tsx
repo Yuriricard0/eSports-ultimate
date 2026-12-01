@@ -86,8 +86,8 @@ export function TacticalBoard({result}:{result:MatchResult}){
  const move=(next:number)=>{setPlaying(false);setSelectedMoment(null);setStep(next);};
  return <section className="tactical-board broadcast" aria-label="Transmissão tática 2D" data-light={light}>
    <div className="broadcast-heading">
-     <div><span className="broadcast-kicker">{moba?'MOBA':'COUNTER-STRIKE 2'} · REPLAY</span>
-       <h3>{moba?'Mapa tático MOBA':(map?.name??'Mapa')+' · Visão tática'}</h3>
+     <div><span className="broadcast-kicker">{moba?'Legends of Eternity':'Strike Division'} · Replay</span>
+       <h3>{moba?'Arena de Eternity':(map?.name??'Mapa')+' · Visão tática'}</h3>
      </div>
      <div className="broadcast-clock"><strong>{caption}</strong><span>{moba?.phase??moment?.label??'Resultado da rodada'}</span></div>
    </div>
@@ -112,8 +112,11 @@ export function TacticalBoard({result}:{result:MatchResult}){
      </section>)}
      <figure className="broadcast-figure">
        <TacticalMap moba={moba} round={fps} moment={moment} map={map}/>
-       <figcaption>{caption}{moba?.objective?' · Objetivo: '+objectiveNames[moba.objective]:''}
-         {fps?' · Bomba '+(moment?.bomb??fps.bomb):''}</figcaption>
+       <figcaption><strong>{caption}</strong>{moba?.objective?' · Objetivo: '+objectiveNames[moba.objective]:''}
+         {fps?' · Bomba '+(moment?.bomb??fps.bomb):''}
+         {moba&&<small>{result.teams[moba.team].name} · {moba.objective?'Objetivo conquistado':'Confronto na zona'}</small>}
+         {fps&&(!moment||moment.label==='Fim do round')&&<small>Vitória no round · {result.teams[fps.winner].name}</small>}
+       </figcaption>
      </figure>
    </div>
    <div className="broadcast-notes">

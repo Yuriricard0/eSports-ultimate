@@ -23,7 +23,6 @@ import {CareerDashboard} from './CareerDashboard';
 import {Emblem,IdentityEditor} from './IdentityEditor';
 import {EmblemDownload} from './EmblemDownload';
 import {defaultIdentity,type Identity} from '../game-core/identity';
-import {maxBackupBytes} from '../game-core/backup';
 import {GameSettings} from './GameSettings';
 import {useMemo,useEffect,useRef,useState} from 'react';
 import {budgets,difficulties,difficultyLabel,type Career} from '../game-core/career';
@@ -32,7 +31,7 @@ import {GlobalSearch} from './GlobalSearch';
 import {CareerDiagnostics} from './CareerDiagnostics';
 import {isMode,modalities} from '../game-core/modalities';
 import {observeSaveStatus,type SaveStatus} from '../game-core/save-status';
-import {initialize,listCareers,createCareer,exportCareers,listContracts,finishOffer,removeCareer,advanceDays,importCareers,exportGodotSource,saveIdentity,renameSave,listImportedPlayers,listWorldPlayers,setStarter} from '../persistence/repository';
+import {initialize,listCareers,createCareer,exportCareers,exportCareer,listContracts,finishOffer,removeCareer,advanceDays,importCareers,exportGodotSource,saveIdentity,renameSave,listImportedPlayers,listWorldPlayers,setStarter} from '../persistence/repository';
 import {Players,money} from './Players';
 import type {Contract,Player} from '../game-core/recruitment';
 const steps=['Organização','Modalidade','Identidade','Dificuldade','Confirmação'];
@@ -135,8 +134,7 @@ export function App(){
    setError('');
    setSaveNotice('');
    try{
-     if(file.size>maxBackupBytes)throw Error('Selecione um backup de até 128 MB.');
-     setSaves(await importCareers(await file.arrayBuffer(),kind));
+     setSaves(await importCareers(file,kind));
      setSaveNotice(kind==='godot'?'Organização importada. O save original está disponível para baixar.':'Backup restaurado como novas carreiras.');
    }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
    finally{setImporting(false);}
@@ -179,7 +177,7 @@ export function App(){
  const start=async()=>{setBusy(true);setError('');try{const c=await createCareer({...form,identity:draftIdentity});openCareer(c);setSaves(await listCareers());}catch(e){setError(String(e));}finally{setBusy(false);}};
 
  const download=(bytes:Uint8Array,name:string,type='application/vnd.sqlite3')=>{
-   const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type}));
+   const url=URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>],{type}));
    const link=document.createElement('a');
    link.href=url;
    link.download=name;
@@ -258,13 +256,16 @@ export function App(){
      <button disabled={busy||deleting} aria-label={'Renomear save '+c.name} onClick={()=>{setPendingDeletion(null);setRenameDraft({id:c.id,name:c.saveName||c.name});}}>Renomear</button>
      <button className="delete-save" aria-label={'Excluir carreira '+c.name} disabled={deleting} onClick={()=>{setRenameDraft(null);setPendingDeletion(c);}}>Excluir</button>
      {Boolean(c.hasGodotSource)&&<button onClick={()=>void sourceBackup(c.id)}>Baixar original Godot</button>}
+     <button disabled={importing} onClick={async()=>{
+       try{download(await exportCareer(c.id),'uem-carreira.sqlite');}catch(reason){setError(String(reason));}
+     }}>Exportar esta carreira</button>
    </article>)}
 
    <section className="panel backup-actions">
      <h2>Cópias de segurança</h2>
      {ready&&<RecoveryPoints careers={saves} onRestore={setSaves} download={download}/>}
-     <button disabled={!saves.length||importing} onClick={backup}>Exportar backup SQLite</button>
-     <label>Restaurar backup web<input type="file" accept=".sqlite,.sqlite3,.db,.bak" disabled={importing||!ready} onChange={event=>{
+     <button disabled={!saves.length||importing} onClick={backup}>Exportar banco inteiro</button>
+     <label>Restaurar backup web<input type="file" accept=".sqlite,.sqlite3,.db,.bak,.gz" disabled={importing||!ready} onChange={event=>{
        const file=event.target.files?.[0];event.target.value='';if(file)void restore(file,'web');
      }}/></label>
      <label>Importar organização do Godot<input type="file" accept=".sqlite,.db,.bak" disabled={importing||!ready} onChange={event=>{

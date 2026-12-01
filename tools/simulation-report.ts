@@ -5,6 +5,8 @@ import type {Season} from '../src/game-core/competitions.ts';
 import type {CompetitionRankings} from '../src/game-core/competition-rankings.ts';
 import type {Player} from '../src/game-core/recruitment.ts';
 import type {WorldCatalog} from '../src/game-core/world.ts';
+import type {Approach} from '../src/game-core/market-interest.ts';
+import {roles} from '../src/game-core/attributes.ts';
 import type {DynamicWorld} from '../src/game-core/dynamic-world.ts';
 import {countryRegions} from '../src/game-core/countries.ts';
 
@@ -12,7 +14,8 @@ export type LabAlert={severity:'alerta'|'erro';code:string;detail:string};
 export const thresholds={inflationRatio:1.5,storageGrowthRatio:2,minimumStorageGrowthBytes:8*1024*1024,retirementAge:40};
 const distribution=(values:number[])=>{
  const sorted=values.slice().sort((a,b)=>a-b);
- return {count:sorted.length,min:sorted[0]??null,median:sorted[Math.floor(sorted.length/2)]??null,max:sorted.at(-1)??null};
+ return {count:sorted.length,min:sorted[0]??null,p10:sorted[Math.floor(sorted.length*.10)]??null,
+   median:sorted[Math.floor(sorted.length/2)]??null,p90:sorted[Math.floor(sorted.length*.90)]??null,max:sorted.at(-1)??null};
 };
 const histogram=(values:number[],width:number)=>{
  const counts:Record<number,number>={};
@@ -20,8 +23,22 @@ const histogram=(values:number[],width:number)=>{
  return counts;
 };
 
+export function measureAiEconomy(db:DatabaseSync,careerId:string,from:number,previousDebt=new Set<string>()){
+ const balances=db.prepare('SELECT organization,balance,arrears,payroll FROM web_ai_finances WHERE career_id=?').all(careerId);
+ const cash=db.prepare(`SELECT substr(event_key,1,instr(event_key,':')-1) category,COUNT(*) count,
+   SUM(MAX(amount,0)) income,SUM(MAX(-amount,0)) expense FROM web_ai_cash_events
+   WHERE career_id=? AND day>? GROUP BY category ORDER BY category`).all(careerId,from);
+ const debt=new Set(balances.filter(row=>Number(row.arrears)>0).map(row=>String(row.organization)));
+ return {clubs:balances.length,balance:distribution(balances.map(row=>Number(row.balance))),
+   balancesByRange:histogram(balances.map(row=>Number(row.balance)),10_000_000),
+   arrears:debt.size,arrearsPercent:balances.length?100*debt.size/balances.length:0,
+   recovered:[...previousDebt].filter(id=>!debt.has(id)).length,
+   excessiveReserves:balances.filter(row=>Number(row.payroll)>0&&Number(row.balance)>24*Number(row.payroll)).length,
+   hires:cash.filter(row=>row.category==='hire'||row.category==='purchase').reduce((sum,row)=>sum+Number(row.count),0),cash};
+}
+
 export function measureSeason(db:DatabaseSync,career:Career,season:Season,catalog:WorldCatalog,before:Player[],players:Player[],from:number,
- management:{blockedSignings:number;blockedRenewals:number;forfeits:number},rankings?:CompetitionRankings){
+ management:{blockedSignings:number;blockedRenewals:number;forfeits:number},rankings?:CompetitionRankings,previousDebt?:Set<string>){
  const prior=new Map(before.map(player=>[player.id,player]));
  const active=players.filter(player=>player.status!=='retired'&&player.mode===career.mode);
  const existing=active.filter(player=>prior.has(player.id));
@@ -32,14 +49,26 @@ export function measureSeason(db:DatabaseSync,career:Career,season:Season,catalo
    SUM(CASE WHEN amount<0 THEN -amount ELSE 0 END) expense FROM (
    SELECT amount FROM web_cash_events WHERE career_id=? AND day>? UNION ALL
    SELECT amount FROM web_ai_cash_events WHERE career_id=? AND day>?)`).get(career.id,from,career.id,from);
- const trades=db.prepare("SELECT data FROM web_ai_approaches WHERE career_id=? AND day>? AND json_extract(data,'$.state')='signed'").all(career.id,from)
-   .map(row=>JSON.parse(String(row.data)) as {seller:string;organization:string;fee:number});
+ const negotiations=db.prepare("SELECT data FROM web_ai_approaches WHERE career_id=? AND day>? AND json_extract(data,'$.seller')<>'career'").all(career.id,from)
+   .map(row=>JSON.parse(String(row.data)) as Approach);
+ const trades=negotiations.filter(row=>row.state==='signed');
  const userMoves=db.prepare('SELECT kind,COUNT(*) count,SUM(amount) amount FROM web_market_moves WHERE career_id=? AND day>? GROUP BY kind ORDER BY kind').all(career.id,from);
  const dynamic=(db.prepare('SELECT data FROM web_dynamic_world WHERE career_id=?').get(career.id)?.data);
  const clubs=dynamic?(JSON.parse(String(dynamic)) as DynamicWorld).clubs:[];
  const organizations=[...catalog.organizations,...clubs.map(club=>club.organization)];
  const organizationIds=new Set(organizations.map(org=>org.id));
  const teamIds=new Set([...catalog.teams.map(team=>team.id),...clubs.map(club=>club.team.id)]);
+ const leagues=new Map(catalog.leagues.map(row=>[row.id,row.discipline]));
+ const slotKeys=new Set(players.filter(p=>p.team&&!p.status).map(p=>p.team+':'+p.role));
+ const incompleteClubs=new Set([...catalog.teams,...clubs.map(club=>club.team)].filter(team=>{
+   const mode=leagues.get(team.league);
+   return mode&&roles[mode].some(role=>!slotKeys.has(team.id+':'+role));
+ }).map(team=>team.organization)).size;
+ const profiles:Record<string,{approaches:number;signed:number;declined:number}>={};
+ for(const row of negotiations){
+   const key=row.profile??'sem-plano',group=profiles[key]??={approaches:0,signed:0,declined:0};
+   group.approaches++;if(row.state==='signed')group.signed++;if(row.state==='declined')group.declined++;
+ }
  const countries=new Map(organizations.map(org=>[org.id,org.country]));
  const region=(id:string)=>{const country=countries.get(id);return country&&(countryRegions[country]??country);};
  const occupied=new Set(players.filter(player=>player.status!=='retired'&&player.organization).map(player=>player.organization));
@@ -74,10 +103,14 @@ export function measureSeason(db:DatabaseSync,career:Career,season:Season,catalo
  }).length;
  return {season:season.number,day:career.day,alerts,management:{...management},
    economy:{balance:career.balance,balances:distribution(balances.map(row=>Number(row.balance))),payroll:distribution(balances.map(row=>Number(row.payroll))),
-     income:Number(cash?.income??0),expense:Number(cash?.expense??0),clubsInArrears:balances.filter(row=>Number(row.arrears)>0).length},
+     income:Number(cash?.income??0),expense:Number(cash?.expense??0),clubsInArrears:balances.filter(row=>Number(row.arrears)>0).length,
+     ai:measureAiEconomy(db,career.id,from,previousDebt)},
    players:{active:active.length,ages:histogram(active.map(age),5),overall:histogram(active.map(player=>player.overall),10),newTalent,retirements,
      improved:existing.filter(player=>player.overall>prior.get(player.id)!.overall).length,regressed:existing.filter(player=>player.overall<prior.get(player.id)!.overall).length},
    market:{trades:trades.length,fees:distribution(trades.map(trade=>trade.fee)),userMoves,
+     turnover:trades.reduce((sum,trade)=>sum+trade.fee,0),buyers:new Set(trades.map(row=>row.organization)).size,
+     sellers:new Set(trades.map(row=>row.seller)).size,profiles,incompleteClubs,
+     freeHires:Number(db.prepare("SELECT COUNT(*) n FROM web_ai_cash_events WHERE career_id=? AND day>? AND event_key LIKE 'hire:%'").get(career.id,from)?.n),
      crossRegion:trades.filter(trade=>region(trade.seller)&&region(trade.organization)&&region(trade.seller)!==region(trade.organization)).length,
      contracts:Number(values('SELECT COUNT(*) count FROM web_contracts WHERE career_id=?')[0]?.count)},
    competitions:{completed:season.editions.length-pending.length,blocked:pending.map(event=>event.id),upsets,

@@ -2,8 +2,9 @@ import {athleteAge} from './development.ts';
 import {hashSeed,type Season} from './competitions.ts';
 import {roles,type Mode} from './attributes.ts';
 import {transferValue,type SaleOption} from './market.ts';
-import type {Player} from './recruitment.ts';
+import {terms,type Player} from './recruitment.ts';
 import type {WorldCatalog} from './world.ts';
+import {managementBase,managementObjective,type ManagementPlan} from './ai-management.ts';
 
 type MarketLimits={
  interval:number; // Dias entre rodadas do mercado. Inteiro positivo.
@@ -50,21 +51,62 @@ export function competitiveEvidence(season:Season|undefined,day:number){
  return records;
 }
 
-export type Approach=SaleOption&{playerId:number;seller:string;role:string;day:number;expires:number;state:'open'|'declined'|'signed'|'expired'};
+export const resaleCooldown=120;
+export type Approach=SaleOption&{playerId:number;seller:string;role:string;day:number;expires:number;state:'open'|'declined'|'signed'|'expired';
+ profile?:ManagementPlan['profile'];decision?:'preco'|'elenco'|'orcamento'|'vinculo';contractEnd?:number;salary?:number};
+export type RivalMarket={plans:ReadonlyMap<string,ManagementPlan>;accounts:ReadonlyMap<string,{balance:number;arrears:number;payroll:number}>};
+export function marketManagement(rivals:RivalMarket,catalog:WorldCatalog,players:Player[]){
+ const plans=new Map(rivals.plans),teams=new Map<string,{tier:number;academy:boolean}>();
+ const roster=new Map<string,{total:number;size:number}>();
+ for(const team of catalog.teams){
+   const existing=teams.get(team.organization);
+   teams.set(team.organization,{tier:Math.min(existing?.tier??Infinity,team.tier),academy:team.academy||!!existing?.academy});
+ }
+ for(const player of players){
+   if(!player.organization||!player.team||player.status||plans.has(player.organization))continue;
+   const group=roster.get(player.organization)??{total:0,size:0};
+   group.total+=player.overall;group.size++;roster.set(player.organization,group);
+ }
+ for(const {id,reputation} of catalog.organizations){
+   const team=teams.get(id),account=rivals.accounts.get(id);
+   if(plans.has(id)||!team||!account)continue;
+   const group=roster.get(id),openingOverall=group?Math.round(group.total/group.size):null;
+   const base=managementBase(id,team.tier,reputation,team.academy);
+   const strained=account.arrears>0||account.payroll>0&&account.balance<account.payroll;
+   const profile=strained?'reconstrucao':base;
+   const objective=managementObjective(profile,strained,team.tier,reputation,openingOverall);
+   plans.set(id,{season:0,base,profile,objective,tier:team.tier,openingOverall,misses:0});
+ }
+ return plans;
+}
+
+export function rivalAskingPrice(player:Player,cover:Player[],day:number,plan?:ManagementPlan,seller?:{balance:number;arrears:number;payroll:number}){
+ const replacement=cover.filter(other=>other.role===player.role).reduce((best,other)=>Math.max(best,other.overall),0);
+ if(!replacement||plan?.objective==='titulo'&&player.overall>replacement+2)return undefined;
+ const remaining=player.aiContractEnd===undefined?undefined:player.aiContractEnd-day;
+ if(remaining!==undefined&&remaining<0)return undefined;
+ const surplus=replacement>=player.overall;
+ const pressure=plan?.profile==='reconstrucao'||(seller?.arrears??0)>0;
+ const scarcity=surplus?.56:player.overall-replacement<=4?.79:1.10;
+ const term=remaining!==undefined&&remaining<=90?.82:1;
+ return Math.max(100,Math.round(transferValue(player)*scarcity*term*(pressure?.88:1)/100)*100);
+}
 export const approachSchema=`
 CREATE TABLE IF NOT EXISTS web_ai_market_days(career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,day INTEGER NOT NULL,PRIMARY KEY(career_id,day));
 CREATE TABLE IF NOT EXISTS web_ai_approaches(career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,day INTEGER NOT NULL,buyer TEXT NOT NULL,player_id INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(career_id,day,buyer,player_id));
 CREATE INDEX IF NOT EXISTS web_ai_approach_recent ON web_ai_approaches(career_id,day);
 `;
 
-export function marketApproaches(players:Player[],catalog:WorldCatalog,owners:ReadonlyMap<number,number>,evidence:ReadonlyMap<number,Evidence>,history:Approach[],seed:number,day:number,affordable:(org:string,player:Player,fee:number)=>boolean,limits=marketLimits,blocked:ReadonlySet<number>=new Set()):Approach[]{
+export function marketApproaches(players:Player[],catalog:WorldCatalog,owners:ReadonlyMap<number,number>,evidence:ReadonlyMap<number,Evidence>,history:Approach[],seed:number,day:number,affordable:(org:string,player:Player,fee:number)=>boolean,limits=marketLimits,blocked:ReadonlySet<number>=new Set(),rivals?:RivalMarket):Approach[]{
  const roleKey=(mode:string,role:string)=>mode+':'+role;
  const slots=new Map<string,number>();
  const depth=new Map<string,number>();
  const pool=new Map<string,Player[]>();
+ const teamPlayers=new Map<string,Player[]>();
  for(const player of players){
    if(player.status)continue;
    if(player.team&&!owners.has(player.id)){
+     const roster=teamPlayers.get(player.team)??[];roster.push(player);teamPlayers.set(player.team,roster);
      const key=player.team+':'+player.role;
      depth.set(key,(depth.get(key)??0)+1);
      slots.set(key,Math.max(slots.get(key)??0,player.overall));
@@ -91,31 +133,63 @@ export function marketApproaches(players:Player[],catalog:WorldCatalog,owners:Re
    const buyer=organizations.get(team.organization);
    const mode=leagues.get(team.league) as Mode|undefined;
    const recent=historyByClub.get(team.organization)??[];
-   if(!buyer||!mode||clubs.has(buyer.id)||count(recent)>=limits.club)continue;
+   if(!buyer||!mode||clubs.has(buyer.id)||count(recent)>=limits.club||rivals?.accounts.get(buyer.id)?.arrears)continue;
+   const plan=rivals?.plans.get(buyer.id);
    if(hashSeed(seed+':market:'+day+':'+team.id)%100>=6)continue;
-   const needs=roles[mode].filter(role=>(depth.get(team.id+':'+role)??0)<2&&
+   const squad=teamPlayers.get(team.id)??[];
+   const position=(role:string)=>slots.get(team.id+':'+role);
+   const bestSlot=Math.max(0,...roles[mode].map(role=>position(role)??0));
+   const needsByRole=new Map(roles[mode].map(role=>{
+     const starter=squad.filter(p=>p.role===role).sort((a,b)=>b.overall-a.overall)[0];
+     if(!starter)return [role,100];
+     const observed=evidence.get(starter.id);
+     return [role,Math.max(0,bestSlot-starter.overall-4)+(plan?.review?.weakRoles?.includes(role)?6:0)+
+       (starter.aiContractEnd!==undefined&&starter.aiContractEnd-day<=90?5:0)+
+       (athleteAge(starter.birthDay,day)>=30?3:0)+(observed&&observed.games>=3&&observed.impact< -2?3:0)+
+       ((depth.get(team.id+':'+role)??0)<2?3:0)];
+   }));
+   const need=(role:string)=>needsByRole.get(role)??0;
+   const needs=roles[mode].filter(role=>(rivals?need(role)>0&&(depth.get(team.id+':'+role)??0)<3:(depth.get(team.id+':'+role)??0)<2)&&
      !recent.some(row=>row.team===team.id&&row.role===role&&row.state==='open'&&row.expires>=day))
-     .sort((a,b)=>(depth.get(team.id+':'+a)??0)-(depth.get(team.id+':'+b)??0));
+     .sort((a,b)=>rivals?need(b)-need(a):(depth.get(team.id+':'+a)??0)-(depth.get(team.id+':'+b)??0));
    for(const role of needs){
      const incumbent=slots.get(team.id+':'+role);
      const candidates=pool.get(roleKey(mode,role))??[];
      const start=hashSeed(seed+':'+day+':'+team.id+':'+role)%candidates.length;
-     let best:{player:Player;interest:number;seller:string;fee:number}|undefined;
-     for(let offset=0;offset<Math.min(24,candidates.length);offset++){
+     let best:{player:Player;interest:number;seller:string;fee:number;value:number}|undefined;
+     for(let offset=0;offset<Math.min(rivals?96:24,candidates.length);offset++){
        const player=candidates[(start+offset)%candidates.length];
        const seller=owners.has(player.id)?'career':player.organization!;
        if(seller===buyer.id||athletes.has(player.id))continue;
        const prior=historyByPlayer.get(player.id)??[];
+       if(rivals&&(day-(player.aiTransferredOn??-Infinity)<resaleCooldown||
+         player.aiTransferFrom===buyer.id&&day-(player.aiTransferredOn??-Infinity)<terms(player.overall).days||
+         prior.some(row=>row.state==='signed'&&day-row.day<resaleCooldown)))continue;
        if(count(prior)>=limits.athlete||prior.some(row=>row.state==='open'&&row.expires>=day))continue;
        if(prior.some(row=>row.organization===buyer.id&&day-row.day<(row.state==='declined'?limits.refused:limits.repeat)))continue;
-       const interest=marketInterest(player,{reputation:buyer.reputation,academy:team.academy},incumbent,day,evidence.get(player.id),false,owners.get(player.id));
-       if(!interest||interest<=(best?.interest??0))continue;
-       const fee=Math.round(transferValue(player)*.8/100)*100;
-       if(affordable(buyer.id,player,fee))best={player,interest,seller,fee};
+       const rival=rivals&&seller!=='career';
+       const cover=rival?(teamPlayers.get(player.team??'')??[]).filter(other=>other.id!==player.id&&!blocked.has(other.id)):[];
+       const asking=rival?rivalAskingPrice(player,cover,day,rivals.plans.get(seller),rivals.accounts.get(seller)):undefined;
+       if(rival&&(!rivals.accounts.has(seller)||asking===undefined))continue;
+       const age=athleteAge(player.birthDay,day),observed=evidence.get(player.id);
+       const succession=rival&&incumbent!==undefined&&need(role)>=5&&age<=23&&
+         (plan?.profile==='formadora'||plan?.profile==='reconstrucao');
+       const thin=(depth.get(team.id+':'+role)??0)===1;
+       const floor=rival&&incumbent!==undefined&&(succession||thin)?incumbent-6:incumbent;
+       const interest=marketInterest(player,{reputation:buyer.reputation,academy:team.academy||plan?.profile==='formadora'},floor,day,observed,
+         !!rival&&cover.some(other=>other.role===role&&other.overall>=player.overall),owners.get(player.id)??(player.aiContractEnd===undefined?undefined:player.aiContractEnd-day));
+       if(!interest)continue;
+       const fee=rival?Math.min(Math.round(transferValue(player)*1.15/100)*100,asking!):Math.round(transferValue(player)*.8/100)*100;
+       const fit=!rival?0:plan?.profile==='formadora'?Math.max(0,24-age)*.035:
+         plan?.profile==='competitiva'?Math.max(0,(observed?.games??0))*.007:
+         plan?.profile==='investidora'?Math.max(0,player.overall-(incumbent??buyer.reputation))*.012:
+         plan?.profile==='reconstrucao'?Math.max(0,24-age)*.02-terms(player.overall).salary/100_000_000:0;
+       const value=interest+fit-(rival?fee/Math.max(rivals.accounts.get(buyer.id)?.balance??1,1)*.15:0);
+       if(value>(best?.value??0)&&affordable(buyer.id,player,fee))best={player,interest,seller,fee,value};
      }
      if(!best||hashSeed(seed+':bid:'+day+':'+team.id+':'+role)%10000>=best.interest*10000)continue;
      result.push({organization:buyer.id,team:team.id,playerId:best.player.id,seller:best.seller,role,
-       name:team.name,fee:best.fee,day,expires:day+(incumbent===undefined?Math.min(7,limits.expires):limits.expires),state:'open'});
+       name:team.name,fee:best.fee,day,expires:day+(incumbent===undefined?Math.min(7,limits.expires):limits.expires),state:'open',...(plan?{profile:plan.profile}:{})});
      clubs.add(buyer.id);athletes.add(best.player.id);break;
    }
  }

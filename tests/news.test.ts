@@ -9,7 +9,8 @@ import {academyEvaluationSchema} from '../src/game-core/academy-evaluation.ts';
 import {negotiationSchema} from '../src/game-core/negotiation.ts';
 import {competitionSchema} from '../src/game-core/competition-store.ts';
 import {departPlayer,renewContract} from '../src/game-core/market.ts';
-import {newsSchema,synchronizeNews,listNews,recordNews,relatedNews,processMoodEvent,recordDevelopmentNews,currentPlayerSituation} from '../src/game-core/news.ts';
+import {approachSchema} from '../src/game-core/market-interest.ts';
+import {newsSchema,synchronizeNews,listNews,recordNews,relatedNews,dailyActivity,processMoodEvent,recordDevelopmentNews,currentPlayerSituation} from '../src/game-core/news.ts';
 import {definitions} from '../src/game-core/attributes.ts';
 import {editorialOutlet,editorialQuota} from '../src/game-core/news-editorial.ts';
 import {fanExpectation,socialFromNews} from '../src/game-core/news-social.ts';
@@ -232,7 +233,7 @@ test('filtros combinam modalidade, organização e assunto antes da paginação'
  }finally{db.close();}
 });
 function setup(){
- const db=new DatabaseSync(':memory:');db.exec(schema+contractSchema);migrateCalendar(sql=>db.exec(sql),1);db.exec(phaseOneSchema+negotiationSchema+competitionSchema+newsSchema+academyEvaluationSchema);
+ const db=new DatabaseSync(':memory:');db.exec(schema+contractSchema);migrateCalendar(sql=>db.exec(sql),1);db.exec(phaseOneSchema+negotiationSchema+competitionSchema+newsSchema+academyEvaluationSchema+approachSchema);
  db.prepare('INSERT INTO careers VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('a','Aurora','AUR','BR','MOBA','Normal',100000000,'#ef123b','animals_wolf','2026',1);
  const run=(sql:string,bind:(string|number)[]=[])=>{db.prepare(sql).run(...bind);};
  const read=(sql:string,bind:(string|number)[]=[])=>db.prepare(sql).get(...bind);
@@ -329,12 +330,31 @@ test('rodada do cenário agrupa placares reais por data sem duplicar jogos da ca
    const initial=listNews(read,all,'a',{channel:'public'});
    const round=initial.items.find(n=>n.id.startsWith('round:'))!;
    assert.ok(round.content?.includes('A 1 × 0 B'));assert.equal(round.day,8);
+   assert.deepEqual(round.relatedFixtureIds,['world']);
    assert.ok(!round.content?.includes('CAREER'));assert.equal(initial.items.filter(n=>n.id.startsWith('series:')).length,1);
    assert.ok(listNews(read,all,'a',{organizationId:'b'}).items.some(n=>n.id===round.id));
    assert.ok(initial.available.organizations.includes('b'));
    assert.equal(listNews(read,all,'a',{scope:'world'}).total,1);
    synchronizeNews(run,read,all,{...career,day:8},[],catalog);
    assert.deepEqual(listNews(read,all,'a',{channel:'public'}),initial);
+ }finally{db.close();}
+});
+
+test('resumo diário expõe somente fatos públicos e mantém links explícitos nos dois sentidos',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   const base={day:4,category:'Mercado',title:'Movimento registrado',summary:'Registro'} as const;
+   recordNews(run,read,'a',{...base,id:'fact',kind:'confirmed'});
+   recordNews(run,read,'a',{...base,id:'rumor',kind:'rumor'});
+   recordNews(run,read,'a',{...base,id:'analysis',kind:'opinion'});
+   recordNews(run,read,'a',{...base,id:'social',channel:'social'});
+   recordNews(run,read,'a',{...base,id:'growth:7:4'});
+   recordNews(run,read,'a',{...base,id:'follow-up',day:5,relatedStoryIds:['fact']});
+   assert.deepEqual(dailyActivity(all,'a',4).stories.map(item=>item.id),['fact']);
+   assert.deepEqual(dailyActivity(all,'a',6),{day:6,results:[],upcoming:[],stories:[],signings:0});
+   assert.deepEqual(relatedNews(read,all,{...career,day:5},'fact').items.map(item=>item.id),['follow-up']);
+   assert.deepEqual(relatedNews(read,all,{...career,day:5},'follow-up').items.map(item=>item.id),['fact']);
+   assert.deepEqual(relatedNews(read,all,{...career,day:4},'fact').items,[]);
  }finally{db.close();}
 });
 

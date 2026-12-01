@@ -59,6 +59,9 @@ test('notícias reais após compra/dispensa, perfil atual, recarga, backup e eve
    await request('confirm-offer',{careerId:'a',id:offered.id});
    const bought=await list();assert.ok(bought.items.some((n:any)=>n.playerId===7&&n.title.includes('transferido')));
    assert.ok(bought.items.some((n:any)=>n.summary.includes('Rival')));
+   const daily=await request('news-day',{careerId:'a',day:1});
+   assert.equal(daily.stories.filter((n:NewsItem)=>n.playerId===7&&n.origin==='contract').length,1);
+   assert.ok(daily.stories.some((n:NewsItem)=>n.playerId===7&&n.kind==='confirmed'&&n.summary.includes('Rival')));
    await request('depart-player',{careerId:'a',playerId:7});
    const released=await list();assert.equal(released.items.filter((n:any)=>n.playerId===7).length,2);
    let players=await request('world-players','a');assert.equal(currentPlayerSituation(players.find((p:Player)=>p.id===7),await request('contracts','a'),{rival:'Rival'},'Aurora'),'Livre no mercado');

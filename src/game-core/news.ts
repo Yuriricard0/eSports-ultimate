@@ -27,6 +27,31 @@ export type NewsFilter={category?:string;query?:string;mode?:string;organization
 export type NewsPage={items:NewsItem[];total:number;available:{categories:string[];modes:string[];organizations:string[]};highlights?:NewsItem[];social?:{limit:number;expectation:FanExpectation}};
 // Legacy private reports remain private when old rows omit the channel.
 export const newsChannelSql="COALESCE(json_extract(data,'$.channel'),CASE WHEN news_key LIKE 'mood:%' OR news_key LIKE 'growth:%' OR news_key LIKE 'prospect:%' THEN 'messages' ELSE 'public' END)";
+
+export function dailyActivity(all:All,careerId:string,day:number){
+ const rows=all(`SELECT json_extract(f.value,'$.id') id,json_extract(e.value,'$.name') competition,
+   json_extract(e.value,'$.mode') mode,json_extract(f.value,'$.day') scheduled,
+   json_extract(f.value,'$.result.completedDay') completed,json_extract(f.value,'$.result.score') score,
+   json_extract(f.value,'$.result.administrative') administrative,
+   json_extract(h.value,'$.name') home,json_extract(a.value,'$.name') away
+   FROM web_competition_seasons s, json_each(s.data,'$.editions') e, json_each(e.value,'$.fixtures') f
+   JOIN json_each(e.value,'$.participants') h ON json_extract(h.value,'$.id')=json_extract(f.value,'$.home')
+   JOIN json_each(e.value,'$.participants') a ON json_extract(a.value,'$.id')=json_extract(f.value,'$.away')
+   WHERE s.career_id=? AND json_extract(s.data,'$.startDay')<=?
+   AND (completed=? OR (scheduled>? AND scheduled<=?))
+   ORDER BY scheduled,competition,id`,[careerId,day+7,day,day,day+7]);
+ const match=(row:Row)=>({id:String(row.id),competition:String(row.competition),mode:String(row.mode),
+   home:String(row.home),away:String(row.away),day:Number(row.scheduled)});
+ const results=rows.filter(row=>row.completed===day).map(row=>({...match(row),day,
+   score:row.score?JSON.parse(String(row.score)) as [number,number]:undefined,administrative:!!row.administrative}));
+ const upcoming=rows.filter(row=>Number(row.scheduled)>day&&Number(row.completed??Infinity)>day).slice(0,12).map(match);
+ const stories=all(`SELECT data FROM web_news WHERE career_id=? AND day=?
+   AND ${newsChannelSql}='public' AND COALESCE(json_extract(data,'$.kind'),'confirmed')='confirmed'
+   ORDER BY COALESCE(json_extract(data,'$.relevance'),30) DESC,sequence DESC`,[careerId,day])
+   .map(row=>JSON.parse(String(row.data)) as NewsItem);
+ const signings=Number(all("SELECT COUNT(*) total FROM web_ai_cash_events WHERE career_id=? AND day=? AND event_key LIKE 'hire:%'",[careerId,day])[0]?.total??0);
+ return {day,results,upcoming,stories,signings};
+}
 export const newsSchema=`
 CREATE TABLE IF NOT EXISTS web_news (
  career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,news_key TEXT NOT NULL,day INTEGER NOT NULL,
@@ -126,9 +151,10 @@ export function relatedNews(read:Read,all:All,career:Career,newsId:string){
    AND news_key NOT LIKE 'mood:%' AND news_key NOT LIKE 'growth:%' AND news_key NOT LIKE 'prospect:%'
    AND (news_key=? OR json_extract(data,'$.sourceNewsId')=? OR json_extract(data,'$.playerId')=?
    OR news_key IN (SELECT value FROM json_each(?))
+   OR EXISTS(SELECT 1 FROM json_each(data,'$.relatedStoryIds') WHERE value=?)
    OR json_extract(data,'$.fixtureId') IN (SELECT value FROM json_each(?))
    OR EXISTS(SELECT 1 FROM json_each(data,'$.relatedFixtureIds') WHERE value IN (SELECT value FROM json_each(?))))
-   ORDER BY day DESC,sequence DESC LIMIT 12`,[career.id,newsId,career.day,item.sourceNewsId??'',newsId,item.playerId??0,JSON.stringify(item.relatedStoryIds??[]),fixtures,fixtures])
+   ORDER BY day DESC,sequence DESC LIMIT 12`,[career.id,newsId,career.day,item.sourceNewsId??'',newsId,item.playerId??0,JSON.stringify(item.relatedStoryIds??[]),newsId,fixtures,fixtures])
    .map(record=>JSON.parse(String(record.data)) as NewsItem).reverse();
  const rumor=item.kind==='rumor'?resolveRumor(item,item.playerId===undefined?[]:all(`
    SELECT data FROM web_news WHERE career_id=? AND day>? AND day<=? AND json_extract(data,'$.playerId')=?
@@ -211,6 +237,17 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
      summary:[(organizations.get(org)??org)+' reforça o elenco com '+nickname(id)+'.',nickname(id)+' tem chegada confirmada ao elenco de '+(organizations.get(org)??org)+'.'][hashSeed(String(row.event_key))%2],
      visual:{kind:'transfer',destination:organizations.get(org)??org},playerId:id,organizationId:org});
  }
+ for(const row of all(`SELECT day,buyer,player_id,data FROM web_ai_approaches WHERE career_id=? AND day<=?
+   AND json_extract(data,'$.state')='signed' AND json_extract(data,'$.seller')<>'career'
+   AND json_extract(data,'$.fee')>=1500000 ORDER BY day,buyer,player_id`,[career.id,career.day])){
+   const move=JSON.parse(String(row.data)) as {seller:string;fee:number};
+   const id=Number(row.player_id),buyer=String(row.buyer);
+   const origin=organizations.get(move.seller)??move.seller,destination=organizations.get(buyer)??buyer;
+   post({id:'ai-transfer:'+buyer+':'+id+':'+row.day,day:Number(row.day),category:'Mercado',kind:'confirmed',
+     title:nickname(id)+' é transferido para '+destination,summary:'Transferência confirmada de '+origin+' para '+destination+'.',
+     visual:{kind:'transfer',source:origin,destination},playerId:id,organizationId:buyer,relatedOrganizationIds:[move.seller,buyer],
+     relevance:move.fee>=8000000?82:57});
+ }
  for(const season of seasons.filter(season=>!archived.has(season.number)))for(const edition of season.editions){
    const meetings=new Map<string,number>();
    for(const game of [...edition.fixtures].sort((a,b)=>(a.result?.completedDay??Infinity)-(b.result?.completedDay??Infinity)||a.id.localeCompare(b.id))){
@@ -257,6 +294,7 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
      post({id:'round:'+edition.id+':'+key,day:games[0].result!.completedDay,category:'Campeonatos',title:edition.name+': os resultados da rodada '+games[0].round,
        summary:lines.length+' '+(lines.length===1?'confronto concluído':'confrontos concluídos')+' na temporada regular.',content:lines.join('\n\n'),
        mode:edition.mode,competitionId:edition.id,season:season.number,relevance:30,visual:{kind:'match',label:edition.name},
+       relatedFixtureIds:games.map(game=>game.id),
        relatedOrganizationIds:[...new Set(games.flatMap(g=>edition.participants.filter(p=>p.id===g.home||p.id===g.away).map(p=>p.organization)))]});
    }
  }

@@ -17,7 +17,8 @@ export function seasonBoundaries(from:number,to:number){
   return boundaries;
 }
 
-export function renewWorld(players:Player[],seed:number,day:number,contracts:Tenure[],canHire?:(organization:string,player:Player)=>boolean){
+export function renewWorld(players:Player[],seed:number,day:number,contracts:Tenure[],canHire?:(organization:string,player:Player,outgoing:Player)=>boolean,
+ priority?:(organization:string,player:Player,day:number)=>number){
   const protectedIds=new Set(contracts.filter(contract=>contract.start_day<=day&&contract.end_day>=day).map(contract=>contract.player_id));
   const available=players.filter(player=>!player.team&&!player.organization&&player.status!=='retired'&&!protectedIds.has(player.id)&&
     athleteAge(player.birthDay,day)>=18&&athleteAge(player.birthDay,day)<=24);
@@ -26,9 +27,10 @@ export function renewWorld(players:Player[],seed:number,day:number,contracts:Ten
   const retiringRivals=new Set<number>();
   for(const veteran of players){
     if(!veteran.team||protectedIds.has(veteran.id)||athleteAge(veteran.birthDay,day)<35)continue;
+    const score=(player:Player)=>player.overall+(priority?.(veteran.organization!,player,day)??0);
     const pick=available.filter(player=>player.mode===veteran.mode&&player.role===veteran.role&&!taken.has(player.id))
-      .sort((a,b)=>Number(b.country===veteran.country)-Number(a.country===veteran.country)||b.overall-a.overall||a.id-b.id)
-      .find(player=>!canHire||canHire(veteran.organization!,player));
+      .sort((a,b)=>Number(b.country===veteran.country)-Number(a.country===veteran.country)||score(b)-score(a)||a.id-b.id)
+      .find(player=>!canHire||canHire(veteran.organization!,player,veteran));
     if(!pick)continue;
     taken.add(pick.id);
     retiringRivals.add(veteran.id);
@@ -38,7 +40,7 @@ export function renewWorld(players:Player[],seed:number,day:number,contracts:Ten
   const updated=players.map((player):Player=>{
     const replacement=replacements.get(player.id);
     if(replacement)return replacement;
-    if(retiringRivals.has(player.id))return {...player,team:null,organization:null,status:'retired',retiredDay:day,
+    if(retiringRivals.has(player.id))return {...player,team:null,organization:null,status:'retired',retiredDay:day,aiContractEnd:undefined,aiContractSalary:undefined,
       history:[{day,description:'Encerrou a carreira no elenco rival.'},...(player.history??[])]};
     if(player.team||player.status==='retired'||protectedIds.has(player.id))return player;
     const age=athleteAge(player.birthDay,day);

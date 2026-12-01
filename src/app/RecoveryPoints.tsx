@@ -23,7 +23,7 @@ export function RecoveryPoints({careers,onRestore,download}:{careers:Career[];on
  return <div>
    <h3>Pontos de restauração</h3>
    <p className="muted">Até três cópias por carreira, limitadas a 96 MiB no total. Para proteção fora deste navegador, exporte um arquivo SQLite.</p>
-   <p className="muted">O arquivo exportado contém todas as carreiras que estavam no banco na data da cópia.</p>
+   <p className="muted">Novos pontos de carreira contêm apenas a carreira selecionada. Pontos antigos e de migração podem conter o banco inteiro.</p>
    {data.warning&&<p role="status">Uma cópia automática falhou. {data.warning}</p>}
    {error&&<p role="alert">{error}</p>}
    {message&&<p role="status">{message}</p>}
@@ -42,8 +42,9 @@ export function RecoveryPoints({careers,onRestore,download}:{careers:Career[];on
        await verifyRecoveryPoint(point.id);setMessage(`Integridade confirmada para ${point.name}.`);
      })}>Verificar integridade</button>
      <button disabled={busy} onClick={()=>void perform(async()=>{
-       download(await exportRecoveryPoint(point.id),`uem-ponto-${point.created.slice(0,10)}.sqlite`);
-     })}>Exportar banco da cópia</button>
+       const bytes=await exportRecoveryPoint(point.id);
+       download(bytes,`uem-ponto-${point.created.slice(0,10)}.sqlite${bytes[0]===31&&bytes[1]===139?'.gz':''}`);
+     })}>Exportar cópia</button>
      <button disabled={busy} onClick={()=>setConfirm(point)}>Restaurar</button>
    </article>)}
    {confirm&&<section aria-label="Confirmar restauração">

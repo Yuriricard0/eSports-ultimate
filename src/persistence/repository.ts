@@ -63,6 +63,8 @@ export const searchCareer=(careerId:string,query:string)=>request<Pick<SearchGro
 export const diagnoseCareer=(careerId:string)=>request<CareerDiagnostic>('career-diagnostics',careerId);
 export const getPlayerMorale=(careerId:string,playerId:number)=>request<MoralEvidence>('player-morale',{careerId,playerId});
 export const listCareerNews=(careerId:string,filter:NewsFilter={})=>request<NewsPage>('news',{careerId,filter});
+export const getDailyActivity=(careerId:string,day:number)=>
+ request<ReturnType<typeof import('../game-core/news').dailyActivity>>('news-day',{careerId,day});
 export const getNewsInbox=(careerId:string)=>request<Inbox>('news-inbox',{careerId});
 export const replyToInterview=(careerId:string,interviewId:string,tone:InterviewTone)=>request('news-interview',{careerId,interviewId,tone});
 export const getAdvanceDigest=(careerId:string,from:number)=>request<NewsDigest>('news-digest',{careerId,from});
@@ -74,13 +76,14 @@ export const saveSocialLimit=(careerId:string,limit:number)=>trackSave(()=>reque
 export const removeCareer=(id:string)=>request<Career[]>('delete',id);
 export const createCareer=(input:unknown)=>request<Career>('create',input);
 export const exportCareers=()=>request<Uint8Array>('export');
+export const exportCareer=(careerId:string)=>request<Uint8Array>('export-career',careerId);
 export type RecoveryPoint={id:string;careerId:string;name:string;day:number;created:string;version:string;schemaVersion:number;reason:'season'|'migration'|'manual';bytes:number};
 export const listRecoveryPoints=()=>request<{points:RecoveryPoint[];warning:string}>('recovery-points');
 export const createRecoveryPoint=(careerId:string)=>request<boolean>('create-point',careerId);
 export const verifyRecoveryPoint=(id:string)=>request<boolean>('verify-point',id);
 export const restoreRecoveryPoint=(id:string)=>request<Career[]>('restore-point',id);
 export const exportRecoveryPoint=(id:string)=>request<Uint8Array>('export-point',id);
-export const importCareers=(bytes:ArrayBuffer,kind:'web'|'godot')=>request<Career[]>('import',{bytes,kind});
+export const importCareers=(file:File,kind:'web'|'godot')=>request<Career[]>('import',{file,kind});
 export const exportGodotSource=(careerId:string)=>request<Uint8Array>('godot-source',careerId);
 export const saveIdentity=(careerId:string,identity:Identity)=>request<Career>('identity',{careerId,identity});
 export const saveUniform=(careerId:string,variant:UniformVariant,config:Uniform)=>request<Career>('uniform',{careerId,variant,config});

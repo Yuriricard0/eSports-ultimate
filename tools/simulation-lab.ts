@@ -15,6 +15,7 @@ import type {Career} from '../src/game-core/career.ts';
 import type {WorldCatalog} from '../src/game-core/world.ts';
 import {compareSeasons,measureSeason,thresholds,type SeasonMetrics} from './simulation-report.ts';
 import type {CompetitionRankings} from '../src/game-core/competition-rankings.ts';
+import {simulateAiEconomy} from './simulation-economy.ts';
 
 const allowed=[1,5,10,25,50,100];
 type Config={seasons:number;mode:Mode;seed:number;country:'BR';difficulty:'Fácil'};
@@ -32,7 +33,7 @@ async function simulate(configuration:Config,report:Report,catalog:WorldCatalog,
  if(terminal)console.error('Para cancelar e guardar o relatório parcial, digite Q e pressione Enter.');
  const request=workerHarness(db,catalog,{players:base,seed:configuration.seed,
    randomUUID:()=>`00000000-0000-4000-8000-${String(++sequence).padStart(12,'0')}`});
- let before:Player[]=[],from=0;
+ let before:Player[]=[],from=0,previousDebt=new Set<string>();
  let stage='criação da carreira';
  const management={blockedSignings:0,blockedRenewals:0,forfeits:0};
  try{
@@ -128,7 +129,8 @@ async function simulate(configuration:Config,report:Report,catalog:WorldCatalog,
      stage='fechamento do relatório';
      await request('news',{careerId:id,filter:{pageSize:1}});
      const {rankings}=await request('competition-state',id) as {rankings?:CompetitionRankings};
-     const metrics=measureSeason(db,current,season,catalog,before,await request('world-players',id),from,management,rankings);
+     const metrics=measureSeason(db,current,season,catalog,before,await request('world-players',id),from,management,rankings,previousDebt);
+     previousDebt=new Set(db.prepare('SELECT organization FROM web_ai_finances WHERE career_id=? AND arrears>0').all(id).map(row=>String(row.organization)));
      const previous=report.results.at(-1);
      report.results.push(previous?{...metrics,...compareSeasons(metrics,previous)}:metrics);
      report.seasonsExecuted++;
@@ -157,21 +159,29 @@ function compare(left:Report,right:Report){
    seasonsExecuted:report.seasonsExecuted,parameterRevision:report.parameterRevision,status:report.status}));
  const seasons=left.results.slice(0,Math.min(left.seasonsExecuted,right.seasonsExecuted)).map((a,index)=>{
    const b=right.results[index];
+   const leftAi=a.economy.ai,rightAi=b.economy.ai;
    return {season:a.season,sameMetrics:JSON.stringify(a)===JSON.stringify(b),rightMinusLeft:{balance:b.economy.balance-a.economy.balance,
      newTalent:b.players.newTalent-a.players.newTalent,trades:b.market.trades-a.market.trades,
      titles:b.competitions.editions.filter(e=>e.champion==='career').length-a.competitions.editions.filter(e=>e.champion==='career').length,
-     storageBytes:b.storage.bytes-a.storage.bytes,organizations:b.organizations.total-a.organizations.total}};
+     storageBytes:b.storage.bytes-a.storage.bytes,organizations:b.organizations.total-a.organizations.total,
+     ...(leftAi&&rightAi?{ai:{medianBalance:(rightAi.balance.median??0)-(leftAi.balance.median??0),
+       arrears:rightAi.arrears-leftAi.arrears,hires:rightAi.hires-leftAi.hires,recovered:rightAi.recovered-leftAi.recovered,
+       excessiveReserves:rightAi.excessiveReserves-leftAi.excessiveReserves}}:{})}};
  });
  return {inputs,sameParameters:left.parameterRevision===right.parameterRevision,seasons};
 }
 
 const args=process.argv.slice(2);
 try{
- if(args[0]==='--compare'&&args.length===3){
+ if(args[0]==='--economy'&&args.length>1){
+   const seeds=args.slice(1).map(Number);
+   if(seeds.some((seed,index)=>!/^\d+$/.test(args[index+1])||!Number.isInteger(seed)||seed>0xffffffff))throw Error('Informe seeds uint32.');
+   console.log(JSON.stringify(simulateAiEconomy(seeds),null,2));
+ }else if(args[0]==='--compare'&&args.length===3){
    const files=args.slice(1).map(path=>JSON.parse(readFileSync(path,'utf8')) as Report);
    console.log(JSON.stringify(compare(files[0],files[1]),null,2));
  }else if(args.length===0||args.includes('--help')){
-   console.log('npm run lab -- <MOBA|CS2> <1|5|10|25|50|100> <seed uint32> [relatorio.json]\nnpm run lab -- --compare esquerda.json direita.json');
+   console.log('npm run lab -- <MOBA|CS2> <1|5|10|25|50|100> <seed uint32> [relatorio.json]\nnpm run lab -- --compare esquerda.json direita.json\nnpm run lab -- --economy <seed uint32> [outras seeds]');
  }else{
    const [sport,count,seedText,path]=args;
    const mode=sport==='CS2'?'FPS':sport, seasons=Number(count),seed=Number(seedText);

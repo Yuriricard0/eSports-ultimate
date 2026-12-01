@@ -12,6 +12,7 @@ import {phaseOneSchema} from '../src/game-core/identity.ts';
 import {negotiationSchema} from '../src/game-core/negotiation.ts';
 import {generationVersion} from '../src/game-core/generation.ts';
 import {transferValue} from '../src/game-core/market.ts';
+import {marketApproaches,marketLimits,rivalAskingPrice} from '../src/game-core/market-interest.ts';
 
 const base:Player={id:1,nickname:'A',name:'Player A',mode:'MOBA',role:'top',overall:45,organization:'rival',team:'team',country:'BR',birthDay:-7000,portraitIndex:0,estimateLow:50,estimateHigh:60,attributes:{},personality:'balanced'};
 const players=[base,{...base,id:2,nickname:'B',role:'jungle'},...['top','jungle','mid','adc','support_moba'].map((role,index)=>({...base,id:10+index,role,organization:null,team:null})),{...base,id:20,nickname:'Livre',overall:40,organization:null,team:null}];
@@ -88,4 +89,74 @@ test('ciclo de mercado é único por dia e a recusa sobrevive à recarga',async(
    assert.equal((await workerHarness(db,catalog)('incoming-approaches','a')).length,0);
    assert.equal(JSON.parse(String(db.prepare('SELECT data FROM web_ai_approaches WHERE day=8').get()!.data)).state,'declined');
  }finally{db.close();}
+});
+
+test('transferência paga entre rivais debita e credita uma vez, preserva o elenco e publica só a venda concluída',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'uem-rival-transfer-')),path=join(dir,'test.sqlite');
+ let db=new DatabaseSync(path);
+ try{
+   db.exec(schema+contractSchema);migrateCalendar(sql=>db.exec(sql),1);db.exec(phaseOneSchema+negotiationSchema);
+   db.exec("INSERT INTO careers VALUES('a','Aurora','AUR','BR','MOBA','Normal',100000000,'#aabbcc','animals_wolf','2026',6)");
+   const buyer={...catalog.organizations[0],id:'buyer',name:'Buyer',reputation:55};
+   const second={...buyer,id:'second-buyer',name:'Second'};
+   const market={...catalog,organizations:[...catalog.organizations,buyer,second],teams:[...catalog.teams,
+     {...catalog.teams[0],id:'buy-team',name:'Buyer',organization:'buyer'},
+     {...catalog.teams[0],id:'second-team',name:'Second',organization:second.id}]};
+   const reserve={...base,id:40,nickname:'Nova',overall:65,estimateLow:65};
+   const starter={...base,id:41,nickname:'Titular',overall:75,estimateLow:75};
+   const other=['jungle','mid','adc','support_moba'].map((role,index)=>({...base,id:50+index,role}));
+   const squad=[reserve,starter,...other,...other.map(player=>({...player,id:player.id+10,team:'buy-team',organization:'buyer'})),
+     ...other.map(player=>({...player,id:player.id+20,team:'second-team',organization:second.id}))];
+   const accounts=new Map(market.organizations.map(org=>[org.id,{balance:100_000_000,arrears:0,payroll:7_000_000}]));
+   const seed=Array.from({length:50000},(_,index)=>index).find(candidate=>{
+     const bids=marketApproaches(squad,market,new Map(),new Map(),[],candidate,7,()=>true,marketLimits,new Set(),{plans:new Map(),accounts});
+     return bids.some(bid=>bid.playerId===reserve.id&&bid.organization==='buyer')&&bids.some(bid=>bid.playerId===starter.id&&bid.organization===second.id);
+   });
+   assert.notEqual(seed,undefined);
+   db.prepare('INSERT INTO web_career_world VALUES(?,?,?,?)').run('a',seed!,generationVersion,JSON.stringify(squad));
+   let request=workerHarness(db,market);
+   await request('contracts','a');
+   for(const [org,account] of accounts)db.prepare('INSERT INTO web_ai_finances VALUES(?,?,?,?,?,?)')
+     .run('a',org,account.balance,account.arrears,6,account.payroll);
+   assert.equal(rivalAskingPrice(starter,[reserve],7,{season:1,base:'competitiva',profile:'competitiva',
+     objective:'titulo',tier:1,openingOverall:75,misses:0}),undefined);
+   assert.equal(rivalAskingPrice(reserve,[],7),undefined);
+   await request('advance',{careerId:'a',expectedDay:6,days:1});
+   const rows=()=>db.prepare("SELECT * FROM web_ai_cash_events WHERE event_key LIKE 'purchase:%' OR event_key LIKE 'transfer:%' ORDER BY amount").all();
+   const ledger=rows();
+   assert.equal(ledger.length,2);assert.equal(Number(ledger[0].amount)+Number(ledger[1].amount),0);
+   const balance=(org:string)=>Number(db.prepare('SELECT balance FROM web_ai_finances WHERE organization=?').get(org)?.balance);
+   assert.equal(balance('buyer'),100_000_000+Number(ledger[0].amount));
+   assert.equal(balance('rival'),100_000_000+Number(ledger[1].amount));
+   const world=await request('world-players','a') as Player[];
+   const signed=world.find(player=>player.id===reserve.id)!;
+   assert.equal(world.filter(player=>player.id===reserve.id).length,1);
+   assert.equal(signed.organization,'buyer');assert.equal(signed.aiContractEnd,371);
+   assert.equal(signed.aiContractSalary,terms(signed.overall).salary);
+   const payroll=(org:string)=>Number(db.prepare('SELECT payroll FROM web_ai_finances WHERE organization=?').get(org)?.payroll);
+   assert.equal(payroll('buyer'),7_000_000+signed.aiContractSalary!);
+   assert.equal(payroll('rival'),7_000_000-signed.aiContractSalary!);
+   assert.ok(signed.history?.[0].description.includes('Buyer'));
+   assert.equal(world.find(player=>player.id===starter.id)?.team,'team');
+   const completed=JSON.parse(String(db.prepare('SELECT data FROM web_ai_approaches WHERE buyer=?').get(buyer.id)?.data));
+   assert.ok(completed.profile);
+   assert.equal(db.prepare('SELECT COUNT(*) n FROM web_ai_management').get()?.n,0);
+   const refusal=JSON.parse(String(db.prepare('SELECT data FROM web_ai_approaches WHERE buyer=?').get(second.id)?.data));
+   assert.equal(refusal.state,'declined');assert.equal(refusal.decision,'elenco');
+   assert.equal(balance(second.id),100_000_000);
+   const news=()=>request('news',{careerId:'a',filter:{channel:'public'}});
+   assert.equal((await news()).items.filter((item:{origin:string})=>item.origin==='ai-transfer').length,1);
+   db.close();db=new DatabaseSync(path);request=workerHarness(db,market);
+   await assert.rejects(request('advance',{careerId:'a',expectedDay:6,days:1}),/calendário já foi atualizado/);
+   await request('advance',{careerId:'a',expectedDay:7,days:7});
+   assert.deepEqual(rows(),ledger);
+   assert.equal((await news()).items.filter((item:{origin:string})=>item.origin==='ai-transfer').length,1);
+   db.exec("UPDATE careers SET day=371 WHERE id='a'");
+   await request('advance',{careerId:'a',expectedDay:371,days:1});
+   const afterExpiry=(await request('world-players','a') as Player[]).find(player=>player.id===reserve.id)!;
+   assert.equal(afterExpiry.aiContractEnd,undefined);
+   assert.equal(afterExpiry.aiContractSalary,undefined);
+   assert.ok(afterExpiry.history?.some(entry=>entry.day===372&&entry.description.includes('Encerrou o contrato')));
+   assert.deepEqual(rows(),ledger);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });

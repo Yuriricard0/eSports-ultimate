@@ -9,7 +9,7 @@ import {fanExpectations} from '../game-core/news-social';
 import {rumorLabels,type Rivalry} from '../game-core/news-stories';
 import {formatCareerDay} from '../game-core/calendar';
 import {defaultIdentity} from '../game-core/identity';
-import {getNewsInbox,listCareerNews,listCompetitions,listNewsRivalries,listRelatedNews,replyToInterview,saveSocialLimit} from '../persistence/repository';
+import {getDailyActivity,getNewsInbox,listCareerNews,listCompetitions,listNewsRivalries,listRelatedNews,replyToInterview,saveSocialLimit} from '../persistence/repository';
 import {groupInboxDecisions,groupInboxMessages,interviewAnswers,type Inbox,type InboxDecision,type InterviewTone} from '../game-core/news-communications';
 import {Emblem} from './IdentityEditor';
 import {PlayerPortrait} from './PlayerPortrait';
@@ -205,6 +205,45 @@ function WorldPopularity({world,country}:{world:DynamicWorld;country:string}){
  </details>;
 }
 
+function DailyActivity({career,onRead,onFixture}:{career:Career;onRead:(item:NewsItem)=>void;onFixture:NewsProps['onFixture']}){
+ const [open,setOpen]=useState(false),[selectedDay,setSelectedDay]=useState<number|null>(null);
+ const [activity,setActivity]=useState<Awaited<ReturnType<typeof getDailyActivity>>|null>(null),[error,setError]=useState('');
+ const day=selectedDay??career.day;
+ useEffect(()=>{
+   if(!open)return;
+   let active=true;
+   setActivity(null);setError('');
+   getDailyActivity(career.id,day).then(value=>{if(active)setActivity(value);})
+     .catch(reason=>{if(active)setError(String(reason));});
+   return()=>{active=false;};
+ },[career.id,career.day,day,open]);
+ return <details className="panel" onToggle={event=>setOpen(event.currentTarget.open)}>
+   <summary>Atividade diária do cenário</summary>
+   {open&&<>
+     <div className="news-pagination">
+       <button disabled={day<=1} onClick={()=>setSelectedDay(day-1)}>← Dia anterior</button>
+       <time>{formatCareerDay(day)}</time>
+       <button disabled={day>=career.day} onClick={()=>setSelectedDay(day+1)}>Próximo dia →</button>
+       {day!==career.day&&<button onClick={()=>setSelectedDay(null)}>Voltar ao dia atual</button>}
+     </div>
+     {error&&<p role="alert">{error}</p>}
+     {!activity&&!error&&<p role="status">Consultando registros…</p>}
+     {activity?.day===day&&<>
+       {activity.stories.length?<ul>{activity.stories.map(item=><li key={item.id}><button onClick={()=>onRead(item)}>{item.title}</button></li>)}</ul>:
+         <p className="muted">Nenhuma notícia confirmada nesta data.</p>}
+       {activity.signings>0&&<p>Contratações registradas por outras organizações: {activity.signings}.</p>}
+       {activity.results.length?<><h3>Resultados oficiais</h3><ul>{activity.results.map(match=><li key={match.id}>
+         <button onClick={()=>onFixture(match.id)}>{match.home} {match.administrative?' × ':match.score?.join(' × ')??' × '} {match.away}</button>
+         {' · '}{match.competition}{match.administrative?' · Resultado administrativo':''}
+       </li>)}</ul></>:<p className="muted">Nenhum resultado oficial registrado nesta data.</p>}
+       {!!activity.upcoming.length&&<><h3>Próximos confrontos no calendário</h3><ul>{activity.upcoming.map(match=><li key={match.id}>
+         <time>{formatCareerDay(match.day)}</time>{' · '+match.competition+' · '+match.home+' × '+match.away}
+       </li>)}</ul></>}
+     </>}
+   </>}
+ </details>;
+}
+
 export function NewsPageView(props:NewsProps&{initialMessages?:boolean;initialArticle?:NewsItem;dynamicWorld?:DynamicWorld}){
  const [category,setCategory]=useViewPreference(`${props.career.id}:news:category`,'');
  const [query,setQuery]=useViewPreference(`${props.career.id}:news:query`,'');
@@ -248,6 +287,7 @@ export function NewsPageView(props:NewsProps&{initialMessages?:boolean;initialAr
      </select></label>
    </section>}
    {channel==='messages'&&<NewsInbox key={props.career.id+':'+props.career.day} {...props} onRecorded={()=>setSocialRefresh(value=>value+1)}/>}
+   {channel==='public'&&!archive&&<DailyActivity key={props.career.id} career={props.career} onRead={setSelected} onFixture={props.onFixture}/>}
    {channel==='public'&&!archive&&<RivalryArchive key={props.career.id+':'+props.career.day} careerId={props.career.id} onFixture={props.onFixture}/>}
    {channel==='public'&&!archive&&props.dynamicWorld&&<WorldPopularity world={props.dynamicWorld} country={props.career.country}/>}
    <div className="news-topics" aria-label="Categorias de notícias"><button aria-pressed={!category&&!organizationId&&!scope} onClick={()=>{setCategory('');setOrganizationId('');setScope(false);setPage(0);}}>Todas</button>

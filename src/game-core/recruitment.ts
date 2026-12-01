@@ -13,6 +13,10 @@ export type Player = {
   role: string;
   mode: string;
   organization: string | null;
+ aiContractEnd?: number;
+ aiContractSalary?: number;
+ aiTransferredOn?: number;
+ aiTransferFrom?: string;
   team: string | null;
   overall: number;
   country: string;

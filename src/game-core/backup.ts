@@ -9,6 +9,7 @@ type Value=string|number|Uint8Array|null;
 type Row=Record<string,unknown>;
 type Select=(sql:string,bind?:Value[])=>Row[];
 type Execute=(sql:string,bind?:Value[])=>void;
+type Each=(sql:string,bind:Value[],visit:(row:Row)=>void)=>void;
 const tables={
   careers:['id','name','code','country','mode','difficulty','balance','color','symbol','created','day'],
   web_contracts:['career_id','player_id','role','starter','salary','bonus','start_day','end_day'],
@@ -61,6 +62,7 @@ const tables={
   web_equipment_setup:['career_id','player_id','category','sku','unit'],
   web_ai_finances:['career_id','organization','balance','arrears','last_day','payroll'],
   web_ai_cash_events:['career_id','event_key','organization','day','amount','description'],
+  web_ai_management:['career_id','organization','data'],
   web_news:['career_id','news_key','day','category','sequence','data'],
   web_news_marks:['career_id','kind','entity_id','day','value'],
   web_dynamic_world:['career_id','data'],
@@ -68,9 +70,21 @@ const tables={
 } as const;
 
 export function assertBackupFile(bytes:Uint8Array){
-  if(bytes.length<100||bytes.length>maxBackupBytes||new TextDecoder().decode(bytes.subarray(0,16))!=='SQLite format 3\0'){
-    throw Error('Selecione um arquivo SQLite válido de até 128 MB.');
-  }
+  if(bytes.length<100||new TextDecoder().decode(bytes.subarray(0,16))!=='SQLite format 3\0')throw Error('Selecione um arquivo SQLite válido.');
+}
+
+export function copyCareerTables(read:Select,run:Execute,careerId:string,version:number){
+ const names=physicalTables(read);
+ run('BEGIN IMMEDIATE');
+ try{
+   for(const [table,columns] of Object.entries(tables)){
+     if(!names.has(table))continue;
+     const owner=table==='web_negotiations'?'career_id':columns[0];
+     run(`CREATE TABLE career_copy.${table} AS SELECT ${columns.join(',')} FROM main.${table} WHERE ${owner}=?`,[careerId]);
+   }
+   run('PRAGMA career_copy.user_version='+version);
+   run('COMMIT');
+ }catch(error){try{run('ROLLBACK');}catch{/* SQLite may already have rolled back on SQLITE_FULL. */}throw error;}
 }
 
 export function readGodotRoster(read:Select,mode:Mode,day:number){
@@ -117,7 +131,7 @@ function requireIntegrity(read:Select){
   }
 }
 
-export function validateWebBackup(read:Select){
+export function validateWebBackup(read:Select,each:Each=(sql,bind,visit)=>read(sql,bind).forEach(visit)){
   const names=physicalTables(read);
   const version=Number(read('PRAGMA user_version')[0]?.user_version);
   const required=['careers','web_contracts','web_finances'];
@@ -129,7 +143,8 @@ export function validateWebBackup(read:Select){
   if(version>=7)required.push('web_competition_config','web_competition_seasons','web_competition_awards');
   if(version>=8)required.push('web_cash_events','web_finance_state','web_sponsors','web_facilities','web_ai_finances','web_ai_cash_events');
   if(version>=9)required.push('web_news','web_news_marks','web_world_events');
-  if(![1,2,3,4,5,6,7,8,9,10].includes(version)||!required.every(table=>names.has(table)))throw Error('Versão de backup web incompatível ou arquivo incompleto.');
+  if(version>=11)required.push('web_ai_management');
+  if(![1,2,3,4,5,6,7,8,9,10,11].includes(version)||!required.every(table=>names.has(table)))throw Error('Versão de backup web incompatível ou arquivo incompleto.');
   requireIntegrity(read);
   for(const [table,columns] of Object.entries(tables)){
     if(!names.has(table))continue;
@@ -152,18 +167,19 @@ export function validateWebBackup(read:Select){
   if(names.has('web_cash_events')&&read(`SELECT 1 FROM web_cash_events e LEFT JOIN careers c ON c.id=e.career_id
     WHERE c.id IS NULL OR typeof(e.amount)<>'integer' OR typeof(e.day)<>'integer' LIMIT 1`).length)
     throw Error('O backup contém lançamentos financeiros inválidos.');
-  if(names.has('web_competition_seasons'))for(const row of read('SELECT number,data FROM web_competition_seasons')){
+  if(names.has('web_competition_seasons'))each('SELECT number,data FROM web_competition_seasons',[],row=>{
     const season=JSON.parse(String(row.data));
     if(!season||season.number!==row.number||!Number.isSafeInteger(season.startDay)||season.startDay<1||!Array.isArray(season.editions)||
       season.editions.some((edition:Record<string,unknown>)=>!edition||typeof edition.id!=='string'||!Array.isArray(edition.fixtures)||
         edition.fixtures.some(fixture=>!fixture||typeof fixture.id!=='string'||!Number.isSafeInteger(fixture.day)||fixture.day<1)))
       throw Error('O backup contém uma temporada ou calendário inválido.');
-  }
+  });
   return {names,careers,version};
 }
 
-export function restoreWebBackup(read:Select,run:Execute,newId:()=>string,careerId?:string,initialize?:(id:string)=>void){
-  const {names,careers}=validateWebBackup(read);
+export function restoreWebBackup(read:Select,run:Execute,newId:()=>string,careerId?:string,initialize?:(id:string)=>void,
+  each:Each=(sql,bind,visit)=>read(sql,bind).forEach(visit)){
+  const {names,careers}=validateWebBackup(read,each);
   const ids=new Map<string,string>();
   for(const row of careers)if(!careerId||row.id===careerId)ids.set(String(row.id),newId());
   if(!ids.size)throw Error('A carreira não existe nesta cópia.');
@@ -172,14 +188,13 @@ export function restoreWebBackup(read:Select,run:Execute,newId:()=>string,career
     for(const [table,columns] of Object.entries(tables)){
       if(!names.has(table))continue;
       const owner=table==='web_negotiations'?'career_id':columns[0];
-      const rows=read('SELECT '+columns.join(',')+' FROM '+table+(careerId?' WHERE '+owner+'=?':''),careerId?[careerId]:[]);
-      for(const row of rows){
+      each('SELECT '+columns.join(',')+' FROM '+table+(careerId?' WHERE '+owner+'=?':''),careerId?[careerId]:[],row=>{
         if(table==='web_negotiations'){
           const careerId=ids.get(String(row.career_id));
           if(!careerId)throw Error('O backup contém proposta sem carreira.');
           run('INSERT INTO web_negotiations VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
             [careerId+':'+String(row.id),careerId,...columns.slice(2).map(key=>row[key] as Value)]);
-          continue;
+          return;
         }
         const id=ids.get(String(row[columns[0]]));
         if(!id)throw Error('O backup contém registro sem carreira.');
@@ -193,13 +208,13 @@ export function restoreWebBackup(read:Select,run:Execute,newId:()=>string,career
         if(table==='web_matches')row.id=id+':'+String(row.id);
         run('INSERT INTO '+table+'('+columns.join(',')+') VALUES('+columns.map(()=>'?').join(',')+')',
           [id,...columns.slice(1).map(key=>row[key] as Value)]);
-      }
+      });
     }
     if(initialize)for(const id of ids.values())initialize(id);
     run('COMMIT');
     return ids.size;
   }catch(error){
-    run('ROLLBACK');
+    try{run('ROLLBACK');}catch{/* SQLite may already have rolled back on SQLITE_FULL. */}
     throw error;
   }
 }

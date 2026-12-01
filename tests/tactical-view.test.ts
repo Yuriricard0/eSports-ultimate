@@ -34,7 +34,8 @@ test('mapas registrados mostram os dois pontos e o estado de plant sem marcadore
    const view=appHarness({},[],'TacticalMap',{round,map,moment:round.moments![1]});
    const tree=view.render();
    assert.equal(tree.type,'svg');
-   assert.match(view.text(),/A\s+B\s+B\s+PLANTADA/);
+   assert.equal(tree.props['data-arena'],map.id);
+   assert.match(view.text(),/A\s+B\s+PLANTADA/);
  }
 });
 
