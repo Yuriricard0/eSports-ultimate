@@ -70,6 +70,10 @@ test('loja filtra o catálogo, abre o produto correto e mantém inventário e se
    buy:(id:string)=>{bought=id;},assign:()=>{}});
  app.render();
  assert.match(app.text(),/Divisão ativa ·\s+Strike Division/);
+ app.button('Maré Oficina').props.onClick();app.render();
+ assert.match(app.text(),/Coral Glide Strike/);
+ assert.match(app.text(),/Maré Oficina 6\s+modelos/);
+ app.button('Ver todas as marcas').props.onClick();app.render();
  app.button('Computador').props.onClick();app.render();
  assert.match(app.text(),/Núcleo Station/);
  assert.doesNotMatch(app.text(),/Vector One/);

@@ -1,17 +1,27 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {equipmentCatalog,equipmentCategories,setupTraining,sponsorKit} from '../src/game-core/equipment.ts';
+import {existsSync} from 'node:fs';
+import {equipmentArtPaths,equipmentCatalog,equipmentCategories,setupTraining,sponsorKit} from '../src/game-core/equipment.ts';
 import {developPlayer} from '../src/game-core/development.ts';
 import {definitions} from '../src/game-core/attributes.ts';
 import type {Player} from '../src/game-core/recruitment.ts';
 
 test('catálogo mantém SKUs antigos, nomes únicos e progressão de preço por categoria',()=>{
- assert.equal(equipmentCatalog.length,58);
- assert.equal(new Set(equipmentCatalog.map(product=>product.id)).size,58);
- assert.equal(new Set(equipmentCatalog.map(product=>product.name)).size,58);
+ assert.equal(equipmentCatalog.length,250);
+ assert.equal(new Set(equipmentCatalog.map(product=>product.id)).size,250);
+ assert.equal(new Set(equipmentCatalog.map(product=>product.name)).size,250);
+ for(const product of equipmentCatalog)for(const path of equipmentArtPaths(product))assert.ok(existsSync('public/'+path),path);
  for(const mode of ['moba','fps'])for(const category of Object.keys(equipmentCategories)){
-   const models=equipmentCatalog.filter(product=>product.id.startsWith(mode+'-'+category+'-'));
-   assert.deepEqual(models.map(product=>product.tier),[1,2,3,4]);
+   const line=equipmentCatalog.filter(product=>product.id.startsWith(mode+'-'+category+'-'));
+   assert.equal(line.length,20);
+   assert.equal(new Set(line.flatMap(equipmentArtPaths)).size,20);
+   const models=line.filter(product=>!product.id.endsWith('-lan')).sort((a,b)=>a.price-b.price);
+   const lan=line.find(product=>product.id.endsWith('-lan'))!;
+   const equivalent=models.find(product=>product.id===lan.id.slice(0,-4))!;
+   assert.equal(lan.price,equivalent.price);
+   assert.equal(lan.training,equivalent.training);
+   assert.deepEqual([...new Set(models.map(product=>product.tier))],[1,2,3,4]);
+   assert.ok(models.every((product,i)=>product.training>(models[i-1]?.training??0)));
    assert.ok(models.every((product,i)=>Number.isSafeInteger(product.price)&&product.price>(models[i-1]?.price??0)));
  }
  assert.deepEqual(equipmentCatalog.filter(product=>product.price===0).map(product=>product.id),['moba-5','fps-5']);

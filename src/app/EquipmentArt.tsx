@@ -1,4 +1,4 @@
-import type {EquipmentCategory,EquipmentProduct} from '../game-core/equipment';
+import {equipmentArtPaths,type EquipmentCategory,type EquipmentProduct} from '../game-core/equipment';
 
 const categoryShapes={
  all:'M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h6v6h-6z',
@@ -17,6 +17,8 @@ export function EquipmentCategoryIcon({category}:{category:EquipmentCategory|'al
 }
 
 export function EquipmentArt({item,priority=false}:{item:EquipmentProduct;priority?:boolean}){
- return <img className="equipment-product-art" src={import.meta.env.BASE_URL+'assets/equipment/photography/'+item.id+'.webp'}
-   width={512} height={384} alt="" loading={priority?'eager':'lazy'} decoding="async"/>;
+ const paths=equipmentArtPaths(item);
+ return <span className={'equipment-packshot'+(paths.length>1?' kit-packshot':'')}>
+   {paths.map(path=><img key={path} src={import.meta.env.BASE_URL+path} alt="" loading={priority?'eager':'lazy'} decoding="async"/>)}
+ </span>;
 }
