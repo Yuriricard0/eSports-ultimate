@@ -90,6 +90,23 @@ test('loja filtra o catálogo, abre o produto correto e mantém inventário e se
  assert.match(app.text(),/primeiro setup/);
 });
 
+test('loja compara com a peça equipada, pagina a vitrine e abre a marca escolhida',()=>{
+ const data={balance:9999999,equipment:[{sku:'fps-mouse-1',quantity:1}],equipmentPlayers:[7],
+   setups:[{player_id:7,category:'mouse',sku:'fps-mouse-1',unit:1}]};
+ const app=appHarness({},[],'EquipmentShop',{career:{mode:'FPS'},data,players:[{id:7,nickname:'Nyx',mode:'FPS'}],
+   busy:false,buy:()=>{},assign:()=>{}});
+ app.render();
+ assert.match(app.text(),/Comparar com o setup de\s+Nyx/);
+ assert.match(app.text(),/Mouse\s+Vector One/);
+ app.button('Próxima').props.onClick();app.render();
+ assert.match(app.text(),/Página\s+2\s+de/);
+ app.button('Fornecedores').props.onClick();app.render();
+ app.control('Ver produtos de Sonara').props.onClick();app.render();
+ assert.match(app.text(),/Sonara 4\s+modelos/);
+ assert.match(app.text(),/Signal Comms/);
+ assert.doesNotMatch(app.text(),/Vector Carbon/);
+});
+
 test('sala de troféus exibe somente conquistas da organização e abre o arquivo da edição',async()=>{
  const {season,edition}=portalFixture();
  edition.participants[0]={...edition.participants[0],id:'career',organization:'career'};
