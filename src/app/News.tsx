@@ -134,12 +134,17 @@ function RivalryArchive({careerId,onFixture}:{careerId:string;onFixture:(id:stri
 }
 export function NewsPanel(props:NewsProps){
  const [news,setNews]=useState<NewsPage|null>(null),[error,setError]=useState(''),[selected,setSelected]=useState<NewsItem|null>(null);
- useEffect(()=>{let active=true;setError('');listCareerNews(props.career.id,{pageSize:3,channel:'public',order:'relevance'}).then(rows=>{if(active)setNews(rows);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false;};},[props.career]);
- return <section className="central-panel news-dashboard"><div className="news-panel-heading"><h2>UEM <span>NEWS</span></h2><small>DESTAQUES DO CENÁRIO</small></div>
+ const [page,setPage]=useState(0);
+ useEffect(()=>{let active=true;setError('');setPage(0);setNews(null);
+   listCareerNews(props.career.id,{pageSize:12,channel:'public',order:'relevance'}).then(rows=>{if(active)setNews(rows);}).catch(reason=>{if(active)setError(String(reason));});
+   return()=>{active=false;};
+ },[props.career]);
+ const pages=Math.ceil((news?.items.length??0)/3);
+ return <section className="command-card command-news"><div className="command-title"><h2>Notícias e atualizações</h2><button onClick={()=>props.onNavigate('news')}>Ver todas →</button></div>
    {error&&<p role="alert">{error}</p>}{!news&&!error&&<p role="status">Carregando notícias…</p>}
-   {news&&!news.items.length&&<p className="muted">O cenário ainda não tem notícias públicas. A cobertura acompanha os acontecimentos da carreira.</p>}
-   {news?.items.map(item=><NewsCard {...props} item={item} key={item.id} variant="compact" onRead={setSelected}/>)}
-   <button className="news-all" onClick={()=>props.onNavigate('news')}>Ver todas as notícias →</button>
+   {news&&!news.items.length&&<div className="command-news-empty"><strong>UEM <em>NEWS</em></strong><p>A cobertura começa com os primeiros acontecimentos públicos da carreira.</p></div>}
+   <div className="command-stories">{news?.items.slice(page*3,page*3+3).map(item=><NewsCard key={item.id} {...props} item={item} variant="secondary" onRead={setSelected}/>)}</div>
+   {pages>1&&<div className="command-pager"><button aria-label="Notícias anteriores" onClick={()=>setPage((page+pages-1)%pages)}>←</button><span aria-live="polite">{page+1} / {pages}</span><button aria-label="Próximas notícias" onClick={()=>setPage((page+1)%pages)}>→</button></div>}
    <NewsReader {...props} item={selected} onClose={()=>setSelected(null)} onRead={setSelected}/>
  </section>;
 }

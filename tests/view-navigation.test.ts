@@ -302,3 +302,13 @@ test('Central apresenta as duas partidas pendentes e abre a escolhida pelo ID ap
  assert.deepEqual(opened,['g-FPS']);
  app.remount();await app.flush();assert.match(app.text(),/Rival MOBA/);
 });
+test('Central avança e volta entre grupos de notícias públicas',async()=>{
+ const items=Array.from({length:5},(_,id)=>({id:String(id),title:'Manchete '+id,kind:'confirmed'}));
+ const panel=appHarness({listCareerNews:async()=>({items})},[],'News',{career:{id:'a'}},new Map(),'NewsPanel');
+ panel.render();await panel.flush();
+ assert.match(panel.text(),/1\s+\/\s+2/);
+ panel.control('Próximas notícias').props.onClick();panel.render();
+ assert.match(panel.text(),/2\s+\/\s+2/);
+ panel.control('Notícias anteriores').props.onClick();panel.render();
+ assert.match(panel.text(),/1\s+\/\s+2/);
+});

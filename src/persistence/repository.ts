@@ -105,6 +105,7 @@ export const dismissTryout=(careerId:string,playerId:number,startDay:number)=>re
 export type TrainingWeek={events:TrainingEvent[];models:WeekModel[];opponents:{id:string;name:string}[];facilities:Record<string,number>;
  schedule:{day:number;mode:Mode;name:string;done:boolean;fixture:string;kind:'official'|'friendly'}[]};
 export type TrainingAgendaItem={day:number;mode:Mode;kind:Activity};
+export const getDashboardTalentAgenda=(id:string)=>request<{trials:{player_id:number;end_day:number}[];observations:number}>('dashboard-talent-agenda',id);
 export const getTrainingWeek=(id:string)=>request<TrainingWeek>('training-week',id);
 export const getTrainingAgenda=(id:string)=>request<TrainingAgendaItem[]>('training-agenda',id);
 export const planTrainingEvent=(careerId:string,start:number,slot:TrainingSlot)=>request<boolean>('training-event-plan',{careerId,start,slot});

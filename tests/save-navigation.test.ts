@@ -16,7 +16,7 @@ test('cancelar a exclusão preserva a carreira e Continuar volta à Central',asy
  app.button('Continuar').props.onClick();await app.flush();
  assert.equal(app.component('CareerDashboard').props.career.id,career.id);
  assert.match(app.text(),/Versão anterior/);
- app.button('Jogadores').props.onClick();app.render();
+ app.component('CareerDashboard').props.navigate('roster');app.render();app.button('Consultar jogadores').props.onClick();app.render();
  assert.ok(app.component('Players'));
  app.button('Central da Carreira').props.onClick();app.render();
  assert.equal(app.component('CareerDashboard').props.career.id,career.id);
@@ -37,6 +37,7 @@ test('Continuar recupera a última carreira após reabrir e usa a mais recente s
  app.control('Abrir carreira Antiga').props.onClick();await app.flush();
  app=await boot();app.button('Continuar').props.onClick();await app.flush();
  assert.equal(app.component('CareerDashboard').props.career.id,'old');
+ app.component('CareerDashboard').props.navigate('menu');app.render();
  app.button('Carreiras salvas').props.onClick();app.render();
  app.control('Excluir carreira Antiga').props.onClick();app.render();
  await app.button('Confirmar exclusão').props.onClick();await app.flush();

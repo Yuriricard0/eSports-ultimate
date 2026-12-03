@@ -704,6 +704,12 @@ async function handleRequest(event:MessageEvent){
  }else if(action==='training'){
  const owned=ownedIds(input);
  result=trainingRows(input).filter(row=>owned.has(Number(row.player_id)));
+ }else if(action==='dashboard-talent-agenda'){
+ const day=get(input)!.day;
+ result={
+   trials:all("SELECT player_id,end_day FROM web_tryouts WHERE career_id=? AND state='active' AND end_day BETWEEN ? AND ? ORDER BY end_day,player_id LIMIT 5",[input,day,day+6]),
+   observations:Number(read('SELECT COUNT(*) n FROM web_ranked_history WHERE career_id=? AND day=?',[input,day])?.n??0),
+ };
  }else if(action==='training-agenda'){
  const career=get(input)!;
  result=all('SELECT mode,day,data FROM web_training_events WHERE career_id=? AND day>=? AND done=0 ORDER BY day',[input,career.day])
