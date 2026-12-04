@@ -683,3 +683,11 @@ summary:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #
 :root[data-motion="reduced"] :is(.command-card,.news-card,.news-reader,.command-hero){backdrop-filter:none;scroll-behavior:auto}
 :root[data-motion="reduced"] :is(.news-card,.command-event):hover{transform:none}
 @media(prefers-reduced-motion:reduce){:is(.command-card,.news-card,.news-reader,.command-hero){backdrop-filter:none}:is(.news-card,.command-event):hover{transform:none}}
+
+.player-profile-dialog .profile-heading{align-items:center;border-bottom:1px solid #534052;padding-bottom:12px}
+.profile-heading small{color:#f0a0b3;font-weight:600}.player-profile-dialog .athlete-status{border-left:3px solid #ef315e;padding:8px 12px;background:#221c29}
+.athlete-objective{padding:12px 16px;border:1px solid #443444;border-radius:8px;background:linear-gradient(115deg,#281b28,#141923)}.athlete-objective h3{margin:0 0 6px}.athlete-objective p{margin:5px 0}
+.player-profile-dialog summary:focus-visible,.chemistry-map+ul summary:focus-visible{outline:2px solid #ff849e;outline-offset:2px}
+.player-profile-dialog .profile-heading div{min-width:0;overflow-wrap:anywhere}
+
+.athlete-trend{display:flex;flex-wrap:wrap;gap:.5rem;padding:0;list-style:none}.athlete-trend li{display:grid;gap:.25rem;padding:.45rem .7rem;border-left:2px solid #d34266;background:#242033}.athlete-trend time{font-size:.8rem;color:#c8bec8}.chemistry-map [role=button]{cursor:pointer}.chemistry-map [role=button]:focus-visible line:last-child,.chemistry-map [aria-pressed=true] line:last-child{stroke:white;stroke-width:5}

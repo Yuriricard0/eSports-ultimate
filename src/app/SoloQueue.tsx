@@ -12,18 +12,12 @@ import {RankedHistory} from './RankedWatch';
 
 const regions=new Intl.DisplayNames(['pt-BR'],{type:'region'});
 
-export function SoloQueueSeasons({careerId,day,players,mode,onPlayer}:{
- careerId:string;day:number;players:Player[];mode:string;onPlayer:(player:Player)=>void;
+export function SoloQueueSeasons({careerId,players,mode,onPlayer,data,loadError}:{
+ careerId:string;day:number;data:Awaited<ReturnType<typeof getSoloQueue>>|null;loadError:string;players:Player[];mode:string;onPlayer:(player:Player)=>void;
 }){
- const [data,setData]=useState<Awaited<ReturnType<typeof getSoloQueue>>|null>(null);
  const [archive,setArchive]=useState<WeeklyRankings|null>(null);
  const [selected,setSelected]=useState('');
  const [error,setError]=useState('');
- useEffect(()=>{
-   let active=true;
-   getSoloQueue(careerId).then(result=>{if(active)setData(result);}).catch(reason=>{if(active)setError(String(reason));});
-   return()=>{active=false;};
- },[careerId,day]);
  useEffect(()=>{
    let active=true;
    setArchive(null);
@@ -36,7 +30,7 @@ export function SoloQueueSeasons({careerId,day,players,mode,onPlayer}:{
  const climbers=comparison?.climbers.filter(row=>row.mode===mode).slice(0,5)??[];
  return <section className="panel solo-queue-panel" aria-label="Temporadas da Solo Queue">
    <h2>Temporadas da Solo Queue</h2>
-   {error&&<p role="alert">{error}</p>}
+   {(error||loadError)&&<p role="alert">{error||loadError}</p>}
    {season?<p>Temporada atual · {formatCareerDay(season.start_day)} a {formatCareerDay(season.end_day)}. A pontuação passa por um ajuste parcial entre temporadas.</p>:
      data&&<p>A primeira temporada começa no próximo avanço do calendário.</p>}
    <details><summary>Destaques semanais · {modalityLabel(mode)}</summary>

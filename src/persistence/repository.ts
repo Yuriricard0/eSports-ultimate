@@ -90,6 +90,7 @@ export const createLoan=(careerId:string,playerId:number,teamId:string,days:numb
 export const listImportRegion=(id:string)=>request<MobaRegion|null>('import-region',id);
 type RankedWatch={ids:number[];history:RankedObservation[]};
 export const listRankedWatch=(id:string)=>request<RankedWatch>('ranked-watch',id);
+export const getClubPlan=(careerId:string,organization:string)=>request<import('../game-core/ai-management').ManagementPlan|null>('club-plan',{careerId,organization});
 export const getSoloQueue=(id:string)=>request<{seasons:SoloSeason[];comparison:{from:number;to:number;climbers:WeeklyClimber[]}|null}>('solo-queue',id);
 export const getSoloFinal=(careerId:string,startDay:number)=>request<WeeklyRankings>('solo-final',{careerId,startDay});
 export type AcademyEvaluation={snapshots:AcademySnapshot[];tryouts:Tryout[];competitive:{day:number;mode:string;won:boolean;appearances:[number,number][]}[];coach:boolean;coachAvailable:boolean};

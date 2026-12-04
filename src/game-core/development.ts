@@ -5,7 +5,7 @@ import {affinity} from './team-analysis.ts';
 import {trainingMultipliers,type TrainingPlan} from './training.ts';
 
 export type Condition={morale:number;form:number;fatigue:number};
-export type DevelopmentPoint={day:number;overall:number};
+export type DevelopmentPoint={day:number;overall:number;role?:string;mode?:string};
 const bound=(value:number)=>Math.max(0,Math.min(100,value));
 const round=(value:number)=>Math.round(value*100)/100;
 // Multiplicador máximo sobre o treino base (1,00). Bônus combinados têm teto de 12%.
@@ -58,7 +58,7 @@ export function developPlayer(player:Player,fromDay:number,toDay:number,training
     const attributes=Object.fromEntries(Object.entries(current.attributes).map(([key,value])=>[key,round(Math.max(1,bound(value+delta*multipliers[key])))]));
     const rating=overall(attributes,current.mode as Mode,current.role);
     if(rating<1||rating===current.overall)continue;
-    current={...current,attributes,overall:rating,developmentHistory:[...(current.developmentHistory??[]),{day,overall:round(rating)}].slice(-24)};
+    current={...current,attributes,overall:rating,developmentHistory:[...(current.developmentHistory??[]),{day,overall:round(rating),role:current.role,mode:current.mode}].slice(-24)};
   }
   return current;
 }

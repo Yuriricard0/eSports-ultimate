@@ -238,6 +238,6 @@ export function applyMatchConditions(players:Player[],result:MatchResult,recordI
        if(delta)effects.push({day:result.day,perkId:perk.id,metric:field,delta,result:outcome});
      }
    }
-   return effects.length?{...updated,perkInfluences:[...(player.perkInfluences??[]),...effects].slice(-8)}:updated;
+   return effects.length?{...updated,perkInfluences:[...(player.perkInfluences??[]),...effects.map(effect=>({...effect,opponent:result.teams?.[stat.team===0?1:0]?.name,mode:result.mode}))].slice(-8)}:updated;
  });
 }

@@ -11,7 +11,7 @@ import {athleteAge,playerCondition} from '../game-core/development';
 import {formatCareerDay} from '../game-core/calendar';
 import {perkById,personalityNames,prospect} from '../game-core/traits';
 import {styleOf} from '../game-core/team-analysis';
-import {personalObjectiveNames} from '../game-core/player-identity';
+import {personalObjectiveNames,objectiveDetails} from '../game-core/player-identity';
 import {playerMilestones,type PlayerMilestone} from '../game-core/player-milestones';
 import {currentPlayerSituation} from '../game-core/news';
 import {listPlayerMilestones,listRankedPlayerHistory} from '../persistence/repository';
@@ -25,21 +25,25 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
 }){
  const dialog=useRef<HTMLDialogElement>(null);
  const [full,setFull]=useState(startFull);
+ const rankedLoaded=useRef('');
  const [rankedHistory,setRankedHistory]=useState<RankedObservation[]>([]);
  const day=career?.day??1;
  const careerId=career?.id;
  useEffect(()=>{
-   if(!full||!careerId)return;
+   const key=careerId+':'+player.id+':'+day;
+   if(!full||!careerId||rankedLoaded.current===key)return;
    let active=true;
-   listRankedPlayerHistory(careerId,player.id).then(rows=>{if(active)setRankedHistory(rows);}).catch(()=>{if(active)setRankedHistory([]);});
+   listRankedPlayerHistory(careerId,player.id).then(rows=>{if(active){rankedLoaded.current=key;setRankedHistory(rows);}}).catch(()=>{if(active)setRankedHistory([]);});
    return()=>{active=false;};
  },[full,careerId,player.id,day]);
  useEffect(()=>{
    const element=dialog.current;
    if(!element)return;
+   const opener=document.activeElement;
    element.showModal();
-   return ()=>element.close();
+   return ()=>{element.close();if(opener instanceof HTMLElement&&opener.isConnected)opener.focus({preventScroll:true});};
  },[]);
+ const country=/^[A-Z]{2}$/.test(player.country)?regions.of(player.country):'Região não informada';
  const age=athleteAge(player.birthDay,day);
  const mode=player.mode==='MOBA'||player.mode==='FPS'?player.mode:null;
  const analysis=mode?analyzeRoles(player.attributes,mode,player.role):null;
@@ -50,9 +54,9 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
  });
  return <dialog ref={dialog} className={`player-profile-dialog${full?' full-profile':''}`} aria-label={`Perfil de ${player.nickname}`}
    onCancel={event=>{event.preventDefault();onClose();}}>
-   <div className="profile-heading"><PlayerPortrait index={player.portraitIndex}/><div><h2>{player.nickname}</h2><p>{player.name}</p></div><button autoFocus onClick={onClose}>Fechar perfil</button></div>
-   <p>{age} anos · {regions.of(player.country)} · {modalityLabel(player.mode)} · {roleNames[player.role]??player.role}</p>
-   <p><strong>Overall {Math.round(player.overall)}</strong> · {currentPlayerSituation(player,contracts,organizations,career?.name??'Minha organização')}{condition&&` · Moral ${Math.round(condition.morale)}`}</p>
+   <div className="profile-heading"><PlayerPortrait index={player.portraitIndex}/><div><small>{modalityLabel(player.mode)} · {roleNames[player.role]??player.role}</small><h2>{player.nickname}</h2><p>{player.name}</p></div><button autoFocus onClick={onClose}>Fechar perfil</button></div>
+   <p>{age} anos · {country}</p>
+   <p className="athlete-status"><strong>Overall {Math.round(player.overall)}</strong> · {currentPlayerSituation(player,contracts,organizations,career?.name??'Minha organização')}{condition&&` · Moral ${Math.round(condition.morale)}`}</p>
    {!!markers.length&&<div className="player-markers">{markers.map(marker=><details key={marker.label}><summary>{marker.label}</summary><p>{marker.description}</p></details>)}</div>}
    <p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p>
    <p><strong>Traços conhecidos</strong> · {knownPerks.map(perk=>perk.name).join(', ')||'Nenhum'}</p>
@@ -61,20 +65,20 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
      <p>Potencial estimado {player.estimateLow??'—'}–{player.estimateHigh??'—'} · {prospect(age,player.estimateLow,player.estimateHigh,player.overall)}
        {player.personality?' · '+personalityNames[player.personality]:''}</p>
      <p>Estilo de jogo · {styleOf(player)}{condition&&` · Forma ${Math.round(condition.form)} · Fadiga ${Math.round(condition.fatigue)}`}</p>
-     {player.personalObjective&&<p>Objetivo pessoal · <strong>{personalObjectiveNames[player.personalObjective]}</strong></p>}
+     <section className="athlete-objective"><h3>Objetivo pessoal</h3>{player.personalObjective?<><strong>{personalObjectiveNames[player.personalObjective]}</strong><p>{objectiveDetails[player.personalObjective]}</p></>:<p>Objetivo não registrado.</p>}</section>
      <PlayerAnalysis player={player} players={players} day={day} attributeLabels={attributeLabels} roleNames={roleNames}/>
-     <PlayerMorale key={`${careerId}:${player.id}:${day}`} careerId={careerId} playerId={player.id} day={day}/>
+     <PlayerMorale key={`${careerId}:${player.id}:${day}`} careerId={careerId} playerId={player.id} day={day} roleHistory={player.roleMoraleHistory}/>
      {rankedHistory.length>0&&<details><summary>Histórico de scouting na Solo Queue</summary><RankedHistory history={rankedHistory}/></details>}
      {!!knownPerks.length&&<details><summary>Descrição dos traços conhecidos</summary><ul>{knownPerks.map(perk=><li key={perk.id}>{perk.name} · {perk.description}</li>)}</ul></details>}
      <details><summary>Influência dos traços em partidas</summary>
        {player.perkInfluences?.length?<ul>{player.perkInfluences.slice().reverse().map((effect,index)=><li key={`${effect.day}:${effect.perkId}:${index}`}>
-         {formatCareerDay(effect.day)} · {perkById.get(effect.perkId)?.name} · {effect.delta>0?'+':''}{effect.delta.toLocaleString('pt-BR')} {effect.metric==='strength'?'na força individual usada na partida':`${effect.metric==='morale'?'na moral':'na fadiga'} após ${effect.result==='win'?'vitória':'derrota'}`}
+         {formatCareerDay(effect.day)}{effect.opponent&&' · contra '+effect.opponent} · {perkById.get(effect.perkId)?.name} · {effect.delta>0?'+':''}{effect.delta.toLocaleString('pt-BR')} {effect.metric==='strength'?'na força individual usada na partida':`${effect.metric==='morale'?'na moral':'na fadiga'} após ${effect.result==='win'?'vitória':'derrota'}`}
        </li>)}</ul>:<p className="muted">Nenhum efeito de traço conhecido registrado em partidas.</p>}
      </details>
-     {!!player.perkHistory?.length&&<details><summary>Histórico de traços</summary><ul>{player.perkHistory.map(entry=><li key={entry.day+entry.id}>
+     {!!player.perkHistory?.length&&<details><summary>Histórico de traços</summary><ul>{player.perkHistory.map(entry=><li key={entry.day+entry.id+entry.action}>
        {formatCareerDay(entry.day)} · {entry.action==='acquired'?'Ganhou':entry.action==='intensified'?'Intensificou':'Perdeu'} {perkById.get(entry.id)?.name??entry.id}
      </li>)}</ul></details>}
-     {!!player.developmentHistory?.length&&<details><summary>Registros recentes de Overall</summary><ul>{player.developmentHistory.slice(-6).reverse().map(point=><li key={point.day}>{formatCareerDay(point.day)} · {point.overall.toLocaleString('pt-BR')}</li>)}</ul></details>}
+     {!!player.developmentHistory?.length&&<details><summary>Registros recentes de Overall</summary><ul>{player.developmentHistory.slice(-6).reverse().map(point=><li key={point.day}>{formatCareerDay(point.day)} · {point.role?roleNames[point.role]??point.role:'Função não registrada'} · {point.overall.toLocaleString('pt-BR')}</li>)}</ul></details>}
      <PlayerTimeline player={player} careerId={career?.id} day={day}/>
    </div>}
  </dialog>;
@@ -91,7 +95,7 @@ function PlayerTimeline({player,careerId,day}:{player:Player;careerId?:string;da
    return ()=>{active=false;};
  },[careerId,player.id,open,events]);
  const timeline=open?playerMilestones(player,events??[],day):[];
- return <details onToggle={event=>setOpen(event.currentTarget.open)}><summary>Linha do tempo do atleta</summary>
+ return <details onToggle={event=>setOpen(event.currentTarget.open)}><summary>Linha do tempo do atleta</summary>{open&&<p className="muted">Marcos preservados nos registros desta carreira. Períodos anteriores podem ter lacunas.</p>}
    {error&&<p role="alert">{error}</p>}
    {open&&careerId&&events===null&&!error&&<p role="status">Consultando histórico…</p>}
    {open&&!timeline.length&&(!careerId||events!==null)&&<p>Nenhum acontecimento registrado para este atleta.</p>}

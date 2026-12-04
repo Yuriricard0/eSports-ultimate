@@ -64,7 +64,7 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
     {team&&league&&<section className="central-panel">
       <h2>{team.name} · {league.name}</h2>
       <p>{league.season}{team.tier>0?' · Tier '+team.tier:''}{team.global_rank>0?' · VRS global #'+team.global_rank:''}</p>
-      <ClubDna players={teamPlayers} day={career?.day??1} reputation={club.reputation} academy={team.academy} hasAcademy={teams.some(item=>item.academy)}/>
+      <ClubDna careerId={career?.id} organization={club.id} players={teamPlayers} day={career?.day??1} reputation={club.reputation} academy={team.academy} hasAcademy={teams.some(item=>item.academy)}/>
       <p>Força estimada: {strength===null?'—':strength.toLocaleString('pt-BR')}</p>
       <ul className="world-roster">{teamPlayers.map(player=><li key={player.id}>
         <PlayerPortrait index={player.portraitIndex}/><div><strong>{player.nickname}</strong><small>{roleNames[player.role]}</small></div><b>OVR {Math.round(player.overall)}</b>

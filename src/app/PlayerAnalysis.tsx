@@ -14,12 +14,13 @@ export function PlayerAnalysis({player,players,day,attributeLabels,roleNames}:{
  const primary=useMemo(()=>mode?analyzeRoles(player.attributes,mode,player.role):null,[player,mode]);
  const analysis=useMemo(()=>selectedRole===player.role?primary:mode?analyzeRoles(player.attributes,mode,selectedRole):null,[player,mode,selectedRole,primary]);
  const reference=useMemo(()=>primary?attributeReference(player,players,primary.attributes.filter(row=>row.weight===4).map(row=>row.id)):null,[player,players,primary]);
- const trend=recentTrend(player.developmentHistory,player.overall,day);
+ const trend=recentTrend(player.developmentHistory,player.overall,day,player);
  const name=(key:string)=>attributeLabels[key]??key;
  return <section aria-label="Análise do atleta" className="player-analysis">
    <h3>Evolução recente</h3>
    {trend?<p><strong>{trend.label}</strong> · OVR {number(trend.previous.overall)} → {number(trend.current)} ({signed(trend.change)}) · {trend.days} dias, de {formatCareerDay(trend.previous.day)} a {formatCareerDay(day)}.</p>:
-     <p>Histórico insuficiente. A análise precisa de um Overall registrado entre 30 e 90 dias atrás.</p>}
+     <p>Histórico insuficiente. É preciso um registro comparável na mesma função e modalidade, de 30 a 90 dias atrás.</p>}
+   {trend&&<ol className="athlete-trend" aria-label="Overall permanente no período">{[trend.previous,...(player.developmentHistory??[]).filter(p=>p.day>trend.previous.day&&p.day<day&&p.mode===player.mode&&p.role===player.role),{day,overall:player.overall}].map(p=><li key={p.day}><time>{formatCareerDay(p.day)}</time><b>{number(p.overall)}</b></li>)}</ol>}
    {primary&&analysis&&reference?<>
      <h3>Adequação técnica</h3>
      <p>Função principal <strong>{roleNames[player.role]}</strong> · Melhor adequação <strong>{roleNames[primary.roles[0].role]}</strong> · <strong>{primary.versatility}</strong></p>
@@ -31,7 +32,7 @@ export function PlayerAnalysis({player,players,day,attributeLabels,roleNames}:{
      <p><strong>Fracos</strong> · {primary.weaknesses.map(row=>`${name(row.key)} (${number(row.value)})`).join(', ')||'Nenhum desvio negativo'}</p>
      <details><summary>Pesos e contribuições para o Overall</summary>
        <label>Função analisada<select value={selectedRole} onChange={event=>setRole(event.target.value)}>{primary.roles.map(row=><option key={row.role} value={row.role}>{roleNames[row.role]}</option>)}</select></label>
-       <p>Os atributos principais pesam 4 e os demais pesam 1. As contribuições somam <strong>{number(analysis.rating)} pontos de Overall</strong> antes do arredondamento das linhas.</p>
+       <p>Os atributos principais pesam 4 e os demais pesam 1. Cada contribuição é o valor do atributo multiplicado pelo seu peso e dividido pela soma dos pesos. Juntas, somam <strong>{number(analysis.rating)} pontos de Overall</strong> antes do arredondamento das linhas.</p>
        <div className="player-table"><table><thead><tr><th>Atributo</th><th>Valor</th><th>Peso</th><th>Contribuição (pts)</th></tr></thead><tbody>
          {analysis.attributes.map(row=><tr key={row.id}><th scope="row">{name(row.key)}{row.weight===4?' · Principal':''}</th><td>{number(row.value)}</td><td>{row.weight}</td><td>{number(row.contribution)}</td></tr>)}
        </tbody></table></div>

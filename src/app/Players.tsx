@@ -16,7 +16,7 @@ import {PlayerPortrait} from './PlayerPortrait';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
 import {attributeLabels,roleNames} from './player-labels';
 import {personalObjectiveNames} from '../game-core/player-identity';
-import {recentTrend} from '../game-core/player-analysis';
+import {getSoloQueue} from '../persistence/repository';
 import {RosterTools} from './RosterTools';
 import {athleteAge} from '../game-core/development';
 import {formatCareerDay} from '../game-core/calendar';
@@ -75,6 +75,15 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     listRankedWatch(career.id).then(value=>{if(active)setWatch(value);}).catch(reason=>{if(active)setWatchError(String(reason));});
     return()=>{active=false;};
   },[career,rankedView]);
+  const [solo,setSolo]=useState<Awaited<ReturnType<typeof getSoloQueue>>|null>(null);
+  const [soloError,setSoloError]=useState('');
+  useEffect(()=>{
+    if(!rankedView||watchOnly)return;
+    let active=true;setSolo(null);setSoloError('');
+    Promise.resolve().then(()=>getSoloQueue(career.id)).then(data=>{if(active)setSolo(data);}).catch(()=>{if(active)setSoloError('Não foi possível consultar as classificações semanais.');});
+    return ()=>{active=false;};
+  },[career.id,career.day,rankedView,watchOnly]);
+  const weekly=useMemo(()=>new Map(solo?.comparison?.climbers.map(row=>[row.id,row])),[solo]);
   const watchedIds=useMemo(()=>new Set(watch?.ids),[watch?.ids]);
   const [mode,setMode]=useViewPreference(scope+'mode',rankedView||view==='market'?career.mode:'');
   const [contractAction,setContractAction]=useState<{player:Player;action:'renew'|'sell'|'release'}|null>(null);
@@ -116,19 +125,19 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     const organization=player.organization ? organizations[player.organization] : '';
     if(query&&![player.nickname,player.name,roleNames[player.role],organization].join(' ').toLowerCase().includes(query))return false;
     if(!risingView)return true;
-    const trend=recentTrend(player.developmentHistory,player.overall,career.day);
-    if(!trend||trend.change<0.5)return false;
-    gains.set(player.id,trend.change);
+    const rise=weekly.get(player.id);
+    if(!rise||rise.mode!==player.mode)return false;
+    gains.set(player.id,rise.rise);
     return true;
   });
-  if(risingView)filtered.sort((a,b)=>gains.get(b.id)!-gains.get(a.id)!||b.overall-a.overall||b.birthDay-a.birthDay||a.id-b.id);
+  if(risingView)filtered.sort((a,b)=>gains.get(b.id)!-gains.get(a.id)!||weekly.get(a.id)!.position-weekly.get(b.id)!.position||a.id-b.id);
   else{
     const sortKeys=new Map(filtered.map(player=>[player.id,sortValue(player)]));
     const direction=ascending?1:-1;
     filtered.sort((a,b)=>direction*(sortKeys.get(a.id)!-sortKeys.get(b.id)!)||a.id-b.id);
   }
   return {filtered,gains};
-  },[players,byPlayer,view,career.mode,career.day,mode,rankedView,watchOnly,watchedIds,country,rankedOnly,role,availability,organizations,search,risingView,sort,ascending]);
+  },[players,byPlayer,view,career.mode,career.day,mode,rankedView,watchOnly,watchedIds,country,rankedOnly,role,availability,organizations,search,risingView,weekly,sort,ascending]);
   const rankById=useMemo(()=>{
   const rankById=new Map<number,number>();
   if(rankedView){
@@ -226,7 +235,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     </div>}
     {watchError&&rankedView&&<p role="alert">{watchError}</p>}
     {rankedView&&scouting?<>{profilePanel}<ScoutingReports players={players} history={watch?.history??[]} onPlayer={setProfile}/></>:<>
-    {rankedView&&!watchOnly&&<SoloQueueSeasons careerId={career.id} day={career.day} players={players} mode={mode} onPlayer={setProfile}/>}
+    {rankedView&&!watchOnly&&<SoloQueueSeasons data={solo} loadError={soloError} careerId={career.id} day={career.day} players={players} mode={mode} onPlayer={setProfile}/>}
     {view==='roster'&&<RosterTools career={career} players={players} contracts={contracts} roleNames={roleNames} attributeLabels={attributeLabels} onUpdated={onUpdated}/>}
     {view==='roster'&&importRegion&&<p>Vagas de importados nos titulares · {players.filter(player=>byPlayer.get(player.id)?.starter&&isMobaImport(player,importRegion)).length}/{regionalPolicies[importRegion].limit}</p>}
     {view==='roster'&&alerts.length>0&&<section className="panel" aria-label="Vencimentos contratuais">
@@ -258,7 +267,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
       {view==='players'&&<label className="compare-choice"><input type="checkbox" checked={rankedOnly}
         onChange={event=>{setRankedOnly(event.target.checked);setPage(0);}}/> Apenas jovens da ranked</label>}
       {rankedView&&!watchOnly&&<label className="compare-choice"><input type="checkbox" aria-label="Em ascensão" checked={rising} onChange={event=>{setRising(event.target.checked);setPage(0);}}/> Em ascensão</label>}
-      {!risingView&&<><select aria-label="Ordenar jogadores" value={sort} onChange={event=>{setSort(event.target.value);setPage(0);}}>
+      {risingView&&solo?.comparison&&<p>Classificações de {formatCareerDay(solo.comparison.from)} a {formatCareerDay(solo.comparison.to)}</p>}{!risingView&&<><select aria-label="Ordenar jogadores" value={sort} onChange={event=>{setSort(event.target.value);setPage(0);}}>
         {rankedView&&<option value="points">Pontos da ranked</option>}
         <option value="overall">Overall</option><option value="age">Idade</option>
         {view==='roster'&&<option value="salary">Salário</option>}
@@ -323,7 +332,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
             <RankedHistory history={watch?.history.filter(row=>row.player_id===player.id)??[]} currentPosition={watchOnly||!country?rankById.get(player.id):undefined}/>
           </details>}
           <span className="muted">{modalityLabel(player.mode)}</span><strong>OVR {Math.round(player.overall)}</strong>
-          {risingView&&<span>+{gains.get(player.id)!.toLocaleString('pt-BR')} OVR recente</span>}
+          {risingView&&<span>+{gains.get(player.id)!.toLocaleString('pt-BR')} posições · {weekly.get(player.id)?.consecutive?'Duas altas consecutivas':'Alta no último intervalo'}</span>}
           <span className="muted">{player.estimateLow!==null?`POT. ${player.estimateLow}–${player.estimateHigh}`:'POT. —'}</span>
           {view==='players'&&<label className="compare-choice">
             <input type="checkbox" aria-label={'Selecionar '+player.nickname+' para comparação'}
@@ -350,7 +359,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
             <button disabled={player.mode!==career.mode||player.onLoan||!!player.status||byPlayer.has(player.id)} onClick={()=>setOffer(player)}>{player.onLoan?'Em empréstimo':player.mode===career.mode?'Negociar':'Outra modalidade'}</button></div>}
         </article>;
       })}
-    {!marketRows.length&&<p>{risingView?'Nenhum atleta com histórico suficiente e ganho de pelo menos 0,5 Overall nos últimos 30 a 90 dias para estes filtros.':'Nenhum jogador encontrado.'}</p>}</div>
+    {!marketRows.length&&<p>{risingView?'Nenhuma subida registrada entre duas classificações da mesma temporada para estes filtros.':'Nenhum jogador encontrado.'}</p>}</div>
     <footer><button disabled={activePage===0} onClick={()=>setPage(activePage-1)}>← Anterior</button>
       <span>{marketRows.length} jogadores · Página {activePage+1}</span>
       <button disabled={(activePage+1)*pageSize>=marketRows.length} onClick={()=>setPage(activePage+1)}>Próxima →</button></footer>

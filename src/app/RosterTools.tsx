@@ -1,16 +1,34 @@
+import {competitionLineup} from '../game-core/competition-registration';
+import type {Competition} from '../game-core/competitions';
+import {isMobaImport,mobaImports,regionalPolicies} from '../game-core/moba-eligibility';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import type {Player,Contract} from '../game-core/recruitment';
 import {rosterDepth} from '../game-core/roster-depth';
 import type {FavoriteLineup} from '../game-core/lineup-favorites';
-import {createFavoriteLineup,listFavoriteLineups,updateFavoriteLineup} from '../persistence/repository';
+import {listCompetitions,createFavoriteLineup,listFavoriteLineups,updateFavoriteLineup} from '../persistence/repository';
 
 export function RosterTools({career,players,contracts,roleNames,attributeLabels,onUpdated}:{
  career:Career;players:Player[];contracts:Contract[];roleNames:Record<string,string>;attributeLabels:Record<string,string>;onUpdated:(career:Career)=>Promise<void>;
 }){
  const [depthOpen,setDepthOpen]=useState(false),[favoritesOpen,setFavoritesOpen]=useState(false);
  const [position,setPosition]=useState('');
- const depth=depthOpen?rosterDepth(players,contracts,career.mode==='FPS'?'FPS':'MOBA',career.day):[];
+ const [editions,setEditions]=useState<Competition[]>([]),[editionId,setEditionId]=useState('');
+ const [scheduleError,setScheduleError]=useState(false);
+ useEffect(()=>{if(!depthOpen)return;let active=true;setScheduleError(false);
+   listCompetitions(career.id,'latest').then(state=>{if(active)setEditions((state.seasons[0]?.editions??[]).filter(e=>!e.champion&&e.participants.some(t=>t.id==='career')));}).catch(()=>{if(active)setScheduleError(true);});
+   return ()=>{active=false;};
+ },[depthOpen,career.id,career.day]);
+ const edition=editions.find(e=>e.id===editionId);
+ const registration=edition&&competitionLineup(edition,players,contracts,career.day);
+ const pool=registration?.eligible??players;
+ const region=edition?.importRegion;
+ const eligible=region&&registration?pool.filter(player=>{
+   if(registration.lineup.some(slot=>slot.player.id===player.id))return true;
+   const others=registration.lineup.filter(slot=>slot.role!==player.role);
+   return mobaImports(others,region)+Number(isMobaImport(player,region))<=regionalPolicies[region].limit;
+ }):pool;
+ const depth=depthOpen?rosterDepth(eligible,contracts,edition?.mode??(career.mode==='FPS'?'FPS':'MOBA'),career.day):[];
  const selected=depth.find(row=>row.role===position)??depth[0];
  return <section className="panel roster-tools">
    <details onToggle={event=>setDepthOpen(event.currentTarget.open)}><summary>Profundidade do elenco e reservas</summary>
@@ -19,8 +37,8 @@ export function RosterTools({career,players,contracts,roleNames,attributeLabels,
        <div className="player-table"><table><thead><tr><th>Função</th><th>Titulares</th><th>Reservas</th><th>Melhor reserva</th><th>Cobertura</th></tr></thead><tbody>
          {depth.map(row=><tr key={row.role}><th scope="row">{roleNames[row.role]}</th><td>{row.starters.length}</td><td>{row.reserves.length}</td><td>{row.reserves[0]?.player.nickname??'—'}</td><td>{row.label}</td></tr>)}
        </tbody></table></div>
-       <label>Consultar reservas por função<select value={selected.role} onChange={event=>setPosition(event.target.value)}>{depth.map(row=><option key={row.role} value={row.role}>{roleNames[row.role]}</option>)}</select></label>
-       <p className="muted">Ranking por Overall da função. Em empate, menor fadiga e maior moral têm prioridade.</p>
+       <label>Inscrição em competição<select value={edition?.id??''} onChange={e=>setEditionId(e.target.value)}><option value="">Elenco principal</option>{editions.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>{scheduleError&&<p role="status">Inscrições indisponíveis. Exibindo cobertura do elenco.</p>}<label>Consultar reservas por função<select value={selected.role} onChange={event=>setPosition(event.target.value)}>{depth.map(row=><option key={row.role} value={row.role}>{roleNames[row.role]}</option>)}</select></label>
+       <p className="muted">Cobertura do elenco para esta função. A inscrição na competição é conferida na escalação oficial. Ranking por Overall da função. Em empate, menor fadiga e maior moral têm prioridade.</p>
        {!selected.reserves.length?<p>Nenhum reserva elegível.</p>:<ul>{selected.reserves.map(({player,rating,condition})=><li key={player.id}>
          <strong>{player.nickname}</strong> · OVR {rating.toFixed(1)} · moral {Math.round(condition.morale)} · fadiga {Math.round(condition.fatigue)}
          <small> · {selected.principal.map(key=>`${attributeLabels[key]??key} ${Math.round(player.attributes[`${player.mode.toLowerCase()}_${key}`])}`).join(' · ')}</small>

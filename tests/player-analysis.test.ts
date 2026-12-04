@@ -51,3 +51,11 @@ test('registra o Overall estável só quando falta uma observação recente',()=
  assert.deepEqual(observeOverall(first,91).developmentHistory,[{day:31,overall:65},{day:91,overall:65}]);
  assert.equal(observeOverall({...player,status:'retired'},31).developmentHistory,undefined);
 });
+
+test('mudança de função interrompe a série e um registro antigo sem função fica sem tendência',()=>{
+ const basis={mode:'MOBA',role:'top'};
+ const points=[{day:1,overall:48,...basis},{day:31,overall:80,mode:'MOBA',role:'mid'},{day:61,overall:50,...basis}];
+ assert.equal(recentTrend(points,50,65,basis),null);
+ assert.equal(recentTrend(points,52,95,basis)?.change,2);
+ assert.equal(recentTrend([{day:31,overall:45}],52,80,basis),null);
+});

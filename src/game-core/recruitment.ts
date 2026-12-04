@@ -29,6 +29,7 @@ export type Player = {
   attributes: Record<string,number>;
   history?: {day:number;description:string}[];
   personality?:Personality;
+  roleMoraleHistory?:{day:number;delta:number;played:number;available:number}[];
   personalObjective?:PersonalObjective;
   perkInfluences?:PerkInfluence[];
   temperament?:Temperament;

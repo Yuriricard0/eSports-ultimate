@@ -17,11 +17,12 @@ test('objetivo usa o perfil observado e permanece após mudança de clube e idad
 });
 
 test('histórico registra apenas efeitos aplicados em partidas e protege o perk oculto',()=>{
- const result={day:1,mode:'MOBA',winner:0,durationMinutes:25,stats:[{playerId:7,team:0,role:'top'}]} as MatchResult;
+ const result={day:1,mode:'MOBA',teams:[{name:'Aurora'},{name:'Orion'}],winner:0,durationMinutes:25,stats:[{playerId:7,team:0,role:'top'}]} as MatchResult;
  const withPerks={...athlete,perks:[{id:'natural_leader',known:true,intensity:1},{id:'hypercompetitive',known:false,intensity:1},
    {id:'cold_blood',known:true,intensity:1}]};
  const [played,reserve]=applyMatchConditions([withPerks,{...withPerks,id:8}],result);
- assert.equal(reserve.perkInfluences,undefined);
+ assert.equal(reserve.perkInfluences,undefined);assert.equal(played.perkInfluences?.[0].opponent,'Orion');
+ assert.deepEqual(played.condition,applyMatchConditions([withPerks],result,false)[0].condition);
  assert.deepEqual(played.perkInfluences?.map(effect=>effect.perkId),['natural_leader','hypercompetitive','cold_blood']);
  assert.deepEqual(publicPerkInfluences(played.perkInfluences,withPerks.perks.filter(perk=>perk.known)).map(effect=>effect.perkId),['natural_leader','cold_blood']);
  const [capped]=applyMatchConditions([{...withPerks,condition:{morale:100,form:50,fatigue:0,day:1}}],result);

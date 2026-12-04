@@ -59,7 +59,7 @@ import {migrateZeroSigningBonus} from '../game-core/contract-migration';
 const webVersion=11;
 function publicPlayer({ceiling:_,temperament:__,perkEvents:___,perkInfluences,...player}:Player,discovered:boolean){
  const perks=publicTraits(player.perks??[],discovered);
- return {...player,perks,perkInfluences:publicPerkInfluences(perkInfluences,perks),
+ return {...player,perks,roleMoraleHistory:discovered?player.roleMoraleHistory:undefined,perkInfluences:publicPerkInfluences(perkInfluences,perks),
    perkHistory:discovered?player.perkHistory:player.perkHistory?.filter(event=>perks.some(perk=>perk.id===event.id))};
 }
 const careerQuery=`SELECT careers.*, w.config, (SELECT config FROM web_uniforms u WHERE u.career_id=careers.id AND u.variant='home') AS uniformHome,
@@ -606,8 +606,8 @@ async function handleRequest(event:MessageEvent){
  const source=stored?JSON.parse(String(stored.players)) as Player[]:await loadPlayers();
  const day=Number(db.selectValue('SELECT day FROM careers WHERE id=?',[input]));
  let players=stored?.version===generationVersion?source:addRankedProspects(addWorldTraits(source,seed),seed,day);
- if(stored?.version!==generationVersion||players.some(player=>!player.personalObjective)){
-   players=players.map(player=>withPersonalObjective(player,day));
+ if(stored?.version!==generationVersion){
+   if(!stored)players=players.map(player=>withPersonalObjective(player,day));
    db.exec({sql:'INSERT INTO web_career_world VALUES(?,?,?,?) ON CONFLICT(career_id) DO UPDATE SET version=excluded.version,players=excluded.players',
      bind:[input,seed,generationVersion,JSON.stringify(players)]});
  }
@@ -1251,6 +1251,7 @@ async function handleRequest(event:MessageEvent){
    };
    const trainingPlans=new Map([...new Set([...legacy,...contracts.map(c=>c.player_id)])].map(id=>[id,plansFor(id)]));
    const noTraining:TrainingPlan[]=[];
+   players=players.map(player=>withPersonalObjective(player,from+1));
    const annual=seasonBoundaries(from,to);
    const anniversary=nextAnniversary(advancingCareer.foundedDay,from+1);
    if(anniversary&&anniversary.day<=to)recordNews(run,read,input.careerId,{id:'anniversary:'+anniversary.day,day:anniversary.day,category:'Organizações',kind:'confirmed',channel:'public',organizationId:'career',origin:'anniversary',title:advancingCareer.name+' celebra '+anniversary.age+(anniversary.age===1?' ano':' anos'),summary:'Aniversário de fundação da organização.'});
@@ -1310,7 +1311,10 @@ async function handleRequest(event:MessageEvent){
            const changed=expectationDelta(expectation.squad_role as SquadRole,participation,!!training.get(athlete.id)?.academy,objective);
            if(changed){
              const condition=playerCondition(athlete,day);
-             indexed.set(athlete.id,{...athlete,condition:{...condition,day,morale:Math.max(0,Math.min(100,condition.morale+changed))}});
+             const morale=Math.max(0,Math.min(100,condition.morale+changed));
+             const delta=morale-condition.morale;
+             const history=athlete.roleMoraleHistory??[];
+             indexed.set(athlete.id,{...athlete,condition:{...condition,day,morale},roleMoraleHistory:delta?[...history,{day,delta,played:participation.played,available:participation.available}].slice(-8):history});
            }
          }
          const previous=read('SELECT day,state FROM web_renewal_requests WHERE career_id=? AND player_id=? AND start_day=? ORDER BY day DESC LIMIT 1',key);
@@ -1473,12 +1477,15 @@ async function handleRequest(event:MessageEvent){
    usage:marketUsage(seasons,current.day,players)};
  }else if(action==='ranked-watch'){
  result=rankedWatch(input);
+ }else if(action==='club-plan'){
+ const row=read('SELECT data FROM web_ai_management WHERE career_id=? AND organization=?',[input.careerId,input.organization]);
+ result=row?JSON.parse(String(row.data)):null;
  }else if(action==='solo-queue'){
  const seasons=all("SELECT start_day,end_day,final<>'' closed FROM web_solo_seasons WHERE career_id=? ORDER BY start_day DESC",[input]);
- const weeks=seasons.length?all('SELECT day,standings FROM web_solo_weeks WHERE career_id=? AND day>=? ORDER BY day DESC LIMIT 2',[input,Number(seasons[0].start_day)]):[];
+ const weeks=seasons.length?all('SELECT day,standings FROM web_solo_weeks WHERE career_id=? AND day>=? ORDER BY day DESC LIMIT 3',[input,Number(seasons[0].start_day)]):[];
  result={seasons:seasons.map(row=>({...row,closed:!!row.closed})),
-   comparison:weeks.length===2?{from:Number(weeks[1].day),to:Number(weeks[0].day),
-     climbers:weeklyClimbers(JSON.parse(String(weeks[1].standings)) as WeeklyRankings,JSON.parse(String(weeks[0].standings)) as WeeklyRankings)}:null};
+   comparison:weeks.length>=2?{from:Number(weeks[1].day),to:Number(weeks[0].day),
+     climbers:weeklyClimbers(JSON.parse(String(weeks[1].standings)) as WeeklyRankings,JSON.parse(String(weeks[0].standings)) as WeeklyRankings,weeks[2]?JSON.parse(String(weeks[2].standings)):undefined)}:null};
  }else if(action==='solo-final'){
  const archive=read("SELECT final FROM web_solo_seasons WHERE career_id=? AND start_day=? AND final<>''",[input.careerId,input.startDay]);
  if(!archive)throw Error('A temporada ainda não possui classificação final.');

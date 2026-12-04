@@ -46,13 +46,15 @@ export function observeOverall(player:Player,day:number):Player{
  if(player.status==='retired'||!Number.isFinite(player.overall)||player.overall<1||player.overall>100)return player;
  const history=player.developmentHistory??[];
  const latest=history.at(-1);
- if(latest&&day-latest.day<60)return player;
- return {...player,developmentHistory:[...history,{day,overall:Math.round(player.overall*100)/100}].slice(-24)};
+ if(latest&&day-latest.day<60&&latest.role===player.role&&latest.mode===player.mode)return player;
+ return {...player,developmentHistory:[...history,{day,overall:Math.round(player.overall*100)/100,...(player.role&&player.mode?{role:player.role,mode:player.mode}:{})}].slice(-24)};
 }
 
-export function recentTrend(history:DevelopmentPoint[]|undefined,current:number,day:number){
+export function recentTrend(history:DevelopmentPoint[]|undefined,current:number,day:number,basis?:{role:string;mode:string}){
  if(!Number.isFinite(current)||current<1||current>100)return null;
- const previous=history?.filter(point=>point.day>=day-90&&point.day<=day-30&&Number.isFinite(point.overall)&&point.overall>=1&&point.overall<=100)
+ const ordered=(history??[]).filter(point=>point.day<=day).slice().sort((a,b)=>a.day-b.day);
+ const boundary=basis?ordered.reduce((last,p,i)=>p.role!==basis.role||p.mode!==basis.mode?i:last,-1):-1;
+ const previous=ordered.slice(boundary+1).filter(point=>point.day>=day-90&&point.day<=day-30&&Number.isFinite(point.overall)&&point.overall>=1&&point.overall<=100)
    .reduce<DevelopmentPoint|undefined>((earliest,point)=>!earliest||point.day<earliest.day?point:earliest,undefined);
  if(!previous)return null;
  const change=Math.round((current-previous.overall)*100)/100;

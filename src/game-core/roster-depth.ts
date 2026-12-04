@@ -6,7 +6,7 @@ export function rosterDepth(players:Player[],contracts:Contract[],mode:Mode,day:
  const index=new Map(players.map(player=>[player.id,player]));
  const eligible=contracts.flatMap(contract=>{
    const player=index.get(contract.player_id);
-   return !contract.academy&&player?.mode===mode&&!player.status?[{contract,player}]:[];
+   return (contract.end_day===0||contract.end_day>=day)&&contract.start_day<=day&&!contract.academy&&player?.mode===mode&&!player.status?[{contract,player}]:[];
  });
  return roles[mode].map(role=>{
    const candidates=eligible.filter(entry=>entry.player.role===role).flatMap(entry=>{

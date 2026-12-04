@@ -1,3 +1,4 @@
+import {modalityLabel} from './modalities.ts';
 import type {Player} from './recruitment.ts';
 import type {Season} from './competitions.ts';
 import type {MatchResult} from './matches.ts';
@@ -15,7 +16,11 @@ export function competitionMilestones(seasons:Season[],id:number):PlayerMileston
      const series=fixture.result;
      if(!series?.maps.some(map=>participated(map,id)))return [];
      const mvp=series.maps.some(map=>map.mvp===id);
-     return [{id:`fixture:${fixture.id}`,day:series.completedDay,kind:'Partida' as const,text:`Série na competição ${edition.name}${mvp?' · MVP de mapa':''}`}];
+     const map=series.maps.find(map=>participated(map,id));
+     const side=map?.stats.find(stat=>stat.playerId===id)?.team;
+     const team=side!==undefined?map?.teams[side].name:undefined;
+     const context=[edition.mode&&modalityLabel(edition.mode),team].filter(Boolean).join(' · ');
+     return [{id:`fixture:${fixture.id}`,day:series.completedDay,kind:'Partida' as const,text:`Série na competição ${edition.name}${context?' · '+context:''}${mvp?' · MVP de mapa':''}`}];
    });
    const final=edition.fixtures.find(fixture=>fixture.phase==='final')?.result;
    if(edition.champion&&final?.maps.some(map=>participated(map,id,edition.champion!))){
@@ -30,6 +35,7 @@ export function playerMilestones(player:Player,events:PlayerMilestone[],day:numb
  let baseline=development[0];
  const growth:PlayerMilestone[]=[];
  for(const point of development.slice(1)){
+   if(point.role!==baseline.role||point.mode!==baseline.mode){baseline=point;continue;}
    if(Math.abs(point.overall-baseline.overall)<0.5)continue;
    growth.push({day:point.day,kind:'Evolução',text:`Overall de ${baseline.overall.toLocaleString('pt-BR')} para ${point.overall.toLocaleString('pt-BR')}`});
    baseline=point;
@@ -40,5 +46,5 @@ export function playerMilestones(player:Player,events:PlayerMilestone[],day:numb
    const key=entry.id??`${entry.day}:${entry.kind}:${entry.text}`;
    if(entry.day>day||seen.has(key))return false;
    seen.add(key);return true;
- }).sort((a,b)=>b.day-a.day);
+ }).sort((a,b)=>b.day-a.day||(a.id??a.text).localeCompare(b.id??b.text));
 }

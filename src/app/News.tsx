@@ -97,7 +97,7 @@ function NewsReader({item,onClose,onRead,...props}:NewsProps&{item:NewsItem|null
        {!item.content&&<p className="muted">Arquivo da carreira · Este registro contém as informações preservadas do acontecimento.</p>}
        <p className="news-source">Origem: {item.origin?({contract:'Contratação confirmada',departure:'Saída de elenco',renewal:'Renovação confirmada',expiry:'Fim de contrato',ai:'Mercado do cenário',series:'Resultado oficial',round:'Resultados oficiais',champion:'Título oficial',organization:'Infraestrutura',retirement:'Aposentadoria'}[item.origin]??'Registro da simulação'):'Arquivo da carreira'}</p>
        <div className="news-actions" aria-label="Entidades relacionadas">
-         {player&&<button onClick={()=>props.onPlayer(player.id)}>Perfil atual de {player.nickname} →</button>}
+         {player&&<button onClick={()=>{onClose();props.onPlayer(player.id);}}>Perfil atual de {player.nickname} →</button>}
          {orgIds.map(id=>id==='career'?<button key={id} onClick={()=>props.onNavigate('dashboard')}>Minha organização →</button>:props.catalog?.organizations.some(org=>org.id===id)?<button key={id} onClick={()=>props.onNavigate('organization:'+id)}>{props.catalog.organizations.find(org=>org.id===id)!.name} →</button>:null)}
          {destinations?.id===item.id&&destinations.competition&&<button onClick={()=>props.onNavigate('competition:'+item.season+':'+item.competitionId)}>Ver competição →</button>}
          {destinations?.id===item.id&&destinations.fixture&&<button onClick={()=>props.onFixture(item.fixtureId!)}>Ver confronto →</button>}

@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS web_solo_weeks(
 );`;
 export type RankedStanding=[id:number,position:number,points:number];
 export type SoloSeason={start_day:number;end_day:number;closed:boolean};
-export type WeeklyClimber={id:number;mode:string;position:number;rise:number};
+export type WeeklyClimber={id:number;mode:string;position:number;rise:number;consecutive?:boolean};
 export type WeeklyRankings=Record<string,RankedStanding[]>;
 
 export function soloStandings(players:Player[]):WeeklyRankings{
@@ -35,12 +35,13 @@ export function resetSoloPoints(players:Player[]){
  });
 }
 
-export function weeklyClimbers(previous:WeeklyRankings,current:WeeklyRankings):WeeklyClimber[]{
+export function weeklyClimbers(previous:WeeklyRankings,current:WeeklyRankings,first?:WeeklyRankings):WeeklyClimber[]{
  return Object.entries(current).flatMap(([mode,standings])=>{
+   const baseline=new Map((first?.[mode]??[]).map(([id,position])=>[id,position]));
    const older=new Map((previous[mode]??[]).map(([id,position])=>[id,position]));
    return standings.flatMap(([id,position])=>{
      const earlier=older.get(id);
-     return earlier!==undefined&&earlier>position?[{id,mode,position,rise:earlier-position}]:[];
+     return earlier!==undefined&&earlier>position?[{id,mode,position,rise:earlier-position,...((baseline.get(id)??0)>earlier?{consecutive:true}:{})}]:[];
    });
  }).sort((a,b)=>b.rise-a.rise||a.position-b.position||a.id-b.id);
 }

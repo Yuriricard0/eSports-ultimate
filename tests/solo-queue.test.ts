@@ -46,3 +46,8 @@ test('virada arquiva o ranking anterior uma vez, ajusta só os pontos e mantém 
    assert.equal((await request('ranked-watch','restored')).history.length,observations.length);
  }finally{db.close();}
 });
+
+test('duas altas exigem melhora individual nas três classificações disponíveis',()=>{
+ const [a,b]=weeklyClimbers({FPS:[[1,4,100],[2,5,90]]},{FPS:[[1,2,150],[2,3,125]]},{FPS:[[1,8,80],[2,4,95]]});
+ assert.equal(a.consecutive,true);assert.equal(b.consecutive,undefined);
+});
