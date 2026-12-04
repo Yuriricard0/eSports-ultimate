@@ -283,7 +283,7 @@ test('Central conta apenas decisões disponíveis no dia da carreira',async()=>{
  },[],'CareerDashboard',{career:{id:'a',mode:'MOBA',day:10},players:[],contracts:[],navigate:(screen:string)=>destinations.push(screen)});
  app.render();await app.flush();
  assert.match(app.text(),/3\s+decisões pendentes/);
- app.button('Negociações').props.onClick();
+ app.button('Negociações (').props.onClick();
  assert.deepEqual(destinations,['market']);
 });
 
