@@ -16,7 +16,7 @@ import type {CompetitionConfig,Season} from '../game-core/competitions';
 import type {CashCategory,FacilityKind} from '../game-core/finance';
 import type {NewsFilter,NewsPage} from '../game-core/news';
 import type {Inbox,InterviewTone,NewsDigest} from '../game-core/news-communications';
-import {trackSave} from '../game-core/save-status';
+import {saveActions,trackSave} from '../game-core/save-status';
 import type {FavoriteLineup} from '../game-core/lineup-favorites';
 import type {PlayerMilestone} from '../game-core/player-milestones';
 import type {ContractAlert,RenewalRequest,SquadRole} from '../game-core/contract-expectations';
@@ -44,11 +44,6 @@ export async function initialize(){
  }).catch(reject);
  });
 }
-const saveActions=new Set(['delete','create','import','create-point','restore-point','identity','uniform','rename','starter','prepare-match','play-match','cancel-match',
- 'start-season','competition-config','enroll-competition','play-competition','sponsor-accept','sponsor-reject','facility-upgrade','equipment-buy','equipment-assign','assign-academy',
- 'set-training','submit-offer','confirm-offer','cancel-offer','renew-contract','decline-renewal','depart-player','advance',
- 'lineup-favorite-create','lineup-favorite-rename','lineup-favorite-delete','lineup-favorite-apply','create-loan','start-tryout','dismiss-tryout','youth-coach',
- 'training-model-save','training-model-rename','training-model-delete','training-week-apply','training-event-plan','training-event-complete','training-event-cancel','travel-policy','travel-book','news-interview']);
 function request<T>(action:string,input?:unknown):Promise<T>{
  const send=()=>new Promise<T>((resolve,reject)=>{
  if(storageFailure){reject(storageFailure);return;}
@@ -72,7 +67,7 @@ export const listRelatedNews=(careerId:string,newsId:string)=>
  request<ReturnType<typeof import('../game-core/news').relatedNews>>('news-related',{careerId,newsId});
 export const listNewsRivalries=(careerId:string)=>
  request<import('../game-core/news-stories').Rivalry[]>('news-rivalries',{careerId});
-export const saveSocialLimit=(careerId:string,limit:number)=>trackSave(()=>request<boolean>('social-limit',{careerId,limit}));
+export const saveSocialLimit=(careerId:string,limit:number)=>request<boolean>('social-limit',{careerId,limit});
 export const removeCareer=(id:string)=>request<Career[]>('delete',id);
 export const createCareer=(input:unknown)=>request<Career>('create',input);
 export const exportCareers=()=>request<Uint8Array>('export');
@@ -114,7 +109,7 @@ export const saveTrainingModel=(careerId:string,name:string,slots:TrainingSlot[]
 export const updateTrainingModel=(careerId:string,id:string,action:'rename'|'delete',name?:string)=>request<boolean>('training-model-'+action,{careerId,id,name});
 export const applyTrainingModel=(careerId:string,modelId:string,start:number)=>request<boolean>('training-week-apply',{careerId,modelId,start});
 export const listRankedPlayerHistory=(careerId:string,playerId:number)=>request<RankedObservation[]>('ranked-player-history',{careerId,playerId});
-export const setRankedWatch=(careerId:string,playerId:number,tracked:boolean)=>trackSave(()=>request<RankedWatch>('set-ranked-watch',{careerId,playerId,tracked}));
+export const setRankedWatch=(careerId:string,playerId:number,tracked:boolean)=>request<RankedWatch>('set-ranked-watch',{careerId,playerId,tracked});
 export const setStarter=(careerId:string,playerId:number)=>request<boolean>('starter',{careerId,playerId});
 export const listFavoriteLineups=(careerId:string)=>request<FavoriteLineup[]>('lineup-favorites',careerId);
 export const createFavoriteLineup=(careerId:string,name:string)=>request<boolean>('lineup-favorite-create',{careerId,name});
@@ -181,8 +176,8 @@ export const advanceDays=(careerId:string,expectedDay:number,days:number)=>
 
 export const listIncomingApproaches=(careerId:string)=>request<import('../game-core/market-interest').Approach[]>('incoming-approaches',careerId);
 export const listIncomingApproachHistory=(careerId:string)=>request<import('../game-core/market-interest').Approach[]>('incoming-approach-history',careerId);
-export const declineApproach=(careerId:string,playerId:number,team:string,offerDay?:number)=>trackSave(()=>request<boolean>('decline-approach',{careerId,playerId,team,offerDay}));
+export const declineApproach=(careerId:string,playerId:number,team:string,offerDay?:number)=>request<boolean>('decline-approach',{careerId,playerId,team,offerDay});
 
 export const loadMarketOverview=(careerId:string)=>request<{targets:number[];usage:Array<[number,import('../game-core/market-overview').MarketUsage]>}>('market-overview',careerId);
-export const setMarketTarget=(careerId:string,playerId:number,tracked:boolean)=>trackSave(()=>request<number[]>('market-target',{careerId,playerId,tracked}));
+export const setMarketTarget=(careerId:string,playerId:number,tracked:boolean)=>request<number[]>('market-target',{careerId,playerId,tracked});
 import type {TravelPolicy,TravelRecord,Trip} from '../game-core/operations';

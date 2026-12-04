@@ -15,7 +15,7 @@ test('cancelar a exclusão preserva a carreira e Continuar volta à Central',asy
  app.button('ULTIMATE').props.onClick();app.render();
  app.button('Continuar').props.onClick();await app.flush();
  assert.equal(app.component('CareerDashboard').props.career.id,career.id);
- assert.match(app.text(),/Versão anterior/);
+ assert.match(app.text(),/Versão não registrada/);
  app.component('CareerDashboard').props.navigate('roster');app.render();app.button('Consultar jogadores').props.onClick();app.render();
  assert.ok(app.component('Players'));
  app.button('Central da Carreira').props.onClick();app.render();
@@ -23,7 +23,7 @@ test('cancelar a exclusão preserva a carreira e Continuar volta à Central',asy
 });
 
 test('Continuar recupera a última carreira após reabrir e usa a mais recente se ela foi excluída',async()=>{
- const newer={id:'new',name:'Nova',code:'NOV',country:'BR',mode:'FPS',difficulty:'Normal',balance:25000000,color:'#ef123b',symbol:'animals_wolf',created:'2026-11-23',day:1,createdVersion:'1.1.0'};
+ const newer={id:'new',name:'Nova',code:'NOV',country:'BR',mode:'FPS',difficulty:'Normal',balance:25000000,color:'#ef123b',symbol:'animals_wolf',created:'2026-11-23',day:1,createdVersion:'1.0.0',lastGameVersion:'v1.1.0'};
  const older={...newer,id:'old',name:'Antiga',created:'2026-10-01',createdVersion:undefined};
  let saves=[newer,older];
  const storage=new Map<string,string>();

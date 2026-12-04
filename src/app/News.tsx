@@ -1,6 +1,6 @@
 import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useRef,useState} from 'react';
-import {useViewPreference} from './view-preferences';
+import {useViewPreference,useListScroll} from './view-preferences';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
 import type {WorldCatalog} from '../game-core/world';
@@ -255,17 +255,22 @@ export function NewsPageView(props:NewsProps&{initialMessages?:boolean;initialAr
  const [mode,setMode]=useViewPreference(`${props.career.id}:news:mode`,'');
  const [organizationId,setOrganizationId]=useViewPreference(`${props.career.id}:news:organization`,'');
  const [kind,setKind]=useViewPreference<NewsKind|''>(`${props.career.id}:news:kind`,'');
- const [scope,setScope]=useState(false),[channel,setChannel]=useState<'public'|'messages'|'social'>(props.initialMessages?'messages':'public');
- const [archive,setArchive]=useState(false);
+ const context=props.career.id+(props.initialMessages?':inbox':':news');
+ const [scope,setScope]=useViewPreference(context+':scope',false),[channel,setChannel]=useViewPreference<'public'|'messages'|'social'>(context+':channel',props.initialMessages?'messages':'public');
+ const [archive,setArchive]=useViewPreference(context+':archive',false);
+ const [order,setOrder]=useViewPreference(context+':order','recent');
  const [socialRefresh,setSocialRefresh]=useState(0),[changingLimit,setChangingLimit]=useState(false);
- const [page,setPage]=useState(0),[selected,setSelected]=useState<NewsItem|null>(props.initialArticle??null);
+ const [page,setPage]=useViewPreference(context+':page',0),[selected,setSelected]=useState<NewsItem|null>(props.initialArticle??null);
  const [news,setNews]=useState<NewsPage|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
    let active=true;setError('');setLoading(true);
-   const timer=setTimeout(()=>{listCareerNews(props.career.id,{category,query,mode,organizationId,kind:kind||undefined,page,pageSize:20,channel,retrospectives:archive,scope:scope?'world':undefined,includeHighlights:page===0&&channel==='public'&&!archive&&!category&&!query&&!mode&&!organizationId&&!scope&&!kind}).then(rows=>{if(active){setNews(rows);setLoading(false);}}).catch(reason=>{if(active){setError(String(reason));setLoading(false);}});},180);
+   const timer=setTimeout(()=>{listCareerNews(props.career.id,{category,query,mode,organizationId,kind:kind||undefined,page,pageSize:20,order:order==='relevance'?'relevance':undefined,channel,retrospectives:archive,scope:scope?'world':undefined,includeHighlights:page===0&&channel==='public'&&!archive&&!category&&!query&&!mode&&!organizationId&&!scope&&!kind}).then(rows=>{if(active){const last=Math.max(0,Math.ceil(rows.total/20)-1);if(page>last)setPage(last);
+     if(organizationId&&organizationId!=='career'&&!rows.available.organizations.includes(organizationId))setOrganizationId('');
+     setNews(rows);setLoading(false);}}).catch(reason=>{if(active){setError(String(reason));setLoading(false);}});},180);
    return()=>{active=false;clearTimeout(timer);};
- },[props.career,category,query,mode,organizationId,kind,page,channel,scope,socialRefresh,archive]);
+ },[props.career,category,query,mode,organizationId,kind,page,channel,scope,socialRefresh,archive,order]);
  const reset=()=>{setCategory('');setQuery('');setMode('');setOrganizationId('');setKind('');setScope(false);setPage(0);};
+ useListScroll(context+':scroll',!!news&&!loading);
  const available=news?.available;
  const hasFilters=!!(category||query||mode||organizationId||scope||kind);
  const featured=page===0&&channel==='public'&&!archive&&!hasFilters?news?.highlights??[]:[];
@@ -302,9 +307,10 @@ export function NewsPageView(props:NewsProps&{initialMessages?:boolean;initialAr
    </div>
    <div className="news-filters"><label>Pesquisar<input type="search" placeholder="Buscar título e conteúdo…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>
      {channel==='public'&&<label>Tipo de publicação<select value={kind} onChange={e=>{setKind(e.target.value as NewsKind|'');setPage(0);}}><option value="">Todos os tipos</option>{Object.entries(newsKinds).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
-     <label>Modalidade<select value={mode} onChange={e=>{setMode(e.target.value);setPage(0);}}><option value="">Todas as modalidades</option>{[...new Set([...(available?.modes??[]),...(mode?[mode]:[])])].map(value=><option key={value} value={value}>{modalityLabel(value)}</option>)}</select></label>
-     <label>Organização<select value={organizationId} onChange={e=>{setOrganizationId(e.target.value);setScope(false);setPage(0);}}><option value="">Todas as organizações</option>{[...new Set([...(available?.organizations??[]),...(organizationId?[organizationId]:[])])].map(id=><option key={id} value={id}>{id==='career'?props.career.name:props.catalog?.organizations.find(org=>org.id===id)?.name??id}</option>)}</select></label>
-     {hasFilters&&<button onClick={reset}>Limpar filtros</button>}
+     <label>Modalidade<select aria-label="Filtrar notícias por modalidade" value={mode} onChange={e=>{setMode(e.target.value);setPage(0);}}><option value="">Todas as modalidades</option>{[...new Set([...(available?.modes??[]),...(mode?[mode]:[])])].map(value=><option key={value} value={value}>{modalityLabel(value)}</option>)}</select></label>
+     <label>Organização<select aria-label="Filtrar notícias por organização" value={organizationId} onChange={e=>{setOrganizationId(e.target.value);setScope(false);setPage(0);}}><option value="">Todas as organizações</option>{[...new Set([...(available?.organizations??[]),...(organizationId?[organizationId]:[])])].map(id=><option key={id} value={id}>{id==='career'?props.career.name:props.catalog?.organizations.find(org=>org.id===id)?.name??id}</option>)}</select></label>
+     <label>Ordenar por<select aria-label="Ordenação das notícias" value={order} onChange={e=>{setOrder(e.target.value);setPage(0);}}><option value="recent">Mais recentes</option><option value="relevance">Relevância</option></select></label>
+     {hasFilters&&<div className="active-news-filters"><span>Filtros ativos</span><strong>{[category&&categoryName(category),mode&&modalityLabel(mode),organizationId&&(organizationId==='career'?props.career.name:props.catalog?.organizations.find(org=>org.id===organizationId)?.name??organizationId),scope&&'Mundo competitivo',kind&&newsKinds[kind],query].filter(Boolean).join(' · ')}</strong><button onClick={reset}>Limpar filtros</button></div>}
    </div>
    {loading&&<p role="status">Carregando acontecimentos…</p>}{error&&<p role="alert">{error}</p>}
    {!loading&&!error&&news&&<div aria-live="polite">

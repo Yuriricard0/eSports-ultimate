@@ -13,8 +13,10 @@ export function EmblemDownload({identity,code}:{identity:Identity;code:string}){
    try{
      const {toBlob}=await import('html-to-image');
      await document.fonts.ready;
-     const file=await toBlob(emblem,{pixelRatio:3});
-     if(!file)throw Error('Não foi possível gerar o PNG.');
+     if(identity.png&&!emblem.querySelector('.uploaded-emblem'))throw Error('O escudo importado não carregou. Confira o arquivo salvo.');
+     await Promise.all(Array.from(emblem.querySelectorAll('img'),image=>image.decode()));
+     const file=await toBlob(emblem,{pixelRatio:4});
+     if(!file?.size||file.type!=='image/png')throw Error('Não foi possível gerar o PNG.');
      const url=URL.createObjectURL(file);
      const link=document.createElement('a');
      link.href=url;

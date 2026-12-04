@@ -312,3 +312,21 @@ test('Central avança e volta entre grupos de notícias públicas',async()=>{
  panel.control('Notícias anteriores').props.onClick();panel.render();
  assert.match(panel.text(),/1\s+\/\s+2/);
 });
+
+test('portal restaura os filtros combinados e a ordem ao retornar e permite limpar a seleção',async()=>{
+ const calls:any[]=[];
+ const app=appHarness({listCareerNews:async(_id:string,filters:any)=>{
+   calls.push(filters);return {total:0,items:[],available:{modes:['FPS'],organizations:['rival'],categories:['Mercado']}};
+ }},[],'News',{career:{id:'noticias',name:'Aurora',day:4}},new Map(),'NewsPageView');
+ const settle=async()=>{await new Promise(r=>setTimeout(r,210));await app.flush();};
+ app.render();await settle();
+ app.button('Mercado').props.onClick();
+ app.control('Filtrar notícias por modalidade').props.onChange({target:{value:'FPS'}});
+ app.control('Filtrar notícias por organização').props.onChange({target:{value:'rival'}});
+ app.control('Ordenação das notícias').props.onChange({target:{value:'relevance'}});
+ app.render();await settle();app.remount();await settle();
+ assert.match(app.text(),/Filtros ativos/);assert.match(app.text(),/Nenhuma notícia encontrada/);
+ const last=calls.at(-1);assert.deepEqual([last.mode,last.organizationId,last.category,last.order],['FPS','rival','Mercado','relevance']);
+ app.button('Limpar filtros').props.onClick();app.render();await settle();
+ assert.equal(calls.at(-1).organizationId,'');assert.doesNotMatch(app.text(),/Filtros ativos/);
+});

@@ -1,3 +1,5 @@
+import {saveActions} from '../game-core/save-status';
+import {nextAnniversary} from '../game-core/calendar';
 import {marketTargetsSchema,marketUsage} from '../game-core/market-overview';
 import {observeRanked,talentSchema} from '../game-core/talent-development';
 import {academyEvaluationSchema,athleteSnapshot,tryoutAvailable,tryoutDurations} from '../game-core/academy-evaluation';
@@ -61,13 +63,13 @@ function publicPlayer({ceiling:_,temperament:__,perkEvents:___,perkInfluences,..
    perkHistory:discovered?player.perkHistory:player.perkHistory?.filter(event=>perks.some(perk=>perk.id===event.id))};
 }
 const careerQuery=`SELECT careers.*, w.config, (SELECT config FROM web_uniforms u WHERE u.career_id=careers.id AND u.variant='home') AS uniformHome,
- (SELECT config FROM web_uniforms u WHERE u.career_id=careers.id AND u.variant='away') AS uniformAway, COALESCE(s.name,'') AS saveName, v.created_version AS createdVersion,
+ (SELECT config FROM web_uniforms u WHERE u.career_id=careers.id AND u.variant='away') AS uniformAway, COALESCE(s.name,'') AS saveName, v.created_version AS createdVersion, m.last_version AS lastGameVersion, m.founded_day AS foundedDay,
  e.league_id AS entryLeague,e.kind AS entryKind,e.displaced_team_id AS displacedTeam,
  EXISTS(SELECT 1 FROM web_godot_source g WHERE g.career_id=careers.id) AS hasGodotSource,
  MIN(100,40+COALESCE((SELECT SUM(reputation) FROM web_competition_awards a WHERE a.career_id=careers.id AND a.organization='career'),0)) AS reputation
  FROM careers LEFT JOIN web_identity w ON w.career_id=careers.id
  LEFT JOIN web_save_names s ON s.career_id=careers.id LEFT JOIN web_career_entry e ON e.career_id=careers.id
- LEFT JOIN web_save_versions v ON v.career_id=careers.id`;
+ LEFT JOIN web_save_metadata m ON m.career_id=careers.id LEFT JOIN web_save_versions v ON v.career_id=careers.id`;
 function hydrate(row:Record<string,unknown>|undefined){
  if(!row)return undefined;
  const {config,entryLeague,entryKind,displacedTeam,uniformHome,uniformAway,...data}=row;
@@ -257,6 +259,11 @@ self.onmessage=(event)=>{requests=requests.then(()=>handleRequest(event));};
 async function handleRequest(event:MessageEvent){
  const {id,action,input}=event.data;
  try{const {db,pool,openBackup,closeBackup,each,exportCareer,recoveryDb,savePoint,getRecoveryWarning,warnRecovery}=await initialized;let result:unknown;
+ // Requests are serialized. Mark the writer only after a successful change to this career.
+ const owner=typeof input==='string'?input:input?.careerId;
+ const trackWriter=typeof owner==='string'&&saveActions.has(action)&&!['create-point','delete','restore-point','import'].includes(action)
+   &&db.selectValue('SELECT 1 FROM careers c WHERE id=? AND NOT EXISTS(SELECT 1 FROM web_save_metadata m WHERE m.career_id=c.id AND m.last_version=?)',[owner,gameVersion]);
+ const initialChanges=trackWriter?db.selectValue('SELECT total_changes()'):0;
  const list=()=>db.selectObjects(careerQuery+' ORDER BY created DESC').map(hydrate);
  const get=(careerId:string)=>hydrate(db.selectObject(careerQuery+' WHERE careers.id=?',[careerId]));
  const savedPlayers=(careerId:string)=>db.selectValue('SELECT players FROM web_career_world WHERE career_id=?',[careerId]);
@@ -488,6 +495,7 @@ async function handleRequest(event:MessageEvent){
    db.exec({sql:'INSERT INTO careers(id,name,code,country,mode,difficulty,balance,color,symbol,created) VALUES(?,?,?,?,?,?,?,?,?,?)',bind:[careerId,c.name,c.code,c.country,c.mode,c.difficulty,c.balance,c.color,c.symbol,new Date().toISOString()]});
    db.exec({sql:'INSERT INTO web_save_versions VALUES(?,?)',bind:[careerId,careerCreationVersion]});
    db.exec({sql:'INSERT INTO web_identity VALUES(?,?)',bind:[careerId,JSON.stringify(identity)]});
+   db.exec({sql:'INSERT INTO web_save_metadata VALUES(?,?,1)',bind:[careerId,gameVersion]});
    writeEntry(careerId,entry);
    db.exec({sql:'INSERT INTO web_career_world VALUES(?,?,?,?)',bind:[careerId,seed,generationVersion,JSON.stringify(world)]});
    initializeFinance(run,read,all,careerId);
@@ -707,7 +715,7 @@ async function handleRequest(event:MessageEvent){
  }else if(action==='dashboard-talent-agenda'){
  const day=get(input)!.day;
  result={
-   trials:all("SELECT player_id,end_day FROM web_tryouts WHERE career_id=? AND state='active' AND end_day BETWEEN ? AND ? ORDER BY end_day,player_id LIMIT 5",[input,day,day+6]),
+   trials:all("SELECT player_id,end_day FROM web_tryouts WHERE career_id=? AND state='active' AND end_day>=? ORDER BY end_day,player_id",[input,day]),
    observations:Number(read('SELECT COUNT(*) n FROM web_ranked_history WHERE career_id=? AND day=?',[input,day])?.n??0),
  };
  }else if(action==='training-agenda'){
@@ -1244,6 +1252,8 @@ async function handleRequest(event:MessageEvent){
    const trainingPlans=new Map([...new Set([...legacy,...contracts.map(c=>c.player_id)])].map(id=>[id,plansFor(id)]));
    const noTraining:TrainingPlan[]=[];
    const annual=seasonBoundaries(from,to);
+   const anniversary=nextAnniversary(advancingCareer.foundedDay,from+1);
+   if(anniversary&&anniversary.day<=to)recordNews(run,read,input.careerId,{id:'anniversary:'+anniversary.day,day:anniversary.day,category:'Organizações',kind:'confirmed',channel:'public',organizationId:'career',origin:'anniversary',title:advancingCareer.name+' celebra '+anniversary.age+(anniversary.age===1?' ano':' anos'),summary:'Aniversário de fundação da organização.'});
    checkpoint('preparação');
    for(let day=from+1;day<=to;day++){
      if(competition&&lockCompetitionRosters(competition,day,cutoff=>registrationIds(input.careerId,cutoff,seasonLoans)))
@@ -1599,6 +1609,12 @@ async function handleRequest(event:MessageEvent){
  }else if(action==='export')result=await pool.exportFile('/careers.sqlite');
  else if(action==='export-career')result=await exportCareer(String(input));
  else throw Error('Operação desconhecida.');
+ if(trackWriter&&db.selectValue('SELECT total_changes()')!==initialChanges){
+   db.exec({sql:'INSERT INTO web_save_metadata(career_id,last_version) VALUES(?,?) ON CONFLICT(career_id) DO UPDATE SET last_version=excluded.last_version',bind:[owner,gameVersion]});
+   const refresh=(value:unknown)=>{if(value&&typeof value==='object'&&'id' in value&&value.id===owner&&'createdVersion' in value)Object.assign(value,{lastGameVersion:gameVersion});};
+   if(Array.isArray(result))result.forEach(refresh);
+   else{refresh(result);if(result&&typeof result==='object'&&'career' in result)refresh(result.career);}
+ }
  if(newsChanges.has(action))editorialContext=undefined;
  if(competitionSearchChanges.has(action))competitionSearch=undefined;
  const transferable=result instanceof Uint8Array&&['export','export-career','export-point'].includes(action)?[result.buffer as ArrayBuffer]:[];

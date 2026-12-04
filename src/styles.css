@@ -671,6 +671,15 @@ summary:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #
 .command-team>strong{border-left:1px solid #758098;padding-left:16px;font-style:italic;font-synthesis:style;line-height:1.02}
 .command-shortcuts{position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:5px 14px;margin-bottom:16px;background:linear-gradient(90deg,#1b1724,#111722 68%);border:1px solid #383d4c;border-top:0;border-radius:0 0 9px 9px}
 .command-shortcuts nav{display:flex;flex-wrap:wrap;gap:2px 5px}.command-shortcuts nav button{padding:7px 12px;font-weight:600;font-size:.87rem;background:transparent;border-color:transparent;color:#d2d9e6}.command-shortcuts nav button:hover{background:#302032;color:white}.command-shortcuts .command-more{margin-left:auto}.command-more summary{padding:5px 8px}.command-more>div{border-radius:7px;box-shadow:0 12px 25px #0008}
-@media(max-width:1250px){.command-bar{flex-wrap:wrap;padding:0 8px}.command-wordmark{min-height:44px}.command-bar nav{order:2;width:100%;justify-content:space-around;overflow-x:auto}.command-bar nav button{padding:8px}.command-utilities{margin-left:auto}}
+@media(max-width:1500px){.command-bar{flex-wrap:wrap;padding:0 8px}.command-wordmark{min-height:44px}.command-bar nav{order:2;width:100%;justify-content:space-around;overflow-x:auto}.command-bar nav button{padding:8px}.command-utilities{margin-left:auto}}
 @media(max-width:700px){.command-bar nav{justify-content:start}.command-wordmark span,.command-utilities kbd{display:none}.command-wordmark{padding:0 15px 0 5px}.command-utilities{flex-wrap:wrap}.command-utilities .primary{padding:7px}.command-hero{background-size:cover,auto 135%;background-position:center,57% 48%;min-height:138px}.command-hero h1{font-size:clamp(25px,6vw,34px)}.command-team>strong{border:0;padding:0}.command-shortcuts{padding:4px 6px;gap:4px}.command-shortcuts nav button{padding:5px 7px}}
 @media(max-width:460px){.command-bar nav{width:100%}.command-utilities{flex:1}.command-utilities .global-search-trigger{white-space:normal;max-width:80px;padding:4px}.command-hero p{font-size:.85rem}.command-shortcuts nav{gap:1px}}
+
+.summary-edits,.active-news-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.active-news-filters{grid-column:1/-1;font-size:.88rem}.active-news-filters span{color:#e5a7b6}.active-news-filters strong{overflow-wrap:anywhere}
+.command-event time{font-variant-numeric:tabular-nums}.command-event small{flex-shrink:0;max-width:38%}
+.command-analysis summary:focus-visible,.command-event:focus-visible{outline:2px solid #ff7897;outline-offset:2px}
+.career-anniversary .club-emblem{width:42px;flex:none}
+:root[data-motion="reduced"] :is(.command-card,.news-card,.news-reader,.command-hero){backdrop-filter:none;scroll-behavior:auto}
+:root[data-motion="reduced"] :is(.news-card,.command-event):hover{transform:none}
+@media(prefers-reduced-motion:reduce){:is(.command-card,.news-card,.news-reader,.command-hero){backdrop-filter:none}:is(.news-card,.command-event):hover{transform:none}}

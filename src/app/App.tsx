@@ -16,7 +16,7 @@ import {CareerTimeline} from './CareerTimeline';
 import {countries,countryRegions} from '../game-core/countries';
 import {CareerCalendar} from './CareerCalendar';
 import {formatCareerDay,type CalendarResult} from '../game-core/calendar';
-import {seasonBoundaries} from '../game-core/renewal';
+import {nextAnniversary} from '../game-core/calendar';
 import {WorldDirectory} from './WorldDirectory';
 import type {WorldCatalog} from '../game-core/world';
 import {CareerDashboard} from './CareerDashboard';
@@ -72,7 +72,7 @@ export function App(){
  const [lastId,setLastId]=useState(()=>localStorage.getItem('uem:last-career')??'');
  const [advancing,setAdvancing]=useState(false);
  const [calendarReport,setCalendarReport]=useState<{id:string;report:CalendarResult}|null>(null);
- const [anniversary,setAnniversary]=useState<{id:string;day:number}|null>(null);
+ const [anniversary,setAnniversary]=useState<{id:string;day:number;age:number}|null>(null);
  const [pendingDeletion,setPendingDeletion]=useState<Career|null>(null);
  const [deleting,setDeleting]=useState(false);
  const [catalogPlayers,setPlayers]=useState<Player[]>([]);
@@ -166,8 +166,8 @@ export function App(){
      if(activeCareerId.current===updated.id){
        setWorld({id:updated.id,rows:players});setImported({id:updated.id,rows:legacy});setCareer(updated);
        setContractState({careerId:updated.id,rows});setCalendarReport({id:updated.id,report});
-       const birthday=seasonBoundaries(career.day,updated.day)[0];
-       if(birthday!==undefined)setAnniversary({id:updated.id,day:birthday});
+       const birthday=nextAnniversary(updated.foundedDay,career.day+1);
+       if(birthday&&birthday.day<=updated.day)setAnniversary({id:updated.id,...birthday});
      }
      setSaves(await listCareers());
    }catch(error){setError(error instanceof Error?error.message:String(error));}
@@ -190,11 +190,11 @@ export function App(){
  return <div className={screen==='menu'?'opening':screen==='wizard'?'application career-stage':'application career-hub'}>
  {screen!=='shop'&&saveStatus&&<div className="save-status" role="status">{saveStatus}</div>}
  {career&&anniversary?.id===career.id&&!['menu','wizard','saves','settings','credits','editor'].includes(screen)&&
-   <div className="career-anniversary" role="status">Feliz aniversário, {career.name}! A organização celebra mais um ano.
+   <div className="career-anniversary" role="status">{emblem(career)} Feliz aniversário, {career.name}! {anniversary.age} {anniversary.age===1?'ano de fundação':'anos de fundação'}.
      <button aria-label="Fechar aviso de aniversário" onClick={()=>setAnniversary(null)}>×</button>
    </div>}
  {career&&!['menu','wizard','saves','settings','credits','editor','shop'].includes(screen)&&
-   <small className="career-version">Save · {career.createdVersion?`v${career.createdVersion}`:'Versão anterior'}</small>}
+   <small className="career-version">Save · {career.lastGameVersion??'Versão não registrada'}</small>}
  {['wizard','saves','settings','credits','editor'].includes(screen)&&<header><button className="brand" onClick={()=>setScreen('menu')}>ULTIMATE <span>ESPORTS MANAGER</span></button><div className="status">{ready?'● Armazenamento local conectado':'Conectando armazenamento…'}</div></header>}
  {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label="Fechar aviso">×</button></div>}
  {screen==='menu'?<main className="menu"><div className="eyebrow">CONSTRUA SUA ORGANIZAÇÃO. ESCREVA SUA HISTÓRIA.</div><h1>ULTIMATE<br/><span>ESPORTS</span><br/>MANAGER</h1><p>Do primeiro elenco ao cenário mundial.</p><div className="menu-actions"><button className="primary" disabled={!ready} onClick={()=>{setStep(0);setScreen('wizard');}}>Nova carreira <span>↗</span></button><button disabled={!ready||!saves.length} onClick={()=>{openCareer(saves.find(save=>save.id===lastId)??saves[0]);}}>Continuar <span>→</span></button><button disabled={!ready} onClick={()=>setScreen('saves')}>Carreiras salvas <span>{saves.length}</span></button><button onClick={()=>setScreen('organizations')}>Explorar organizações <span>556</span></button><button onClick={()=>setScreen('editor')}>Editor de escudo</button><button onClick={()=>setScreen('settings')}>Configurações</button><button onClick={()=>setScreen('credits')}>Créditos</button></div><small>WEB · {gameVersion}<br/>{ready?'Saves locais em SQLite':'Preparando armazenamento seguro…'}</small></main>:
@@ -211,7 +211,7 @@ export function App(){
  {step===3&&<div className="choices">{Object.entries(difficulties).map(([d,option])=><button key={d} aria-pressed={form.difficulty===d} className={form.difficulty===d?'selected':''} onClick={()=>update('difficulty',d)}><h3>{option.label}</h3><strong>{money(option.balance)} de caixa inicial</strong><p>{option.description}</p></button>)}</div>}
  {step===4&&<div className="identity"><Emblem identity={draftIdentity} code={form.code}/><div><h2>{form.name} · {form.code}</h2><p>{countries[form.country]} · {countryRegions[form.country]} · {modalityLabel(form.mode)}</p><p>Dificuldade {difficultyLabel(form.difficulty)} · Caixa inicial {money(budgets[form.difficulty])}</p><p>Fundação em {formatCareerDay(1)}</p>
    {entryPreview?<><p><strong>Competição inicial:</strong> {entryPreview} · {form.mode==='FPS'?'Circuito aberto':'Divisão de desenvolvimento'}</p>
-   <p>{form.mode==='FPS'?'Os resultados oficiais definem o ranking. As oito equipes elegíveis mais bem colocadas recebem vaga no Major da temporada seguinte.':'O título da divisão de entrada dá acesso à '+defaultCompetitionConfig[regionalLeague(form.country)].name+' na temporada seguinte.'}</p></>:<p role="status">Competição inicial indisponível para esta seleção.</p>}<p className="muted">Sua organização começa com o elenco vazio. Use o mercado para contratar agentes livres.</p></div></div>}
+   <p>{form.mode==='FPS'?'Os resultados oficiais definem o ranking. As oito equipes elegíveis mais bem colocadas recebem vaga no Major da temporada seguinte.':'O título da divisão de entrada dá acesso à '+defaultCompetitionConfig[regionalLeague(form.country)].name+' na temporada seguinte.'}</p></>:<p role="status">Competição inicial indisponível para esta seleção.</p>}<p className="muted">Sua organização começa com o elenco vazio. Use o mercado para contratar agentes livres.</p><nav className="summary-edits" aria-label="Revisar escolhas">{steps.slice(0,4).map((label,index)=><button key={label} onClick={()=>setStep(index)}>Editar {label.toLowerCase()}</button>)}</nav></div></div>}
  </section><footer><button onClick={()=>step?setStep(step-1):setScreen('menu')}>← Voltar</button><button className="primary" disabled={!ready||busy||(step===4&&!entryPreview)||(step===0&&(!form.name.trim()||!form.code.trim()))} onClick={()=>step===4?start():setStep(step+1)}>{busy?'Salvando…':step===4?'Criar carreira':'Próximo →'}</button></footer></main>:
 
 
@@ -251,7 +251,7 @@ export function App(){
    {!saves.length&&<p>Nenhuma carreira criada ainda.</p>}
    {saves.map(c=><article className="save-card" key={c.id}>
      <button className="save-row" aria-label={'Abrir carreira '+c.name} onClick={()=>{setPendingDeletion(null);openCareer(c);}}>
-       {emblem(c)}<div><h2>{c.saveName||c.name}</h2><p>{c.saveName?c.name+' · ':''}{modalityLabel(c.mode)} · {difficultyLabel(c.difficulty)} · Dia {c.day}</p><small>{c.createdVersion?`Criada na v${c.createdVersion}`:'Versão anterior'}</small></div><strong>{money(c.balance)} →</strong>
+       {emblem(c)}<div><h2>{c.saveName||c.name}</h2><p>{c.saveName?c.name+' · ':''}{modalityLabel(c.mode)} · {difficultyLabel(c.difficulty)} · Dia {c.day}</p><small>{c.lastGameVersion?'Última gravação · '+c.lastGameVersion:'Versão não registrada'}</small></div><strong>{money(c.balance)} →</strong>
      </button>
      <button disabled={busy||deleting} aria-label={'Renomear save '+c.name} onClick={()=>{setPendingDeletion(null);setRenameDraft({id:c.id,name:c.saveName||c.name});}}>Renomear</button>
      <button className="delete-save" aria-label={'Excluir carreira '+c.name} disabled={deleting} onClick={()=>{setRenameDraft(null);setPendingDeletion(c);}}>Excluir</button>

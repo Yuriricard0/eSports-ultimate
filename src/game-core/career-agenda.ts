@@ -1,17 +1,17 @@
-import {competitionLabel} from './modalities.ts';
+import {activityNames,type Activity} from './training-week.ts';
+import {competitionLabel,isMode} from './modalities.ts';
 import type {Mode} from './attributes.ts';
 import type {Career} from './career.ts';
 import {fixtureStageName,isScheduledFixture,type Season} from './competitions.ts';
 import type {StoredMatch} from './match-store.ts';
 import type {Contract} from './recruitment.ts';
-import {seasonBoundaries} from './renewal.ts';
+import {nextAnniversary} from './calendar.ts';
 import {nextSeasonStart} from './competition-store.ts';
 import {registrationDeadline} from './competition-registration.ts';
 
-export type AgendaEvent={id:string;day:number;mode:Mode|null;label:string;own:boolean;target:'fixture'|'matches'|'roster'|'training'|'competitions'|null;fixtureId?:string;status?:'confirmed'|'forecast'};
+export type AgendaEvent={id:string;day:number;mode:Mode|null;label:string;own:boolean;target:'fixture'|'matches'|'roster'|'training'|'competitions'|'academy'|'ranked:scouting'|null;fixtureId?:string;status?:'confirmed'|'forecast'};
 
-export function careerAgenda(career:Pick<Career,'name'|'mode'|'day'>,seasons:Season[],matches:StoredMatch[],contracts:Contract[],names:Map<number,string>){
- const mode=career.mode==='FPS'?'FPS':'MOBA';
+export function careerAgenda(career:Pick<Career,'name'|'mode'|'day'|'foundedDay'>,seasons:Season[],matches:StoredMatch[],contracts:Contract[],names:Map<number,string>,playerModes=new Map<number,string>()){
  const entries:AgendaEvent[]=(seasons[0]?.editions??[]).flatMap(edition=>{
    const teams=new Map(edition.participants.map(team=>[team.id,team.name]));
    return edition.fixtures.filter(isScheduledFixture).map(game=>{
@@ -29,9 +29,10 @@ export function careerAgenda(career:Pick<Career,'name'|'mode'|'day'>,seasons:Sea
  }
  for(const match of matches)if(!match.result)entries.push({id:`friendly:${match.id}`,day:match.day,mode:match.mode,own:true,target:'matches',label:'Amistoso preparado'});
  for(const contract of contracts)if(contract.salary>0&&contract.end_day>=career.day){
-   entries.push({id:`contract:${contract.player_id}`,day:contract.end_day,mode,own:true,target:'roster',label:`Fim do contrato · ${names.get(contract.player_id)??'Atleta '+contract.player_id}`});
+   const known=playerModes.get(contract.player_id);
+   entries.push({id:`contract:${contract.player_id}`,day:contract.end_day,mode:isMode(known)?known:null,own:true,target:'roster',label:`Fim do contrato · ${names.get(contract.player_id)??'Atleta '+contract.player_id}`});
  }
- const anniversary=seasonBoundaries(career.day-1,career.day+366)[0];
+ const anniversary=nextAnniversary(career.foundedDay,career.day)?.day;
  if(anniversary!==undefined)entries.push({id:`anniversary:${anniversary}`,day:anniversary,mode:null,own:true,target:null,label:`Aniversário de ${career.name}`});
  return entries.sort((a,b)=>a.day-b.day||a.id.localeCompare(b.id));
 }
@@ -65,4 +66,17 @@ export function competitionCalendar(career:Pick<Career,'day'>,season:Season|unde
      add(event.id+':projected',transition+(event.startDay-season.startDay),event.mode,'Próxima temporada · '+competitionLabel(event.name),own,'forecast');
  }
  return events;
+}
+
+export function organizationSchedule(career:Career,seasons:Season[],matches:StoredMatch[],contracts:Contract[],
+ players:{id:number;nickname:string;mode:string}[],training:{mode:Mode;day:number;kind:Activity}[],
+ talents?:{trials:{player_id:number;end_day:number}[];observations:number}|null):AgendaEvent[]{
+ const athletes=new Map(players.map(p=>[p.id,p]));
+ const events=careerAgenda(career,seasons,matches,contracts,new Map(players.map(p=>[p.id,p.nickname])),new Map(players.map(p=>[p.id,p.mode])));
+ const athleteMode=(id:number)=>{const mode=athletes.get(id)?.mode;return mode==='FPS'||mode==='MOBA'?mode:null;};
+ for(const row of training)events.push({id:'training:'+row.mode+':'+row.day,day:row.day,mode:row.mode,label:activityNames[row.kind]+' · Planejado',own:true,target:'training'});
+ for(const row of talents?.trials??[]){
+   events.push({id:'trial:'+row.player_id,day:row.end_day,mode:athleteMode(row.player_id),own:true,target:'academy',label:'Avaliação de '+(athletes.get(row.player_id)?.nickname??'atleta em teste')});
+ }
+ return [...events,...competitionCalendar(career,seasons[0])].sort((a,b)=>a.day-b.day||a.id.localeCompare(b.id));
 }

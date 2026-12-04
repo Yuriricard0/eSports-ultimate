@@ -5,12 +5,11 @@ import {formatCareerDay,type CalendarResult} from '../game-core/calendar';
 import type {Contract,Player} from '../game-core/recruitment';
 import type {StoredMatch} from '../game-core/match-store';
 import type {Season} from '../game-core/competitions';
-import {careerAgenda,competitionCalendar,type AgendaEvent} from '../game-core/career-agenda';
-import {activityNames} from '../game-core/training-week';
-import {getAdvanceDigest,getTrainingAgenda,listPayroll,listMatches,listCompetitions,type PayrollEntry,type TrainingAgendaItem} from '../persistence/repository';
+import {organizationSchedule} from '../game-core/career-agenda';
+import {getAdvanceDigest,getDashboardTalentAgenda,getTrainingAgenda,listPayroll,listMatches,listCompetitions,type PayrollEntry,type TrainingAgendaItem} from '../persistence/repository';
 import type {NewsDigest} from '../game-core/news-communications';
 import {money} from './Players';
-import {useViewPreference} from './view-preferences';
+import {useViewPreference,useListScroll} from './view-preferences';
 import {CareerOperations} from './CareerOperations';
 
 function AdvanceDigest({careerId,from,navigate,onFixture}:{careerId:string;from:number;navigate?:(screen:string)=>void;onFixture:(id:string)=>void}){
@@ -46,17 +45,18 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
   const [rows,setRows]=useState<PayrollEntry[]|null>(null);
   const [error,setError]=useState('');
   const [page,setPage]=useState(0);
-  const [schedule,setSchedule]=useState<{seasons:Season[];matches:StoredMatch[];training:TrainingAgendaItem[]}|null>(null);
+  const [schedule,setSchedule]=useState<{seasons:Season[];matches:StoredMatch[];training:TrainingAgendaItem[];talents:Awaited<ReturnType<typeof getDashboardTalentAgenda>>|null}|null>(null);
   const [scheduleError,setScheduleError]=useState('');
   const [mode,setMode]=useViewPreference(`${career.id}:calendar:mode`,'');
   const [onlyOwn,setOnlyOwn]=useViewPreference(`${career.id}:calendar:own`,true);
   const [forecasts,setForecasts]=useViewPreference(`${career.id}:calendar:forecasts`,false);
-  const [agendaPage,setAgendaPage]=useState(0);
+  const [agendaPage,setAgendaPage]=useViewPreference(career.id+':calendar:page',0);
+  useListScroll(career.id+':calendar:scroll',!!schedule&&rows!==null);
   const [operationsOpen,setOperationsOpen]=useState(false);
   useEffect(()=>{
     let active=true;
     setScheduleError('');
-    void Promise.all([listCompetitions(career.id,'latest'),listMatches(career.id,'pending'),onTraining?getTrainingAgenda(career.id):[]]).then(([state,matches,training])=>{if(active)setSchedule({seasons:state.seasons,matches,training});})
+    void Promise.all([listCompetitions(career.id,'latest'),listMatches(career.id,'pending'),onTraining?getTrainingAgenda(career.id):[],Promise.resolve().then(()=>getDashboardTalentAgenda(career.id)).catch(()=>null)]).then(([state,matches,training,talents])=>{if(active)setSchedule({seasons:state.seasons,matches,training,talents});})
       .catch(reason=>{if(active)setScheduleError(String(reason));});
     return()=>{active=false;};
   },[career]);
@@ -67,11 +67,11 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
     return()=>{active=false;};
   },[career.id,career.day]);
   const byId=new Map(players.map(player=>[player.id,player.nickname]));
-  const trainingAgenda:AgendaEvent[]=(schedule?.training??[]).map(row=>({id:'training:'+row.mode+':'+row.day,day:row.day,mode:row.mode,
-    label:activityNames[row.kind]+' · Planejado',own:true,target:'training'}));
-  const agenda=schedule?[...careerAgenda(career,schedule.seasons,schedule.matches,contracts,byId),...trainingAgenda,...competitionCalendar(career,schedule.seasons[0])]
+  const agenda=schedule?organizationSchedule(career,schedule.seasons,schedule.matches,contracts,players,schedule.training,schedule.talents)
     .filter(event=>(!onlyOwn||event.own)&&(!mode||event.mode===mode)&&
       (forecasts||event.status!=='forecast'||!event.id.endsWith(':projected'))).sort((a,b)=>a.day-b.day||a.id.localeCompare(b.id)):[];
+  const dayCounts=new Map<number,number>();
+  for(const event of agenda)dayCounts.set(event.day,(dayCounts.get(event.day)??0)+1);
   const agendaIndex=Math.min(agendaPage,Math.max(0,Math.ceil(agenda.length/12)-1));
   const entries=rows??[];
   const outstanding=entries.reduce((total,row)=>total+row.amount-row.paid,0);
@@ -98,8 +98,9 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
       {scheduleError&&<p role="alert">{scheduleError}</p>}
       {!schedule&&!scheduleError&&<p role="status">Carregando agenda…</p>}
       {schedule&&!agenda.length&&<p>Nenhum compromisso para estes filtros.</p>}
-      {agenda.slice(agendaIndex*12,(agendaIndex+1)*12).map(event=><p key={event.id}>{formatCareerDay(event.day)} · {modalityLabel(event.mode??'Organização')} · {event.status==='forecast'?'Previsto':'Confirmado'} · {event.label}{' '}
+      {agenda.slice(agendaIndex*12,(agendaIndex+1)*12).map(event=><p key={event.id}><strong>{formatCareerDay(event.day)}</strong>{dayCounts.get(event.day)!>1&&<small> · {dayCounts.get(event.day)} no dia</small>} · {modalityLabel(event.mode??'Organização')} · {event.status==='forecast'?'Previsto':event.day<career.day?'Pendente':'Confirmado'} · {event.label}{' '}
         {event.target==='fixture'&&event.fixtureId&&<button onClick={()=>onOpenFixture(event.fixtureId!)}>Abrir confronto →</button>}
+        {(event.target==='academy'||event.target==='ranked:scouting')&&navigate&&<button onClick={()=>navigate(event.target!)}>Consultar →</button>}
         {event.target==='matches'&&<button onClick={onMatches}>Ver amistoso →</button>}
         {event.target==='roster'&&<button onClick={onRoster}>Ver elenco →</button>}
         {event.target==='training'&&onTraining&&<button onClick={onTraining}>Abrir treinamento →</button>}

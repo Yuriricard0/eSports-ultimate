@@ -19,7 +19,7 @@ export function appHarness(repository:Record<string,unknown>,players:unknown[]=[
  const compile=(path:string)=>ts.transpileModule(readFileSync(path,'utf8').replaceAll('import.meta.env.BASE_URL','"/"'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  const source=compile(file),preferences={};
  runInNewContext(compile(resolve('src/app/view-preferences.ts')),{exports:preferences,require:()=>hooks});
- runInNewContext(source,{exports,console,TextEncoder,localStorage:{getItem:(key:string)=>storage.get(key)??null,
+ runInNewContext(source,{exports,console,TextEncoder,setTimeout,clearTimeout,localStorage:{getItem:(key:string)=>storage.get(key)??null,
    setItem:(key:string,value:string)=>storage.set(key,value),removeItem:(key:string)=>storage.delete(key)},
    fetch:async(url:string)=>({ok:true,json:async()=>url.includes('players-v1')?players:{organizations:[],teams:[],leagues:[]}}),
    require:(name:string)=>{

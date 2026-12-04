@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 
 const preferences=new Map<string,unknown>();
 
@@ -10,4 +10,19 @@ export function useViewPreference<T>(key:string,initial:T){
    setValue(next);
  }
  return [value,update] as const;
+}
+
+export function useListScroll(key:string,ready:boolean){
+ const restored=useRef('');
+ useEffect(()=>{
+   if(!ready||typeof window==='undefined')return;
+   if(restored.current!==key){
+     const y=preferences.get(key);
+     if(typeof y==='number')window.scrollTo({top:y,behavior:'instant'});
+     restored.current=key;
+   }
+   const remember=()=>preferences.set(key,window.scrollY);
+   window.addEventListener('scroll',remember,{passive:true});
+   return ()=>window.removeEventListener('scroll',remember);
+ },[key,ready]);
 }

@@ -9,6 +9,18 @@ type All=(sql:string,values:Values)=>Row[];
 export const calendarVersion=2;
 export const salaryPeriod=30;
 
+const epoch=Date.UTC(2027,2,14);
+const dayMs=86400000;
+
+// In a non-leap year a February 29 foundation is celebrated on February 28.
+export function nextAnniversary(foundedDay:number|null|undefined,onOrAfter:number){
+ if(!foundedDay||!Number.isSafeInteger(foundedDay)||foundedDay<1)return;
+ const founded=new Date(epoch+foundedDay*dayMs);
+ let year=Math.max(founded.getUTCFullYear()+1,new Date(epoch+onOrAfter*dayMs).getUTCFullYear());
+ const date=(y:number)=>Date.UTC(y,founded.getUTCMonth(),Math.min(founded.getUTCDate(),new Date(Date.UTC(y,founded.getUTCMonth()+1,0)).getUTCDate()));
+ if(date(year)<epoch+onOrAfter*dayMs)year++;
+ return {day:(date(year)-epoch)/dayMs,age:year-founded.getUTCFullYear()};
+}
 export function formatCareerDay(day:number){
   return new Date(Date.UTC(2027,2,14+day)).toLocaleDateString('pt-BR',{timeZone:'UTC'});
 }

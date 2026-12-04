@@ -1,3 +1,9 @@
+export const saveActions=new Set(['delete','create','import','create-point','restore-point','identity','uniform','rename','starter','prepare-match','play-match','cancel-match',
+ 'start-season','competition-config','enroll-competition','play-competition','sponsor-accept','sponsor-reject','facility-upgrade','equipment-buy','equipment-assign','assign-academy',
+ 'set-training','submit-offer','confirm-offer','cancel-offer','renew-contract','decline-renewal','depart-player','advance',
+ 'lineup-favorite-create','lineup-favorite-rename','lineup-favorite-delete','lineup-favorite-apply','create-loan','start-tryout','dismiss-tryout','youth-coach',
+ 'training-model-save','training-model-rename','training-model-delete','training-week-apply','training-event-plan','training-event-complete','training-event-cancel','travel-policy','travel-book','news-interview','market-target','social-limit','set-ranked-watch','decline-approach']);
+
 export type SaveStatus='Salvando…'|'Salvo'|'Erro ao salvar';
 let current:SaveStatus|undefined;
 let pending=0;
