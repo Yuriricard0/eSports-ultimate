@@ -1,3 +1,4 @@
+import {CareerBar} from './CareerBar';
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {useEffect,useState,type ReactNode} from 'react';
 import type {Career} from '../game-core/career';
@@ -83,9 +84,7 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
   const season=scheduleReady?schedule.seasons[0]:undefined;
   const division=season?.editions.find(e=>e.mode===mode&&(e.key===season.pyramid?.elite||e.key===season.pyramid?.access)&&e.participants.some(t=>t.id==='career'));
   return <div className="career-dashboard command">
-    <div className="command-bar"><div className="command-wordmark" aria-label="Ultimate eSports Manager"><b>UEM</b><span>Ultimate<br/>eSports Manager</span></div>
-      <nav aria-label="Navegação da carreira">{[['dashboard','Início'],['roster','Elenco'],['market','Mercado'],['ranked','Solo Queue'],['academy','Academy'],['training','Treinamento'],['organizations','Organizações'],['competitions','Competições'],['calendar','Calendário']].map(([id,label])=><button key={id} aria-current={id==='dashboard'?'page':undefined} onClick={()=>navigate(id)}>{label}</button>)}</nav>
-      <div className="command-utilities">{search}<time>{date}</time><button className="primary" disabled={busy||due.length>0} onClick={advance}>{busy?'Avançando…':'Avançar dia →'}</button></div></div>
+    <CareerBar active="dashboard" navigate={navigate}>{search}<time>{date}</time><button className="primary" disabled={busy||due.length>0} onClick={advance}>{busy?'Avançando…':'Avançar dia →'}</button></CareerBar>
     <div className="command-hero"><div><h1>Central da carreira</h1><p>Sua organização. Seu legado.</p></div><div className="command-team">{emblem}<strong>{career.name}</strong></div></div>
     <div className="command-shortcuts"><nav aria-label="Atalhos de gestão">{[['matches','Partidas'],['leagues','Ligas e circuitos'],['ranked:scouting','Scouting'],['market:negotiations','Negociações'],['finances','Finanças'],['shop','Loja'],['news','Notícias'],['news:messages','Mensagens'],['uniforms','Uniformes'],['trophies','Sala de Troféus']].map(([id,label])=><button key={id} onClick={()=>navigate(id)}>{label}</button>)}</nav>
       <details className="command-more"><summary>Mais</summary><div>{[['settings','Configurações'],['diagnostics','Diagnóstico da carreira'],['menu','Menu principal']].map(([id,label])=><button key={id} onClick={()=>navigate(id)}>{label}</button>)}</div></details></div>

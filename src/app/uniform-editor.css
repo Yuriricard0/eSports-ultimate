@@ -1,0 +1,60 @@
+.kit-editor .command-hero{min-height:clamp(108px,9vw,158px)}
+.kit-editor .command-team .club-emblem{width:clamp(48px,4.6vw,84px)}
+.kit-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(12px,1.2vw,23px);margin-top:14px}
+.kit-panel{min-width:0}
+.kit-preview .event-tabs{display:flex;gap:0;margin:0 0 12px}
+.kit-preview .event-tabs button{min-width:115px;border:1px solid var(--rim);border-radius:0;padding:8px 14px}
+.kit-preview .event-tabs button:first-child{border-radius:7px 0 0 7px}
+.kit-preview .event-tabs button:last-child{border-radius:0 7px 7px 0}
+.kit-preview .event-tabs [aria-pressed=true],.kit-actions .primary{color:white;background:linear-gradient(150deg,#da1742,#8c1231);border-color:#ff486a}
+.kit-stage{position:relative;isolation:isolate;overflow:hidden;border:1px solid var(--rim);border-radius:10px;background:linear-gradient(118deg,#151726 4%,#570f28 4.1%,#261523 12%,transparent 12.1%),radial-gradient(ellipse at 48% 44%,#424856,#191e2c 50%,#0c1019 80%)}
+.kit-stage::after{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(126deg,transparent 83%,#4c102580 83% 88%,transparent 88%)}
+.kit-poster{position:relative;min-width:0;display:grid;justify-items:center;padding:12px clamp(65px,5.5vw,100px) 12px 12px}
+.kit-poster::before{content:'';position:absolute;bottom:50px;width:48%;height:18px;background:radial-gradient(ellipse,#000a,transparent 70%)}
+.kit-editor .jersey{background:transparent;clip-path:none;aspect-ratio:5/6}
+.kit-editor .jersey::before{display:none}
+.kit-fabric{position:absolute;inset:0;width:100%;height:100%}
+.kit-editor .jersey-crest{left:58%;top:25%;width:12%}
+.kit-editor .jersey>strong{font:italic 800 6cqw/1 Arial,sans-serif;left:29%;top:27%}
+.kit-editor .jersey-back>strong{top:20%;left:10%;right:10%;text-align:center;font-size:9cqw}
+.kit-poster>.jersey{height:clamp(244px,37vh,452px);width:auto;max-width:100%}
+.kit-poster>h2{font-size:clamp(17px,1.6vw,26px);margin:4px 0 1px;font-style:italic;overflow-wrap:anywhere;text-align:center}
+.kit-poster>small{letter-spacing:.09em;color:#c6ceda;text-transform:uppercase}
+.kit-angles{position:absolute;right:12px;top:50%;transform:translateY(-50%);display:grid;gap:8px;width:clamp(48px,4.6vw,80px)}
+.kit-angles button,.kit-presets button,.kit-patterns button{position:relative;min-width:0;display:grid;justify-items:center;gap:4px;padding:7px 4px;background:linear-gradient(150deg,#232937,#0c1018);border:1px solid var(--rim);color:#e6e8ef;text-align:center;font-size:.78rem}
+.kit-editor button[aria-pressed=true]:is(.kit-angles button,.kit-presets button,.kit-patterns button){border-color:#ff345e;background:linear-gradient(150deg,#422234,#10131c);box-shadow:inset 0 0 0 1px #eb264c}
+.kit-presets,.kit-patterns{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 40px)/6);overflow-x:auto;gap:8px;padding-bottom:6px;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#7b4053 #171c27}
+.kit-presets button,.kit-patterns button{scroll-snap-align:start}
+.kit-presets .jersey,.kit-patterns .jersey{width:100%;max-width:54px}
+.kit-angles .jersey{max-width:45px}
+.kit-controls{display:flex;flex-direction:column}
+.kit-control-body h3,.kit-preview h3{font-size:1rem;margin:14px 0 10px}
+.kit-colors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-bottom:13px;border-bottom:1px solid var(--rim)}
+.kit-colors label{gap:5px;font-size:.93rem}
+.kit-colors input{width:100%;height:40px;padding:3px;cursor:pointer}
+.kit-colors small{font-variant-numeric:tabular-nums;color:var(--ink)}
+.kit-toggles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0;border-block:1px solid var(--rim);padding:14px 0}
+.kit-toggles label{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.kit-toggles input{appearance:none;width:35px;height:20px;flex:none;border-radius:12px;background:#445167;cursor:pointer;position:relative;padding:0}
+.kit-toggles input::after{content:'';position:absolute;left:3px;top:2px;width:14px;height:14px;background:white;border-radius:50%}
+.kit-toggles input:checked{background:#e81946}
+.kit-toggles input:checked::after{left:16px}
+.kit-actions{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:8px;padding-top:16px;margin-top:auto}
+.kit-actions button{text-align:center;padding:9px 5px}
+@media(max-width:900px){.kit-grid{grid-template-columns:1fr}.kit-actions{margin-top:8px}}
+@media(max-width:520px){.kit-patterns,.kit-presets{grid-auto-columns:calc((100% - 24px)/4)}.kit-toggles{grid-template-columns:1fr}.kit-colors{gap:6px}.kit-actions{grid-template-columns:1fr 1fr}.kit-actions .primary{grid-column:1/-1;grid-row:1}}
+.kit-editor .jersey-crest .club-emblem{padding:0;gap:0}
+.kit-editor .command-team .club-emblem{padding:4px}
+.kit-editor .command-team .club-emblem strong{font-size:.6rem;white-space:nowrap;padding:0 2px}
+.kit-section-heading{display:flex;align-items:center;justify-content:space-between}
+.kit-section-heading button{font-size:1.15rem;padding:0 9px;margin-left:5px}
+@media(min-width:901px) and (max-height:820px){.kit-editor .command-hero{min-height:94px;padding-block:6px}.kit-editor .kit-poster>.jersey{height:33vh}}
+/* Compact shirts on match and trophy screens use the same model identifiers. */
+.jersey-chevron{background:conic-gradient(from 315deg at 50% 63%,var(--jersey-main) 0 90deg,var(--jersey-secondary) 90deg 103deg,var(--jersey-main) 103deg 347deg,var(--jersey-secondary) 347deg)}
+.jersey-degrade{background:linear-gradient(var(--jersey-main),var(--jersey-secondary))}
+.jersey-ombros{background:linear-gradient(var(--jersey-secondary) 0 22%,var(--jersey-main) 22%)}
+.jersey-painel{background:linear-gradient(90deg,var(--jersey-secondary) 0 32%,var(--jersey-main) 32% 68%,var(--jersey-secondary) 68%)}
+.jersey-ondas{background:radial-gradient(ellipse at 11% 97%,var(--jersey-secondary) 0 32%,var(--jersey-detail) 32% 34%,var(--jersey-main) 34%)}
+.jersey-quadriculado{background:conic-gradient(var(--jersey-main) 25%,var(--jersey-secondary) 0 50%,var(--jersey-main) 0 75%,var(--jersey-secondary) 0) 0 0/34% 31%}
+.jersey-raio{background:linear-gradient(135deg,transparent 42%,var(--jersey-detail) 42% 44%,var(--jersey-secondary) 44% 56%,transparent 56%),var(--jersey-main)}
+.jersey-gola{background:radial-gradient(ellipse at center top,var(--jersey-secondary) 0 25%,var(--jersey-detail) 25% 27%,var(--jersey-main) 27%)}

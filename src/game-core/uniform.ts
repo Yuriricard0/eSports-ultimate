@@ -1,4 +1,4 @@
-export const uniformPatterns=['lisa','faixa','listras','diagonal'] as const;
+export const uniformPatterns=['lisa','faixa','listras','diagonal','chevron','degrade','ombros','painel','ondas','quadriculado','raio','gola'] as const;
 export const uniformVariants=['home','away'] as const;
 export type UniformVariant=typeof uniformVariants[number];
 export type Uniform={primary:string;secondary:string;detail:string;pattern:typeof uniformPatterns[number];crest:boolean;monogram:boolean;sponsor:string};
