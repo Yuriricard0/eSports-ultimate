@@ -40,7 +40,7 @@ function displayOrder(item:EquipmentProduct){
  return index<0?windowDisplay.length:index;
 }
 
-export function EquipmentStore({career,players,onUpdated,saveStatus}:{career:Career;players:Player[];onUpdated:(career:Career)=>Promise<void>;saveStatus?:string}){
+export function EquipmentStore({career,players,onUpdated}:{career:Career;players:Player[];onUpdated:(career:Career)=>Promise<void>}){
  const [data,setData]=useState<FinanceState|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  useEffect(()=>{let active=true;listFinances(career.id).then(value=>{if(active)setData(value);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false;};},[career]);
  const perform=async(action:()=>Promise<Career>,success:string)=>{
@@ -51,7 +51,7 @@ export function EquipmentStore({career,players,onUpdated,saveStatus}:{career:Car
    finally{setBusy(false);}
  };
  return <>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
-   {data?<EquipmentShop data={data} career={career} players={players} busy={busy} saveStatus={saveStatus}
+   {data?<EquipmentShop data={data} career={career} players={players} busy={busy}
      buy={sku=>{
        const product=equipmentCatalog.find(item=>item.id===sku);
        if(product&&window.confirm(`Comprar ${product.name} por ${equipmentMoney(product.price)}?`))
@@ -62,7 +62,7 @@ export function EquipmentStore({career,players,onUpdated,saveStatus}:{career:Car
  </>;
 }
 
-export function EquipmentShop({data,career,players,busy,buy,assign,saveStatus}:{data:FinanceState;career:Career;players:Player[];busy:boolean;saveStatus?:string;
+export function EquipmentShop({data,career,players,busy,buy,assign}:{data:FinanceState;career:Career;players:Player[];busy:boolean;
  buy:(sku:string)=>void;assign:(player:number,category:EquipmentCategory,sku:string)=>void}){
  const [view,setView]=useState<typeof sections[number]>('Loja');
  const [category,setCategory]=useState<EquipmentCategory|'kits'|''>(''),[tier,setTier]=useState(''),[selected,setSelected]=useState(0);
@@ -164,14 +164,7 @@ export function EquipmentShop({data,career,players,busy,buy,assign,saveStatus}:{
  return <section className="panel equipment-shop">
    <div className="equipment-heading">
      <div><p>Divisão ativa · {modalityLabel(career.mode)}</p><h1>Loja de Equipamentos</h1></div>
-     <div className="shop-wallet">
-       <small>Caixa disponível</small>
-       <strong>{equipmentMoney(data.balance)}</strong>
-       <div className="shop-save-state">
-         <span>Save · {career.createdVersion?`v${career.createdVersion}`:'Versão anterior'}</span>
-         {saveStatus&&<span role="status">{saveStatus}</span>}
-       </div>
-     </div>
+
    </div>
    <nav className="event-tabs" aria-label="Seções de equipamentos">{sections.map(item=><button key={item} aria-pressed={item===view} onClick={()=>setView(item)}>{item}</button>)}</nav>
    {view==='Setups'?athlete?<div className="setup-board">

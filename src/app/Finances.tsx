@@ -12,7 +12,7 @@ import {expansionStudy,payrollHealth,sponsorReliance} from '../game-core/finance
 import {FinanceCashChart} from './FinanceCashChart';
 import {useViewPreference} from './view-preferences';
 
-const financeTabs=['Visão geral','Receitas e despesas','Patrocínios','Equipamentos','Instalações','Planejamento'] as const;
+const financeTabs=['Visão geral','Receitas e despesas','Patrocínios','Instalações','Planejamento'] as const;
 type FinanceTab=typeof financeTabs[number];
 
 const categories:Record<CashCategory,string>={signing:'Contratação',salary:'Salário',sale:'Venda',prize:'Premiação',sponsor:'Patrocínio',facility:'Instalação',equipment:'Equipamento',travel:'Viagem'};
@@ -25,7 +25,7 @@ function SponsorName({offer}:{offer:FinanceState['sponsors'][number]}){
  const hue=[...offer.company].reduce((sum,char)=>sum+char.charCodeAt(0),0)%360;
  return <h3 className="sponsor-name"><span aria-hidden="true" style={{background:`hsl(${hue} 47% 28%)`}}>{offer.company.slice(0,2).toUpperCase()}</span>{offer.company}</h3>;
 }
-export function Finances({career,players,onUpdated,onCalendar,onShop}:{career:Career;players:Player[];onUpdated:(career:Career)=>Promise<void>;onCalendar:()=>void;onShop:()=>void}){
+export function Finances({career,players,onUpdated,onCalendar}:{career:Career;players:Player[];onUpdated:(career:Career)=>Promise<void>;onCalendar:()=>void}){
  const [data,setData]=useState<FinanceState|null>(null),[season,setSeason]=useState(0),[page,setPage]=useState(0);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [tab,setTab]=useViewPreference<FinanceTab>(`${career.id}:finance:tab`,'Visão geral');
@@ -52,7 +52,7 @@ export function Finances({career,players,onUpdated,onCalendar,onShop}:{career:Ca
  const expiring=active.filter(s=>s.accepted_day+s.duration-1-career.day<=30);
  const cashChart=data?.projection?<FinanceCashChart data={data} horizon={horizon} setHorizon={setHorizon}/>:null;
  return <>
-   <div className="players-heading"><h1>Finanças</h1><span>{formatCareerDay(career.day)} · Reputação {data?.reputation??career.reputation??40}</span></div>
+   <div className="players-heading"><h1>Finanças</h1><span>Reputação {data?.reputation??career.reputation??40}</span></div>
    <nav className="event-tabs finance-tabs" aria-label="Seções de finanças">
      {financeTabs.map(section=><button key={section} aria-pressed={tab===section} onClick={()=>setTab(section)}>{section}</button>)}
    </nav>
@@ -115,9 +115,6 @@ export function Finances({career,players,onUpdated,onCalendar,onShop}:{career:Ca
        </article>)}</div>
        {!!history.length&&<details><summary>Histórico de propostas e contratos</summary><ul>{history.map(s=><li key={s.id}>{s.company} · {s.state==='accepted'?'Encerrado':s.state==='rejected'?'Recusada':'Expirada'} · {sponsorValue(s)} · {s.duration} dias</li>)}</ul></details>}
      </section>}
-     {tab==='Equipamentos'&&<section className="panel"><h2>Equipamentos</h2>
-       <p>{data.equipment.reduce((sum,item)=>sum+item.quantity,0)} unidades em estoque · {data.setups.length} categorias atribuídas a atletas</p>
-       <button onClick={onShop}>Abrir loja, inventário e setups →</button></section>}
      {tab==='Instalações'&&<Headquarters career={career} data={data}>
        <div className="finance-cards">{(Object.keys(facilityDefinitions) as FacilityKind[]).map(kind=>{
          const definition=facilityDefinitions[kind],level=data.facilities.find(f=>f.kind===kind)?.level??0,cost=definition.costs[level];

@@ -21,7 +21,7 @@ export function reinforcementPreview(mode:Mode,day:number,players:Player[],contr
    ?teamChemistry(lineup,day):null;
  const currentPayroll=active.reduce((sum,contract)=>sum+contract.salary,0);
  return {
-   incumbent,currentSlots:starters.length,projectedSlots:projected.length,totalSlots:roles[mode].length,
+   projectedStarters:projected,incumbent,currentSlots:starters.length,projectedSlots:projected.length,totalSlots:roles[mode].length,
    currentOverall:estimatedStrength(squad,starters.map(slot=>slot.player)),
    projectedOverall:estimatedStrength([...squad,candidate],projected.map(slot=>slot.player)),
    currentChemistry:chemistry(starters),projectedChemistry:chemistry(projected),

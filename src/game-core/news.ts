@@ -212,6 +212,15 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
      content:source?nickname(id)+' deixa '+(organizations.get(source)??source)+' e assina com '+career.name+'. A transferência está concluída.':nickname(id)+' assina com '+career.name+'. A contratação está confirmada.',
      visual:{kind:'transfer',source:source?organizations.get(source)??source:undefined,destination:career.name},relatedOrganizationIds:source?[source,'career']:['career'],playerId:id,organizationId:'career'});
  }
+ if(read("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_loans'",[])){
+   for(const loan of all('SELECT player_id,start_day,end_day,origin,club FROM web_loans WHERE career_id=? AND start_day<=? ORDER BY start_day,player_id',[career.id,career.day])){
+     const id=Number(loan.player_id),day=Number(loan.start_day);
+     const source=loan.origin==='career'?career.name:String(loan.club),destination=loan.origin==='career'?String(loan.club):career.name;
+     post({id:'loan:'+id+':'+day,day,category:'Mercado',title:nickname(id)+' chega por empréstimo a '+destination,
+       summary:source+' cede o atleta por '+(Number(loan.end_day)-day+1)+' dias e mantém a responsabilidade pelo salário.',
+       visual:{kind:'transfer',source,destination},playerId:id,organizationId:'career'});
+   }
+ }
  const closures=all('SELECT * FROM web_contract_closures WHERE career_id=? AND day<=? ORDER BY day,player_id,start_day',[career.id,career.day]);
  const departure=(id:number,day:number,start:number,reason:string)=>post({id:'departure:'+id+':'+day+':'+start,day,category:'Mercado',
    title:nickname(id)+(reason==='sold'?' é vendido por ':' é dispensado por ')+career.name,

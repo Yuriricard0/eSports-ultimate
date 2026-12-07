@@ -63,6 +63,7 @@ test('falha após a contraproposta aceita reverte contrato, caixa e estado da ne
  assert.equal(read('SELECT COUNT(*) AS n FROM web_contracts',[])?.n,0);
  assert.equal(read('SELECT balance FROM careers WHERE id=?',['a'])?.balance,5000000);
  assert.equal(read('SELECT state FROM web_negotiations WHERE id=?',['counter-1'])?.state,'counter');
+ db.exec("UPDATE careers SET day=4 WHERE id='a'");
  confirmOffer(run,read,'a','counter-1',player,false);
  assert.equal(read('SELECT salary FROM web_contracts WHERE player_id=?',[7])?.salary,220000);
  assert.equal(read('SELECT balance FROM careers WHERE id=?',['a'])?.balance,3650000);
@@ -100,6 +101,8 @@ test('histórico separa avaliação, preço solicitado e valor acertado na compr
    const row=read('SELECT estimated_fee,asking_fee FROM web_negotiation_terms WHERE negotiation_id=?',['transfer']);
    assert.equal(row?.estimated_fee,2700000);
    assert.equal(row?.asking_fee,3000000);
+   assert.equal(read('SELECT bonus FROM web_contracts WHERE player_id=7',[])?.bonus,fair.bonus);
+   assert.equal(read("SELECT balance FROM careers WHERE id='a'",[])?.balance,10000000-fair.bonus-offered.transferFee);
    assert.equal(read('SELECT amount FROM web_market_moves WHERE player_id=?',[7])?.amount,-3200000);
  }finally{db.close();}
 });

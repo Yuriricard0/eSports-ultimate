@@ -68,7 +68,7 @@ export function submitOffer(run:Run,read:Read,careerId:string,id:string,player:C
     const minSalary=Math.round(terms(player.overall).salary*(1+Math.max(0,60-(context?.reputation??40))/200)/100)*100;
     if(offeredFee<requiredFee*.65)answer={state:'rejected',reason:'O clube recusou o valor da transferência.',counterBonus:0,counterSalary:0};
     else if(answer.state!=='rejected'&&(offeredFee<requiredFee||offer.salary<minSalary))answer={
-      state:'counter',reason:[answer.reason,offeredFee<requiredFee?'Transferência: abaixo do valor pedido pelo clube.':'',
+      state:'counter',reason:[offer.salary<minSalary?answer.reason.replace('Salário: compatível.','Salário: abaixo da expectativa para esta organização.'):answer.reason,offeredFee<requiredFee?'Transferência: abaixo do valor pedido pelo clube.':'',
         offer.salary<minSalary?'Salário: a reputação da organização elevou a exigência salarial.':''].filter(Boolean).join(' '),
       counterBonus:Math.max(answer.counterBonus,offer.bonus),counterSalary:Math.max(answer.counterSalary,offer.salary,minSalary)};
   }
@@ -119,5 +119,5 @@ export function confirmOffer(run:Run,read:Read,careerId:string,id:string,player:
     if(promise)run('INSERT INTO web_contract_expectations VALUES(?,?,?,?,?)',[careerId,player.id,signedDay,String(promise),signedDay]);
     run('INSERT INTO web_market_moves VALUES(?,?,?,?,?,?)',[careerId,player.id,signedDay,fee?'bought':'hired',-fee,'Contrato assinado'+(fee?' com transferência.':'.')]);
     onSigned?.(signedDay);
-  },{...offer,bonus:offer.bonus+fee});
+  },{...offer,transferFee:fee});
 }

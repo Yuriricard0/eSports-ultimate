@@ -18,7 +18,7 @@ test('cancelar a exclusão preserva a carreira e Continuar volta à Central',asy
  assert.match(app.text(),/Versão não registrada/);
  app.component('CareerDashboard').props.navigate('roster');app.render();app.button('Consultar jogadores').props.onClick();app.render();
  assert.ok(app.component('Players'));
- app.button('Central da Carreira').props.onClick();app.render();
+ app.component('CareerBar').props.navigate('dashboard');app.render();
  assert.equal(app.component('CareerDashboard').props.career.id,career.id);
 });
 

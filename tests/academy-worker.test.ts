@@ -31,6 +31,11 @@ test('worker promove, treina principal e Academy, recarrega e limpa vínculo enc
    db.prepare('INSERT INTO web_imported_players VALUES(?,?,?,?,?)').run('a',-1,JSON.stringify({...base,id:-1,role:'mid'}),1,1);
    db.exec('DROP TABLE web_player_training');
    let request=workerHarness(db,catalog);
+   const importedData=()=>db.prepare('SELECT data FROM web_imported_players WHERE career_id=? AND player_id=?').get('a',-1)!.data;
+   const originalImported=importedData();
+   const [legacy]=await request('imported-players','a');
+   assert.equal(legacy.personalObjective,undefined);
+   assert.equal(importedData(),originalImported);
    await request('assign-academy',{careerId:'a',playerId:1,academy:true});
    await request('set-training',{careerId:'a',playerId:1,focus:'mechanics'});
    await request('set-training',{careerId:'a',playerId:2,focus:'strategy'});

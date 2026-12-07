@@ -138,9 +138,10 @@ export function updateStarter(run:Run,read:Read,careerId:string,playerId:number)
     run('INSERT OR IGNORE INTO web_lineup_history VALUES(?,?,?)',[careerId,day,playerId]);
 }
 
-export function hire(run:Run, read:Read, careerId:string, player:Pick<Player,'id'|'mode'|'role'|'organization'|'overall'|'status'>,legacyStarter=false,onSigned?:(day:number)=>void,negotiated?:{bonus:number;salary:number;days:number}) {
+export function hire(run:Run, read:Read, careerId:string, player:Pick<Player,'id'|'mode'|'role'|'organization'|'overall'|'status'>,legacyStarter=false,onSigned?:(day:number)=>void,negotiated?:{bonus:number;salary:number;days:number;transferFee?:number}) {
   if (player.organization !== null||player.status) throw new Error('Jogador indisponível para contratação direta.');
   const offer = negotiated??terms(player.overall);
+  const immediate=offer.bonus+(negotiated?.transferFee??0);
   run('BEGIN IMMEDIATE',[]);
   try {
     const career = read('SELECT mode, balance, day FROM careers WHERE id=?',[careerId]);
@@ -152,18 +153,18 @@ export function hire(run:Run, read:Read, careerId:string, player:Pick<Player,'id
     if (read('SELECT 1 FROM web_payroll WHERE career_id=? AND paid<amount LIMIT 1',[careerId])) {
       throw new Error('Regularize a folha salarial antes de contratar.');
     }
-    if (Number(career.balance) < offer.bonus) throw new Error('Saldo insuficiente para as luvas.');
+    if (Number(career.balance) < immediate) throw new Error('Saldo insuficiente para as luvas.');
     if(negotiated){
       const committed=Number(read('SELECT COALESCE(SUM(salary),0) AS total FROM web_current_contracts WHERE career_id=? AND end_day>=?',[careerId,day])?.total??0);
-      if(Number(career.balance)<offer.bonus+offer.salary+committed)throw Error('Saldo insuficiente para as luvas e a próxima folha salarial.');
+      if(Number(career.balance)<immediate+offer.salary+committed)throw Error('Saldo insuficiente para as luvas e a próxima folha salarial.');
     }
     const starter = legacyStarter||read('SELECT 1 FROM web_contracts WHERE career_id=? AND role=? AND starter=1',[careerId,player.role]) ? 0 : 1;
     if(read('SELECT 1 FROM web_contracts WHERE career_id=? AND player_id=? AND start_day=?',[careerId,player.id,day]))throw Error('Aguarde o próximo dia para recontratar este atleta.');
     run('INSERT INTO web_contracts VALUES(?,?,?,?,?,?,?,?)',
       [careerId,player.id,player.role,starter,offer.salary,offer.bonus,day,day+offer.days-1]);
-    run('UPDATE careers SET balance=balance-? WHERE id=?',[offer.bonus,careerId]);
-    run('INSERT INTO web_finances VALUES(?,?,?,?)',[careerId,player.id,day,-offer.bonus]);
-    recordCash(run,careerId,'sign:'+player.id+':'+day,day,'signing',-offer.bonus,'Assinatura/transferência do atleta '+player.id+'.');
+    run('UPDATE careers SET balance=balance-? WHERE id=?',[immediate,careerId]);
+    run('INSERT INTO web_finances VALUES(?,?,?,?)',[careerId,player.id,day,-immediate]);
+    recordCash(run,careerId,'sign:'+player.id+':'+day,day,'signing',-immediate,'Assinatura/transferência do atleta '+player.id+'.');
     onSigned?.(day);
     run('COMMIT',[]);
   } catch (error) {

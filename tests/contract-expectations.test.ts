@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {contractCost,contractFixtures,contractParticipation,expiryLevel,expectationDelta,renewalGrounds} from '../src/game-core/contract-expectations.ts';
+import {contractCost,contractFixtures,contractParticipation,expiryLevel,expectationDelta,renewalBaseline,renewalGrounds} from '../src/game-core/contract-expectations.ts';
 import type {Season} from '../src/game-core/competitions.ts';
 import {restoreWebBackup} from '../src/game-core/backup.ts';
 import {workerHarness} from './helpers/worker-harness.ts';
@@ -15,6 +15,14 @@ test('promessa reage a oportunidades reais e respeita desenvolvimento e objetivo
  assert.equal(expectationDelta('prospect',{available:4,played:0},true,'recognition'),1);
  assert.equal(expectationDelta('reserve',{available:4,played:0},false,'stability'),0);
 });
+test('renovação compara apenas observações consecutivas na mesma função e modalidade',()=>{
+ const point=(day:number,role?:string)=>({day,role,mode:'MOBA',overall:70});
+ const history=[point(1),point(10,'top'),point(75,'mid'),point(100,'top')];
+ assert.equal(renewalBaseline(history,'top','MOBA',1,180),undefined);
+ assert.equal(renewalBaseline(history,'top','MOBA',1,190)?.day,100);
+ assert.equal(renewalBaseline(history,'top','MOBA',120,300),undefined);
+});
+
 test('renovação exige evolução, uso, tempo e salário abaixo da referência',()=>{
  const evidence={gain:4,available:6,played:5,impact:2,elapsed:120,salary:1000,benchmark:1400};
  assert.ok(renewalGrounds(evidence));
@@ -32,7 +40,12 @@ test('participação ignora jogos de rivais, de outras modalidades e anteriores 
    {mode:'MOBA',fixtures:[fixture('career',12,true),fixture('career',15,true),fixture('career',16,false),fixture('other',17,true)]},
    {mode:'FPS',fixtures:[fixture('career',17,false)]},
  ]} as unknown as Season;
- assert.deepEqual(contractParticipation(contractFixtures(season,18),7,'MOBA',13),{available:2,played:1,impact:3});
+ const fixtures=contractFixtures(season,18);
+ assert.deepEqual(contractParticipation(fixtures,7,'MOBA',13),{available:2,played:1,impact:3});
+ const loan={player_id:7,start_day:16,end_day:20,origin:'career',destination:'away',club:'Away',starter:0};
+ assert.equal(contractParticipation(fixtures,7,'MOBA',13,[loan]).available,1);
+ const locked=fixtures.map(row=>({...row,registration:{closes:10,players:[8]}}));
+ assert.equal(contractParticipation(locked,7,'MOBA',16).available,0);
 });
 
 test('worker exibe vencimentos, resolve pedidos na renovação e restaura os termos',async()=>{
@@ -67,7 +80,7 @@ test('avanço gera um pedido após evolução comprovada e mantém salário até
      INSERT INTO web_contracts VALUES('a',7,'top',1,150000,100000,1,240);
      INSERT INTO web_contract_expectations VALUES('a',7,1,'starter',1);`);
    const athlete={id:7,nickname:'Alpha',mode:'MOBA',role:'top',overall:52,personalObjective:'recognition',
-     organization:null,team:null,birthDay:-7300,attributes:{},developmentHistory:[{day:1,overall:47}]};
+     organization:null,team:null,birthDay:-7300,attributes:{},developmentHistory:[{day:1,overall:47,role:'top',mode:'MOBA'}]};
    db.prepare('INSERT INTO web_career_world VALUES(?,?,?,?)').run('a',10,1,JSON.stringify([athlete]));
    const fixtures=[90,96,102,108].map(day=>({home:'career',away:'other',result:{completedDay:day,maps:[{
      teams:[{id:'career'},{id:'other'}],stats:[{playerId:7,team:0,kills:4,assists:0,deaths:1}],

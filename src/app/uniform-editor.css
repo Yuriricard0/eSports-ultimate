@@ -58,3 +58,5 @@
 .jersey-quadriculado{background:conic-gradient(var(--jersey-main) 25%,var(--jersey-secondary) 0 50%,var(--jersey-main) 0 75%,var(--jersey-secondary) 0) 0 0/34% 31%}
 .jersey-raio{background:linear-gradient(135deg,transparent 42%,var(--jersey-detail) 42% 44%,var(--jersey-secondary) 44% 56%,transparent 56%),var(--jersey-main)}
 .jersey-gola{background:radial-gradient(ellipse at center top,var(--jersey-secondary) 0 25%,var(--jersey-detail) 25% 27%,var(--jersey-main) 27%)}
+
+.kit-presets span{font-weight:600;line-height:1.2}.kit-presets button{align-content:center;padding:8px 4px}.kit-editor>h1{margin-top:0}.kit-control-body{display:grid;align-content:start;gap:1rem}

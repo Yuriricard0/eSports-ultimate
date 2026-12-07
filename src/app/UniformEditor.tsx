@@ -1,8 +1,5 @@
-import {CareerBar} from './CareerBar';
 import {JerseyFabric} from './JerseyFabric';
-import {formatCareerDay} from '../game-core/calendar';
-import {modalityLabel} from '../game-core/modalities';
-import {useEffect,useRef,useState,type ReactNode,type CSSProperties} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import type {Career} from '../game-core/career';
 import type {Identity} from '../game-core/identity';
 import {defaultIdentity} from '../game-core/identity';
@@ -22,8 +19,7 @@ export function Jersey({uniform,identity,code,back=false,fabric=false}:{fabric?:
 }
 
 const models:Record<Uniform['pattern'],string>={lisa:'Minimalista',faixa:'Faixa central',listras:'Listras',diagonal:'Diagonal',chevron:'Em V',degrade:'Degradê',ombros:'Ombros',painel:'Painéis',ondas:'Ondas',quadriculado:'Xadrez',raio:'Raio',gola:'Clássico'};
-const presets=['faixa','diagonal','listras','chevron','lisa','degrade','ombros','painel','ondas','quadriculado','raio','gola'] as const;
-export function UniformEditor({career,navigate,search,onUpdated}:{career:Career;navigate:(screen:string)=>void;search:ReactNode;onUpdated:(career:Career)=>Promise<void>}){
+export function UniformEditor({career,onUpdated}:{career:Career;onUpdated:(career:Career)=>Promise<void>}){
  const identity=career.identity??{...defaultIdentity,primary:career.color,symbol:career.symbol};
  const initial=(variant:UniformVariant)=>career.uniforms?.[variant]??defaultUniform(identity.primary,identity.secondary,variant);
  const [back,setBack]=useState(false);
@@ -40,22 +36,19 @@ export function UniformEditor({career,navigate,search,onUpdated}:{career:Career;
    }).catch(reason=>{if(active)setError(String(reason));});
    return()=>{active=false;};
  },[career.id,career.day]);
- const change=(values:Partial<Uniform>)=>setDrafts(current=>({...current,[variant]:{...current[variant],...values}}));
+ const change=(values:Partial<Uniform>)=>{setNotice('');setDrafts(current=>({...current,[variant]:{...current[variant],...values}}));};
  const perform=async(action:()=>Promise<void>)=>{
    setBusy(true);setError('');setNotice('');
    try{await action();}catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
  };
  return <section className="command kit-editor">
-   <CareerBar active="uniforms" navigate={navigate}>{search}<time>{formatCareerDay(career.day)}</time></CareerBar>
-   <div className="command-hero"><div><h1>Editor de Uniformes</h1><p>{modalityLabel(career.mode)}</p></div>
-     <div className="command-team"><Emblem identity={identity} code={career.code}/><strong>{career.name}</strong></div>
-   </div>
+   <h1>Editor de Uniformes</h1>
    {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
    <div className="kit-grid">
      <section className="command-card kit-panel kit-preview">
        <nav className="event-tabs" aria-label="Versão do uniforme">
-         <button aria-pressed={variant==='home'} onClick={()=>setVariant('home')}>Principal</button>
-         <button aria-pressed={variant==='away'} onClick={()=>setVariant('away')}>Alternativa</button>
+         <button aria-pressed={variant==='home'} onClick={()=>{setVariant('home');setNotice('');}}>Principal</button>
+         <button aria-pressed={variant==='away'} onClick={()=>{setVariant('away');setNotice('');}}>Alternativa</button>
        </nav>
        <div className="kit-stage">
          <div ref={poster} className="kit-poster">
@@ -70,22 +63,15 @@ export function UniformEditor({career,navigate,search,onUpdated}:{career:Career;
        </div>
        <div className="kit-section-heading"><h3>Modelos de uniforme</h3><div>{([-1,1] as const).map(direction=><button key={direction} aria-label={direction<0?'Modelos anteriores':'Próximos modelos'} onClick={()=>{const rail=presetRail.current;if(rail)rail.scrollBy({left:direction*rail.clientWidth});}}>{direction<0?'‹':'›'}</button>)}</div></div>
        <div ref={presetRail} className="kit-presets" aria-label="Modelos de uniforme">
-         {presets.map(pattern=><button key={pattern} aria-label={'Aplicar modelo '+models[pattern]} title={models[pattern]} aria-pressed={draft.pattern===pattern}
-           onClick={()=>change({pattern})}><Jersey fabric uniform={{...draft,pattern,crest:false,monogram:false,sponsor:''}} code={career.code}/></button>)}
+         {uniformPatterns.map(pattern=><button key={pattern} aria-label={'Aplicar modelo '+models[pattern]} title={models[pattern]} aria-pressed={draft.pattern===pattern}
+           onClick={()=>change({pattern})}><Jersey fabric uniform={{...draft,pattern,crest:false,monogram:false,sponsor:''}} code={career.code}/><span>{models[pattern]}</span></button>)}
        </div>
      </section>
      <section className="command-card kit-panel kit-controls">
-       <div className="command-title"><h2>Configuração do uniforme</h2></div>
+       <div className="command-title"><h2>Cores e identificação</h2></div>
        <div className="kit-control-body">
          <div className="kit-colors">{([['primary','Cor principal'],['secondary','Cor secundária'],['detail','Detalhes']] as const).map(([key,label])=>
            <label key={key}>{label}<input type="color" value={draft[key]} onChange={e=>change({[key]:e.target.value})}/><small>{draft[key].toUpperCase()}</small></label>)}</div>
-         <h3>Padrão do uniforme</h3>
-         <div className="kit-patterns" aria-label="Padrão do uniforme">
-           {uniformPatterns.map(pattern=><button key={pattern} aria-pressed={draft.pattern===pattern} onClick={()=>change({pattern})}>
-             <Jersey fabric uniform={{...draft,pattern,primary:'#252c38',secondary:'#9aa6b7',detail:'#dbe1e9',crest:false,monogram:false,sponsor:''}} code={career.code}/>
-             <span>{models[pattern]}</span>
-           </button>)}
-         </div>
          <div className="kit-toggles">
            <label>Mostrar escudo<input type="checkbox" role="switch" checked={draft.crest} onChange={e=>change({crest:e.target.checked})}/></label>
            <label>Mostrar sigla {career.code}<input type="checkbox" role="switch" checked={draft.monogram} onChange={e=>change({monogram:e.target.checked})}/></label>
@@ -98,7 +84,7 @@ export function UniformEditor({career,navigate,search,onUpdated}:{career:Career;
        <div className="kit-actions">
          <button disabled={busy} onClick={()=>change(defaultUniform(identity.primary,identity.secondary,variant))}>Restaurar modelo</button>
          <button className="primary" disabled={busy} onClick={()=>void perform(async()=>{
-           await onUpdated(await saveUniform(career.id,variant,draft));setNotice('Uniforme salvo.');
+           await onUpdated(await saveUniform(career.id,variant,draft));setNotice(variant==='home'?'Uniforme principal salvo.':'Uniforme alternativo salvo.');
          })}>Salvar uniforme</button>
          <button disabled={busy} onClick={()=>void perform(async()=>{
            if(!poster.current)return;

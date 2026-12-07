@@ -45,10 +45,14 @@ test('worker registra empréstimo sem criar contrato e restaura o retorno no sav
    await request('create-loan',{careerId:'a',playerId:2,teamId:'rival',days:30});
    await assert.rejects(()=>request('create-loan',{careerId:'a',playerId:2,teamId:'rival',days:30}),/já está emprestado/);
    assert.equal((await request('contracts','a'))[0].loan,true);
+   for(let read=0;read<2;read++)await request('news',{careerId:'a',filter:{}});
+   assert.equal(db.prepare("SELECT COUNT(*) total FROM web_news WHERE career_id='a' AND news_key='loan:2:1'").get()?.total,1);
    assert.equal(db.prepare('SELECT count(*) total FROM web_contracts').get()?.total,0);
    restoreWebBackup((sql,bind=[])=>db.prepare(sql).all(...bind),(sql,bind=[])=>{db.prepare(sql).run(...bind);},()=> 'restored');
    assert.equal((await request('loans','restored'))[0].end_day,30);
    db.exec("UPDATE careers SET day=31 WHERE id='restored'");
    assert.equal((await request('contracts','restored')).length,0);
+   const milestones=await request('player-milestones',{careerId:'restored',playerId:2});
+   assert.deepEqual(Array.from(milestones,(row:any)=>row.day),[1,31]);
  }finally{db.close();}
 });

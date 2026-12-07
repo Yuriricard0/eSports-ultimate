@@ -1,5 +1,6 @@
 import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {MarketNegotiations} from './MarketNegotiations';
+import {SigningPresentation} from './Reinforcement';
 import {Loans} from './Loans';
 import {RankedHistory} from './RankedWatch';
 import {ScoutingReports,SoloQueueSeasons} from './SoloQueue';
@@ -10,7 +11,7 @@ import {listContractAlerts,listImportRegion,listIncomingApproaches,listRankedWat
 import {squadRoleNames,type ContractAlert} from '../game-core/contract-expectations';
 import type {Approach} from '../game-core/market-interest';
 import {RosterContracts} from './RosterContracts';
-import {transferValue} from '../game-core/market';
+import {sellerAskingPrice,transferValue} from '../game-core/market';
 import {useEffect,useMemo,useState} from 'react';
 import {PlayerPortrait} from './PlayerPortrait';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
@@ -22,7 +23,7 @@ import {athleteAge} from '../game-core/development';
 import {formatCareerDay} from '../game-core/calendar';
 import {rankedCountries,rankedStats} from '../game-core/ranked';
 import type {Career} from '../game-core/career';
-import {type Contract,type Player} from '../game-core/recruitment';
+import {terms,type Contract,type Player} from '../game-core/recruitment';
 import {currentPlayerSituation} from '../game-core/news';
 import {useViewPreference} from './view-preferences';
 
@@ -49,6 +50,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const scope=`${career.id}:${view}:`;
   const [search,setSearch]=useViewPreference(scope+'search','');
   const [page,setPage]=useState(0);
+  const [renewed,setRenewed]=useState<Player|null>(null);
   const [offer,setOffer]=useState<Player|null>(null);
   const [busy,setBusy]=useState(false);
   const [incoming,setIncoming]=useState<Approach[]>([]);
@@ -60,9 +62,15 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     let active=true;
     listIncomingApproaches(career.id).then(rows=>{if(active)setIncoming(rows);}).catch(()=>{if(active)setIncoming([]);});
     listContractAlerts(career.id).then(rows=>{if(active)setAlerts(rows);}).catch(()=>{if(active)setAlerts([]);});
-    if(career.mode==='MOBA')listImportRegion(career.id).then(region=>{if(active)setImportRegion(region);}).catch(()=>{if(active)setImportRegion(null);});
+
     return()=>{active=false;};
   },[view,career,incomingRevision]);
+  useEffect(()=>{
+    let active=true;
+    if(career.mode==='MOBA'&&view==='roster')
+      listImportRegion(career.id).then(region=>{if(active)setImportRegion(region);}).catch(()=>{if(active)setImportRegion(null);});
+    return ()=>{active=false;};
+  },[career,view]);
   const rankedView=view==='ranked';
   const [watch,setWatch]=useState<{ids:number[];history:RankedObservation[]}|null>(null);
   const [watchOnly,setWatchOnly]=useState(false);
@@ -148,7 +156,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   return rankById;
   },[players,rankedView,mode,watchOnly,country]);
   const market=view==='market';
-  const [overview,setOverview]=useState<{targets:number[];usage:Array<[number,MarketUsage]>}|null>(null);
+  const [overview,setOverview]=useState<{region?:MobaRegion|null;payroll:number;targets:number[];usage:Array<[number,MarketUsage]>}|null>(null);
   const [marketError,setMarketError]=useState('');
   const [targetsOnly,setTargetsOnly]=useState(false);
   const [showNegotiations,setShowNegotiations]=useState(initialNegotiations);
@@ -158,10 +166,11 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   useEffect(()=>{
     if(!market)return;
     let active=true;
+    setOverview(null);
     loadMarketOverview(career.id).then(data=>{if(active){setOverview(data);setMarketError('');}})
       .catch(()=>{if(active)setMarketError('Não foi possível carregar os dados do mercado.');});
     return()=>{active=false;};
-  },[market,career.id,career.day]);
+  },[market,career]);
   const targets=useMemo(()=>new Set(overview?.targets??[]),[overview?.targets]);
   const usage=useMemo(()=>new Map(overview?.usage??[]),[overview?.usage]);
   const marketRows=useMemo(()=>market&&targetsOnly?players.filter(player=>targets.has(player.id)):filtered,[market,targetsOnly,players,targets,filtered]);
@@ -178,14 +187,16 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     aria-label={(targets.has(player.id)?'Remover alvo ':'Adicionar alvo ')+player.nickname}
     disabled={!overview||savingTarget} onClick={()=>void toggleTarget(player)}>{targets.has(player.id)?'★':'☆'}</button>;
   const featured=useMemo(()=>{
-    if(!market||targetsOnly)return [];
+    if(!market||targetsOnly||!overview)return [];
     const highlights=new Map<string,{player:Player;reason:string}>();
     for(const player of filtered){
     if(player.mode!==career.mode)continue;
     const record=usage.get(player.id);
     const lowUsage=usageLabel(record);
+    const base=terms(player.overall);
+    if(base.bonus+base.salary+overview.payroll>career.balance)continue;
     const fee=player.organization?transferValue(player):0;
-    if(fee>career.balance)continue;
+    if(fee+base.bonus+base.salary+overview.payroll>career.balance)continue;
     const age=playerAge(player,career.day);
     const reason=!player.organization?'Agente livre · sem taxa de transferência':
       record&&record.played>=3&&record.impact>=2?'Boa fase · participação e desempenho recentes':
@@ -193,11 +204,12 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
       age<=22&&fee<=career.balance/4?'Jovem com taxa estimada de até 25% do caixa':'';
     if(!reason)continue;
     const group=reason.split(' · ')[0];
-    if(!highlights.has(group))highlights.set(group,{player,reason});
+    if(highlights.has(group)||sellerAskingPrice(player,players)+base.bonus+base.salary+overview.payroll>career.balance)continue;
+    highlights.set(group,{player,reason});
     if(highlights.size===3)break;
     }
     return [...highlights.values()];
-  },[market,targetsOnly,filtered,career.mode,career.day,career.balance,usage]);
+  },[market,targetsOnly,filtered,career.mode,career.day,career.balance,usage,players,overview]);
   const quick=market?marketRows.find(player=>player.id===quickId)??marketRows[0]:undefined;
   const quickContract=quick?byPlayer.get(quick.id):undefined;
   const pageSize=8;
@@ -215,7 +227,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   if(market&&(showNegotiations||offer))return <div className="market-negotiations-page">
     <h1>Mercado de transferências</h1>
     {marketToolbar}
-    <MarketNegotiations career={career} players={players} contracts={contracts} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
+    <MarketNegotiations career={career} players={players} contracts={contracts} payroll={overview?.payroll} region={overview?.region} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
       onUpdated={onUpdated} onSent={()=>setShowNegotiations(true)}/>
   </div>;
   return <div className={market?'market-workspace':undefined}>
@@ -277,10 +289,11 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
       {market&&<button onClick={()=>{setSearch('');setMode('');setRole('');setAvailability('');setSort('overall');setAscending(false);setPage(0);}}>Limpar filtros</button>}
     </div>
     <div className={market?'market-center':undefined}>
-    {market&&!targetsOnly&&<section className="panel market-opportunities"><h2>Oportunidades de mercado</h2>
-      {featured.length===0&&<p className="muted">Nenhuma oportunidade para os filtros atuais.</p>}
-      <div className="market-opportunity-grid">{featured.map(({player,reason})=><button key={player.id} onClick={()=>setQuickId(player.id)}>
-        <PlayerPortrait index={player.portraitIndex}/><span><strong>{player.nickname}</strong><small>{roleNames[player.role]} · OVR {Math.round(player.overall)}</small><small>{reason}</small></span>
+    {market&&!targetsOnly&&<section className="panel market-opportunities"><h2>Oportunidades de mercado</h2><small>Condições em {formatCareerDay(career.day)} · caixa após reservar a próxima folha</small>
+      {!overview&&!marketError&&<p role="status">Conferindo disponibilidade e folha salarial…</p>}
+      {overview&&featured.length===0&&<p className="muted">Nenhuma oportunidade dentro do caixa para estes filtros.</p>}
+      <div className="market-opportunity-grid">{featured.map(({player,reason})=><button key={player.id} onClick={()=>{setQuickId(player.id);setProfile(player);}}>
+        <PlayerPortrait index={player.portraitIndex}/><span><strong>{player.nickname}</strong><small>{roleNames[player.role]} · OVR {Math.round(player.overall)}</small><small>{reason}</small>{!usage.get(player.id)&&<small>Sem amostra recente de séries pelo clube</small>}</span>
       </button>)}</div>
     </section>}
     {profilePanel}
@@ -307,8 +320,9 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
         </button>:null;
       })}
     </section>}
+    {view==='roster'&&renewed&&<SigningPresentation kind="renewal" career={career} player={renewed} onClose={()=>setRenewed(null)}/>}
     {view==='roster'&&contractAction&&byPlayer.has(contractAction.player.id)&&<RosterContracts key={contractAction.player.id+contractAction.action}
-      career={career} player={contractAction.player} contract={byPlayer.get(contractAction.player.id)!} action={contractAction.action}
+      career={career} player={contractAction.player} contract={byPlayer.get(contractAction.player.id)!} action={contractAction.action} onRenewed={setRenewed}
       onClose={()=>{setContractAction(null);setIncomingRevision(value=>value+1);}} onUpdated={onUpdated}/>}
     <p className="muted">{marketRows.length} {market&&targetsOnly?'alvos acompanhados':'jogadores encontrados'}</p>
     <div className="player-list">
@@ -352,7 +366,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
           {view==='roster'&&contract&&<div className="contract-actions">
             {contract.loan&&<small>Emprestado até {formatCareerDay(contract.end_day)}</small>}
             {importRegion&&player.mode==='MOBA'&&<small>{isMobaImport(player,importRegion)?'Importado':'Residente competitivo'}</small>}
-            {contract.salary>0&&<><small>Contrato até {formatCareerDay(contract.end_day)}{contract.squad_role?' · Papel prometido: '+squadRoleNames[contract.squad_role]:''}</small><button onClick={()=>setContractAction({player,action:'renew'})}>Renovar</button></>}
+            {contract.salary>0&&<><small>Contrato até {formatCareerDay(contract.end_day)}{contract.squad_role?' · Papel prometido: '+squadRoleNames[contract.squad_role]:' · Sem papel prometido registrado'}</small><button onClick={()=>setContractAction({player,action:'renew'})}>Renovar</button></>}
             {!contract.loan&&<><button onClick={()=>setContractAction({player,action:'sell'})}>Vender</button><button onClick={()=>setContractAction({player,action:'release'})}>Dispensar</button></>}
           </div>}
           {view==='market'&&<div><small>Valor estimado: {player.organization?money(transferValue(player)):'Livre · sem taxa'}</small>

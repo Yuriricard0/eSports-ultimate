@@ -225,6 +225,17 @@ test('apresentação exige confirmação concluída e abre somente quando solici
  assert.equal(app.component('SigningPresentation'),undefined);
 });
 
+test('vitrine reserva a folha comprometida antes de indicar um agente livre',async()=>{
+ const athlete={id:1,nickname:'Alpha',name:'Alpha',mode:'MOBA',role:'mid',country:'BR',overall:45,birthDay:-7300};
+ const career={id:'a',mode:'MOBA',day:1,balance:1600000};
+ const make=(payroll:number)=>appHarness({loadMarketOverview:async()=>({targets:[],usage:[],payroll})},[],'Players',
+   {career,players:[athlete],contracts:[],organizations:{},view:'market'});
+ const affordable=make(0);affordable.render();await affordable.flush();
+ assert.match(affordable.text(),/Agente livre · sem taxa de transferência/);
+ const expensive=make(100000);expensive.render();await expensive.flush();
+ assert.match(expensive.text(),/Nenhuma oportunidade dentro do caixa/);
+});
+
 test('perfil rápido fecha sem perder busca nem ordenação na lista',()=>{
  const player={id:1,nickname:'Alpha',name:'Atleta Alpha',mode:'MOBA',role:'mid',country:'BR',birthDay:-7300,overall:70};
  const app=appHarness({loadMarketOverview:async()=>({targets:[],usage:[]})},[],'Players',{career:{id:'a',mode:'MOBA',day:1},players:[player],contracts:[],organizations:{},view:'market'});

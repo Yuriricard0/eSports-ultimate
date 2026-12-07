@@ -1,8 +1,9 @@
-import {CareerBar} from './CareerBar';
+import {CareerBar,CareerShortcuts} from './CareerBar';
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {useEffect,useState,type ReactNode} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
+import {expiryLevel} from '../game-core/contract-expectations';
 import {roles} from '../game-core/attributes';
 import {money,roleNames} from './Players';
 import {PlayerPortrait} from './PlayerPortrait';
@@ -57,7 +58,8 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
   const due=official.filter(({fixture})=>fixture.day<=career.day);
   const preview=due.length?due:official.slice(0,1);
   const decisions=pending?.careerId===career.id&&pending.day===career.day?pending:null;
-  const count=decisions?Number(decisions.match)+decisions.market+decisions.sponsors:0;
+  const expiring=contracts.filter(row=>row.salary>0&&expiryLevel(row.end_day-career.day)==='Urgência').length;
+  const count=decisions?Number(decisions.match)+decisions.market+decisions.sponsors+expiring:0;
   const week=organizationSchedule(career,scheduleReady?schedule!.seasons:[],scheduleReady?schedule!.matches:[],contracts,players,training,talents)
     .filter(event=>event.own&&event.day>=career.day&&event.status!=='forecast').slice(0,3);
   const signedIds=new Set(contracts.map(c=>c.player_id));
@@ -86,8 +88,7 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
   return <div className="career-dashboard command">
     <CareerBar active="dashboard" navigate={navigate}>{search}<time>{date}</time><button className="primary" disabled={busy||due.length>0} onClick={advance}>{busy?'Avançando…':'Avançar dia →'}</button></CareerBar>
     <div className="command-hero"><div><h1>Central da carreira</h1><p>Sua organização. Seu legado.</p></div><div className="command-team">{emblem}<strong>{career.name}</strong></div></div>
-    <div className="command-shortcuts"><nav aria-label="Atalhos de gestão">{[['matches','Partidas'],['leagues','Ligas e circuitos'],['ranked:scouting','Scouting'],['market:negotiations','Negociações'],['finances','Finanças'],['shop','Loja'],['news','Notícias'],['news:messages','Mensagens'],['uniforms','Uniformes'],['trophies','Sala de Troféus']].map(([id,label])=><button key={id} onClick={()=>navigate(id)}>{label}</button>)}</nav>
-      <details className="command-more"><summary>Mais</summary><div>{[['settings','Configurações'],['diagnostics','Diagnóstico da carreira'],['menu','Menu principal']].map(([id,label])=><button key={id} onClick={()=>navigate(id)}>{label}</button>)}</div></details></div>
+    <CareerShortcuts active="dashboard" navigate={navigate}/>
     <div className="command-grid">
       <section className="command-card command-roster"><div className="command-title"><h2>Meu elenco <em> / {modalityLabel(mode)}</em></h2><button onClick={()=>navigate('roster')} aria-label="Ver meu elenco">↗</button></div>
       {modes.length>1&&<div className="command-tabs">{modes.map(m=><button key={m} aria-pressed={m===mode} onClick={()=>setFocus(m)}>{m}</button>)}</div>}
@@ -127,6 +128,7 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
       <section className="command-card"><h2>Seu próximo passo</h2>{!!count&&decisions&&<details className="career-decisions"><summary>{count} {count===1?'decisão pendente':'decisões pendentes'}</summary>
       {decisions.match&&<button onClick={()=>{if(due[0])onNewsFixture(due[0].fixture.id);else navigate('competitions');}}>Confronto oficial disponível</button>}
       {!!decisions.market&&<button onClick={()=>navigate('market')}>Negociações ({decisions.market})</button>}
+      {!!expiring&&<button onClick={()=>navigate('roster')}>Revisar contratos que vencem em até 30 dias ({expiring})</button>}
       {!!decisions.sponsors&&<button onClick={()=>navigate('finances')}>Propostas de patrocínio ({decisions.sponsors})</button>}
     </details>}
 

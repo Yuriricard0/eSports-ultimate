@@ -1,3 +1,5 @@
+import type {DevelopmentPoint} from './development.ts';
+import type {Loan} from './loans.ts';
 import type {Season} from './competitions.ts';
 import type {PersonalObjective} from './player-identity.ts';
 
@@ -51,6 +53,16 @@ export function expectationDelta(role:SquadRole,usage:Participation,academy:bool
  return rate+0.25<target&&objective!=='stability'?-2:-1;
 }
 
+export function renewalBaseline(history:readonly DevelopmentPoint[],role:string,mode:string,since:number,day:number){
+ const observations=history.filter(point=>point.day>=since&&point.day<=day).slice().sort((a,b)=>a.day-b.day);
+ let baseline:DevelopmentPoint|undefined;
+ for(const point of observations){
+   if(point.role!==role||point.mode!==mode){baseline=undefined;continue;}
+   if(!baseline&&point.day<=day-90&&Number.isFinite(point.overall))baseline=point;
+ }
+ return baseline;
+}
+
 export function renewalGrounds(evidence:Participation&{gain:number;impact:number;elapsed:number;salary:number;benchmark:number}){
  return evidence.elapsed>=90&&evidence.gain>=3&&evidence.available>=4&&evidence.played/evidence.available>=.6&&
    evidence.impact>=0&&evidence.benchmark>=evidence.salary*1.15;
@@ -70,12 +82,16 @@ export function contractFixtures(season:Season|undefined,day:number){
        appearances.set(stat.playerId,Math.max(appearances.get(stat.playerId)??-Infinity,impact));
      }
    }
-   return [{day:result.completedDay,mode:edition.mode,appearances,won:result.winner==='career'}];
+   return [{day:result.completedDay,mode:edition.mode,registration:edition.registration,appearances,won:result.winner==='career'}];
  }));
 }
 
-export function contractParticipation(fixtures:ReturnType<typeof contractFixtures>,playerId:number,mode:string,from:number){
- const opportunities=fixtures.filter(fixture=>fixture.mode===mode&&fixture.day>=from);
+export function contractParticipation(fixtures:ReturnType<typeof contractFixtures>,playerId:number,mode:string,from:number,loans:readonly Loan[]=[]){
+ const opportunities=fixtures.filter(fixture=>fixture.mode===mode&&fixture.day>=from&&
+   (fixture.appearances.has(playerId)||(
+     (!fixture.registration||fixture.registration.players.includes(playerId))&&
+     !loans.some(loan=>loan.player_id===playerId&&loan.origin==='career'&&loan.start_day<=fixture.day&&loan.end_day>=fixture.day)
+   )));
  const impacts=opportunities.flatMap(fixture=>fixture.appearances.has(playerId)?[fixture.appearances.get(playerId)!]:[]);
  return {available:opportunities.length,played:impacts.length,impact:impacts.reduce((sum,value)=>sum+value,0)/Math.max(1,impacts.length)};
 }

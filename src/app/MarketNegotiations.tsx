@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import type {MobaRegion} from '../game-core/moba-eligibility';
 import type {Career} from '../game-core/career';
 import type {Negotiation,Offer} from '../game-core/negotiation';
 import type {Approach} from '../game-core/market-interest';
@@ -16,10 +17,16 @@ const labels:Record<Negotiation['state'],string>={
   accepted:'Aceita',counter:'Contraproposta',rejected:'Recusada',expired:'Expirada',cancelled:'Cancelada',signed:'Assinada',
 };
 const incomingLabels:Record<Approach['state'],string>={open:'Aguardando sua resposta',declined:'Recusada',signed:'Concluída',expired:'Expirada'};
+function deadline(expires:number,today:number,pending:boolean){
+ const left=expires-today;
+ const date=formatCareerDay(expires);
+ if(!pending||left<0)return date;
+ return date+(left===0?' · último dia para responder':' · '+left+' dia'+(left===1?'':'s')+' para responder');
+}
 const filters=['Todas','Recebidas','Enviadas','Aguardando resposta','Contrapropostas','Vencem em até 3 dias','Concluídas','Recusadas ou expiradas'] as const;
 
-export function MarketNegotiations({career,players,contracts,draft,onClearDraft,onFinish,onUpdated,onSent}:{
-  career:Career;players:Player[];contracts:Contract[];draft:Player|null;onClearDraft:()=>void;onFinish:(id:string)=>Promise<void>;
+export function MarketNegotiations({career,players,contracts,payroll,region,draft,onClearDraft,onFinish,onUpdated,onSent}:{
+  career:Career;players:Player[];contracts:Contract[];payroll?:number;region?:MobaRegion|null;draft:Player|null;onClearDraft:()=>void;onFinish:(id:string)=>Promise<void>;
   onUpdated:(career:Career)=>Promise<void>;onSent:()=>void;
 }){
   const [negotiations,setNegotiations]=useState<Negotiation[]>([]);
@@ -32,6 +39,7 @@ export function MarketNegotiations({career,players,contracts,draft,onClearDraft,
   const [moves,setMoves]=useState<MarketMove[]>([]);
   const [renewals,setRenewals]=useState<RenewalRequest[]>([]);
   const [renewing,setRenewing]=useState<RenewalRequest|null>(null);
+  const [renewed,setRenewed]=useState<Player|null>(null);
   const [signedPlayerId,setSignedPlayerId]=useState<number|null>(null);
   const [showPresentation,setShowPresentation]=useState(false);
   useEffect(()=>{
@@ -78,11 +86,12 @@ export function MarketNegotiations({career,players,contracts,draft,onClearDraft,
   return <>
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
+    {renewed&&<SigningPresentation career={career} player={renewed} kind="renewal" onClose={()=>setRenewed(null)}/>}
     {signedPlayer&&(showPresentation
       ?<SigningPresentation career={career} player={signedPlayer} onClose={()=>{setSignedPlayerId(null);setShowPresentation(false);}}/>
       :<button className="signing-open" onClick={()=>setShowPresentation(true)}>Ver apresentação de {signedPlayer.nickname}</button>)}
     {renewing&&renewalPlayer&&renewalContract&&<RosterContracts key={renewing.player_id+':'+renewing.day}
-      career={career} player={renewalPlayer} contract={renewalContract} action="renew" suggestedSalary={renewing.suggested_salary}
+      career={career} player={renewalPlayer} contract={renewalContract} action="renew" onRenewed={setRenewed} suggestedSalary={renewing.suggested_salary}
       onClose={()=>setRenewing(null)} onUpdated={async updated=>{
         await onUpdated(updated);
         setRenewals(await listRenewalRequests(career.id));
@@ -97,8 +106,8 @@ export function MarketNegotiations({career,players,contracts,draft,onClearDraft,
         <button disabled={busy} onClick={()=>void run(()=>declineRenewal(career.id,row),'Pedido de renovação recusado.')}>Recusar pedido</button>
       </details>)}
     </section>}
-    {formPlayer&&<OfferForm key={reply?.id??formPlayer.id} player={formPlayer} busy={busy} balance={career.balance} reply={reply} askingFee={sellerAskingPrice(formPlayer,players)}
-      preview={offer=><ReinforcementPreview career={career} players={players} contracts={contracts} player={formPlayer} offer={offer}/>}
+    {formPlayer&&<OfferForm key={reply?.id??formPlayer.id} player={formPlayer} busy={busy} balance={career.balance} payroll={payroll??contracts.reduce((sum,row)=>sum+row.salary,0)} reply={reply} askingFee={sellerAskingPrice(formPlayer,players)}
+      preview={offer=><ReinforcementPreview career={career} players={players} contracts={contracts} payroll={payroll} region={region} player={formPlayer} offer={offer}/>}
       cancel={closeForm} submit={offer=>run(async()=>{
         await sendOffer(career.id,formPlayer.id,offer,reply?.id);
         setFilter('Enviadas');
@@ -115,7 +124,7 @@ export function MarketNegotiations({career,players,contracts,draft,onClearDraft,
       {received.map(row=><details key={row.team+':'+row.playerId+':'+row.day}>
         <summary>{nicknames.get(row.playerId)??'Atleta '+row.playerId} · Recebida · {incomingLabels[row.state]}</summary>
         <p>{row.name} · {row.state==='signed'?'Valor efetivo':'Preço oferecido'} {money(row.fee)}</p>
-        <p>Prazo {formatCareerDay(row.expires)}</p>
+        <p>Prazo {deadline(row.expires,career.day,row.state==='open')}</p>
         {row.state==='open'&&row.expires>=career.day&&<>
           <button className="primary" disabled={busy} onClick={()=>void run(async()=>onUpdated(await leaveRoster(career.id,row.playerId,row.team,row.day)),'Transferência concluída.')}>Aceitar e vender</button>
           <button disabled={busy} onClick={()=>void run(()=>declineApproach(career.id,row.playerId,row.team,row.day),'Proposta recusada.')}>Recusar proposta</button>
@@ -135,8 +144,8 @@ export function MarketNegotiations({career,players,contracts,draft,onClearDraft,
           {!!row.estimated_fee&&<p>Valor estimado na proposta {money(row.estimated_fee)} · Preço solicitado {money(row.asking_fee??row.estimated_fee)}</p>}
           {!!row.transfer_fee&&row.state!=='rejected'&&<p>{row.state==='signed'?'Valor efetivo':'Taxa a pagar na assinatura'} {money(row.transfer_fee)}</p>}
           {(open(row)||row.state==='signed')&&<CostSummary offer={offer}/>}
-          {candidate&&<ReinforcementPreview career={career} players={players} contracts={contracts} player={candidate} offer={offer}/>}
-          <p>Prazo {formatCareerDay(row.expires_day)}</p>
+          {candidate&&<ReinforcementPreview career={career} players={players} contracts={contracts} payroll={payroll} region={region} player={candidate} offer={offer}/>}
+          <p>Prazo {deadline(row.expires_day,career.day,open(row))}</p>
           {open(row)&&<>
             <button className="primary" disabled={busy||career.day>row.expires_day} onClick={()=>void run(async()=>{
               await onFinish(row.id);
@@ -158,8 +167,8 @@ export function MarketNegotiations({career,players,contracts,draft,onClearDraft,
   </>;
 }
 
-function OfferForm({player,busy,balance,reply,askingFee,preview,cancel,submit}:{
-  player:Player;busy:boolean;balance:number;cancel:()=>void;submit:(offer:Offer)=>Promise<void>;
+function OfferForm({player,busy,balance,payroll,reply,askingFee,preview,cancel,submit}:{
+  player:Player;busy:boolean;balance:number;payroll:number;cancel:()=>void;submit:(offer:Offer)=>Promise<void>;
   reply:Negotiation|null;askingFee:number;
   preview:(offer:Offer)=>React.ReactNode;
 }){
@@ -170,7 +179,7 @@ function OfferForm({player,busy,balance,reply,askingFee,preview,cancel,submit}:{
   const [fee,setFee]=useState(String((reply?.transfer_fee??askingFee)/100));
   const [squadRole,setSquadRole]=useState<SquadRole>(reply?.squad_role??'rotation');
   const offer={bonus:Math.round(Number(bonus)*100),salary:Math.round(Number(salary)*100),days,transferFee:Math.round(Number(fee)*100),squadRole};
-  const required=offer.bonus+offer.salary+offer.transferFee;
+  const required=offer.bonus+offer.salary+offer.transferFee+payroll;
   const exceeds=required>balance;
   return <form className="panel" aria-label="Proposta de contrato" onSubmit={event=>{event.preventDefault();if(!busy&&!exceeds)void submit(offer);}}>
     <h2>Proposta para {player.nickname}</h2>
@@ -189,8 +198,8 @@ function OfferForm({player,busy,balance,reply,askingFee,preview,cancel,submit}:{
     <p className="muted">{squadRoleExpectations[squadRole]} O cumprimento da promessa afeta a moral ao longo da carreira.</p>
     <CostSummary offer={offer}/>
     {[offer.bonus,offer.salary,offer.transferFee].every(value=>Number.isSafeInteger(value)&&value>=0)&&preview(offer)}
-    <p>Transferência e luvas são debitadas na assinatura. É preciso reservar o próximo salário do elenco. O prazo aparece após a resposta.</p>
-    {exceeds&&<p role="alert">O saldo não cobre a transferência, as luvas e o primeiro salário.</p>}
+    <p>Transferência e luvas são debitadas na assinatura. É preciso reservar o próximo salário do elenco. A contraproposta vale por 3 dias. Uma proposta aceita vale por 5 dias para agentes livres e 7 para atletas vinculados. Você pode assinar até o fim da data indicada.</p>
+    {exceeds&&<p role="alert">O saldo não cobre a transferência, as luvas e a próxima folha do elenco com o reforço.</p>}
     <button type="button" disabled={busy} onClick={cancel}>Cancelar proposta</button>
     <button className="primary" disabled={busy||exceeds}>Enviar proposta</button>
   </form>;
@@ -198,5 +207,5 @@ function OfferForm({player,busy,balance,reply,askingFee,preview,cancel,submit}:{
 
 function CostSummary({offer}:{offer:Offer}){
   const cost=contractCost(offer);
-  return <p>Pagamento imediato <strong>{money(cost.immediate)}</strong> · Custo a cada 30 dias <strong>{money(cost.monthly)}</strong> · Total estimado <strong>{money(cost.total)}</strong></p>;
+  return <p>Pagamento imediato <strong>{money(cost.immediate)}</strong> · Custo a cada 30 dias <strong>{money(cost.monthly)}</strong> · Salários em {offer.days} dias <strong>{money(cost.total-cost.immediate)}</strong> · Total estimado <strong>{money(cost.total)}</strong></p>;
 }

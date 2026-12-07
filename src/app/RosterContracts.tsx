@@ -8,8 +8,8 @@ import {transferValue} from '../game-core/market';
 import {declineApproach,leaveRoster,listSaleOptions,renewPlayerContract} from '../persistence/repository';
 
 const money=(value:number)=>'$ '+(value/100).toLocaleString('pt-BR');
-export function RosterContracts({career,player,contract,action,onClose,onUpdated,suggestedSalary}:{
- career:Career;player:Player;contract:Contract;action:'renew'|'sell'|'release';onClose:()=>void;onUpdated:(career:Career)=>Promise<void>;suggestedSalary?:number;
+export function RosterContracts({career,player,contract,action,onClose,onUpdated,suggestedSalary,onRenewed}:{
+ career:Career;player:Player;contract:Contract;action:'renew'|'sell'|'release';onClose:()=>void;onUpdated:(career:Career)=>Promise<void>;suggestedSalary?:number;onRenewed?:(player:Player)=>void;
 }){
  const [salary,setSalary]=useState(String(Math.max(contract.salary,suggestedSalary??0)/100));
  const [squadRole,setSquadRole]=useState<SquadRole>(contract.squad_role??(contract.academy?'prospect':contract.starter?'starter':'reserve'));
@@ -24,7 +24,7 @@ export function RosterContracts({career,player,contract,action,onClose,onUpdated
  const execute=async(operation:()=>Promise<Career>)=>{
    if(busy)return;
    setBusy(true);setError('');
-   try{await onUpdated(await operation());onClose();}
+   try{await onUpdated(await operation());if(action==='renew')onRenewed?.(player);onClose();}
    catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
    finally{setBusy(false);}
  };
