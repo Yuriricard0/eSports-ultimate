@@ -1,5 +1,5 @@
 import {modalityLabel} from '../game-core/modalities';
-import {academyChange,type AcademySnapshot} from '../game-core/academy-evaluation';
+import {monthlyPair,academyChange,type AcademySnapshot} from '../game-core/academy-evaluation';
 import {formatCareerDay} from '../game-core/calendar';
 import type {Career} from '../game-core/career';
 import {defaultIdentity} from '../game-core/identity';
@@ -15,8 +15,8 @@ export function academyPeriod(players:Player[],snapshots:AcademySnapshot[],day:n
  const latest=snapshots.filter(row=>row.day<=day&&(row.day-1)%30===0&&active.has(row.player_id)).at(-1)?.day;
  const samples=latest===undefined?[]:players.flatMap(player=>{
    const points=snapshots.filter(row=>row.player_id===player.id&&row.day>=latest-30&&row.day<=latest);
-   const first=points[0],last=points.at(-1);
-   return first&&last&&last.day===latest&&first.day<last.day?[{player,...academyChange(first.snapshot,last.snapshot)}]:[];
+   const period=monthlyPair(points,latest);
+   return period?[{player,...academyChange(period.first.snapshot,period.last.snapshot)}]:[];
  }).sort((a,b)=>b.change-a.change||a.player.id-b.player.id);
  return {latest,samples,average:samples.length?samples.reduce((sum,row)=>sum+row.change,0)/samples.length:null};
 }
@@ -49,7 +49,7 @@ export function AcademyOverview({career,academy,main,players,data,onPlayer,onAth
      <div className="players-heading"><h2>Leitura do treinador</h2><button onClick={onAthletes}>Ver atletas</button></div>
      {data?.coach&&<p>Especialização em desenvolvimento de jovens ativa.</p>}
      {ready.length+evaluate.length>0?<ul>{[...ready,...evaluate].map(row=><li key={row.player.id}>
-       <button onClick={()=>onPlayer(row.player)}>{row.player.nickname}</button> · {row.label}
+       <button onClick={()=>onPlayer(row.player)}>{row.player.nickname}</button> · {row.label}<small>{row.reasons.at(-1)}</small>
      </li>)}</ul>:<p>{academy.length?'As recomendações atuais indicam continuar o desenvolvimento.':'Adicione um jovem à Academy para iniciar as avaliações.'}</p>}
    </section>
    <section className="panel">

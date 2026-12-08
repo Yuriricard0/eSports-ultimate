@@ -34,7 +34,7 @@ function playerAge(player:Player,day:number){
 }
 export {roleNames} from './player-labels';
 
-export function Players({career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,initialPlayerId,initialScouting=false,initialNegotiations=false}:{
+export function Players({career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,onTryout,initialPlayerId,initialScouting=false,initialNegotiations=false,pendingOffers=false}:{
   career:Career;
   players:Player[];
   contracts:Contract[];
@@ -44,7 +44,8 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   onStarter:(id:number)=>Promise<void>;
   onUpdated:(career:Career)=>Promise<void>;
   initialPlayerId?:number|null;
-  initialNegotiations?:boolean;
+  initialNegotiations?:boolean;pendingOffers?:boolean;
+  onTryout?:(id:number)=>void;
   initialScouting?:boolean;
 }) {
   const scope=`${career.id}:${view}:`;
@@ -227,27 +228,27 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   if(market&&(showNegotiations||offer))return <div className="market-negotiations-page">
     <h1>Mercado de transferências</h1>
     {marketToolbar}
-    <MarketNegotiations career={career} players={players} contracts={contracts} payroll={overview?.payroll} region={overview?.region} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
+    <MarketNegotiations initialPending={pendingOffers} career={career} players={players} contracts={contracts} payroll={overview?.payroll} region={overview?.region} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
       onUpdated={onUpdated} onSent={()=>setShowNegotiations(true)}/>
   </div>;
   return <div className={market?'market-workspace':undefined}>
     <div className="players-heading market-heading">
-      <h1>{rankedView?'Ranked mundial':view==='roster'?'Elenco':view==='market'?'Mercado de transferências':'Jogadores'}</h1>
+      <h1>{rankedView?(scouting?'Scouting':watchOnly?'Talentos observados':'Ranked mundial'):view==='roster'?'Elenco':view==='market'?'Mercado de transferências':'Jogadores'}</h1>
       {view==='players'&&<button className="primary" disabled={selected.length!==2} onClick={()=>{setProfile(null);setComparing(true);}}>
         Comparar ({selected.length}/2)
       </button>}
     </div>
     {market&&marketToolbar}
     {marketError&&market&&<p className="market-error" role="alert">{marketError}</p>}
-    {rankedView&&<p className="muted">Pontos e taxa de vitória simulados nesta carreira.</p>}
+    {rankedView&&!scouting&&!watchOnly&&<p className="muted">Pontos e taxa de vitória simulados nesta carreira.</p>}
     {rankedView&&<div className="market-toolbar">
       <button aria-pressed={!scouting&&!watchOnly} onClick={()=>{setScouting(false);setWatchOnly(false);setPage(0);}}>Classificação</button>
       <button aria-pressed={!scouting&&watchOnly} onClick={()=>{setScouting(false);setWatchOnly(true);setPage(0);}}>Observados ({watchedIds.size})</button>
       <button aria-pressed={scouting} onClick={()=>setScouting(true)}>Scouting</button>
     </div>}
     {watchError&&rankedView&&<p role="alert">{watchError}</p>}
-    {rankedView&&scouting?<>{profilePanel}<ScoutingReports players={players} history={watch?.history??[]} onPlayer={setProfile}/></>:<>
-    {rankedView&&!watchOnly&&<SoloQueueSeasons data={solo} loadError={soloError} careerId={career.id} day={career.day} players={players} mode={mode} onPlayer={setProfile}/>}
+    {rankedView&&scouting?<>{profilePanel}<ScoutingReports onTryout={onTryout} careerMode={career.mode} careerId={career.id} day={career.day} watched={watch?.ids??[]} players={players} history={watch?.history??[]} onPlayer={setProfile}/></>:<>
+    {rankedView&&!watchOnly&&<SoloQueueSeasons country={country} data={solo} loadError={soloError} careerId={career.id} day={career.day} players={players} mode={mode} onPlayer={setProfile}/>}
     {view==='roster'&&<RosterTools career={career} players={players} contracts={contracts} roleNames={roleNames} attributeLabels={attributeLabels} onUpdated={onUpdated}/>}
     {view==='roster'&&importRegion&&<p>Vagas de importados nos titulares · {players.filter(player=>byPlayer.get(player.id)?.starter&&isMobaImport(player,importRegion)).length}/{regionalPolicies[importRegion].limit}</p>}
     {view==='roster'&&alerts.length>0&&<section className="panel" aria-label="Vencimentos contratuais">
@@ -304,9 +305,9 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
         <tbody>
           <tr><th scope="row">Overall</th>{selected.map(player=><td key={player.id}>{Math.round(player.overall)}</td>)}</tr>
           <tr><th scope="row">Potencial estimado</th>{selected.map(player=><td key={player.id}>{player.estimateLow===null?'—':`${player.estimateLow}–${player.estimateHigh}`}</td>)}</tr>
-          {[...new Set(selected.flatMap(player=>Object.keys(player.attributes)))].map(key=><tr key={key}>
+          {[...new Set(selected.flatMap(player=>player.status==='ranked'&&!byPlayer.has(player.id)?[]:Object.keys(player.attributes)))].map(key=><tr key={key}>
             <th scope="row">{attributeLabels[key.split('_').slice(1).join('_')]??key}{selected[0].mode!==selected[1].mode?' · '+modalityLabel(key.split('_')[0].toUpperCase()):''}</th>
-            {selected.map(player=><td key={player.id}>{key in player.attributes?Math.round(player.attributes[key]):'—'}</td>)}
+            {selected.map(player=><td key={player.id}>{(player.status!=='ranked'||byPlayer.has(player.id))&&key in player.attributes?Math.round(player.attributes[key]):'—'}</td>)}
           </tr>)}
         </tbody>
       </table></div>
@@ -347,7 +348,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
           </details>}
           <span className="muted">{modalityLabel(player.mode)}</span><strong>OVR {Math.round(player.overall)}</strong>
           {risingView&&<span>+{gains.get(player.id)!.toLocaleString('pt-BR')} posições · {weekly.get(player.id)?.consecutive?'Duas altas consecutivas':'Alta no último intervalo'}</span>}
-          <span className="muted">{player.estimateLow!==null?`POT. ${player.estimateLow}–${player.estimateHigh}`:'POT. —'}</span>
+          <span className="muted">{player.estimateLow!=null&&player.estimateHigh!=null?`POT. ${player.estimateLow}–${player.estimateHigh}`:'POT. —'}</span>
           {view==='players'&&<label className="compare-choice">
             <input type="checkbox" aria-label={'Selecionar '+player.nickname+' para comparação'}
               checked={selected.some(item=>item.id===player.id)}

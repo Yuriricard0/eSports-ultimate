@@ -46,7 +46,8 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
  const country=/^[A-Z]{2}$/.test(player.country)?regions.of(player.country):'Região não informada';
  const age=athleteAge(player.birthDay,day);
  const mode=player.mode==='MOBA'||player.mode==='FPS'?player.mode:null;
- const analysis=mode?analyzeRoles(player.attributes,mode,player.role):null;
+ const externalProspect=player.status==='ranked'&&!contracts.some(row=>row.player_id===player.id);
+ const analysis=mode&&!externalProspect?analyzeRoles(player.attributes,mode,player.role):null;
  const markers=playerMarkers(player,age,analysis?.versatility);
  const condition=player.condition?playerCondition(player,day):null;
  const knownPerks=(player.perks??[]).filter(perk=>perk.known).flatMap(instance=>{
@@ -56,12 +57,13 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
    onCancel={event=>{event.preventDefault();onClose();}}>
    <div className="profile-heading"><PlayerPortrait index={player.portraitIndex}/><div><small>{modalityLabel(player.mode)} · {roleNames[player.role]??player.role}</small><h2>{player.nickname}</h2><p>{player.name}</p></div><button autoFocus onClick={onClose}>Fechar perfil</button></div>
    <p>{age} anos · {country}</p>
-   <p className="athlete-status"><strong>Overall {Math.round(player.overall)}</strong> · {currentPlayerSituation(player,contracts,organizations,career?.name??'Minha organização')}{condition&&` · Moral ${Math.round(condition.morale)}`}</p>
+   <p className="athlete-status"><strong>Overall {Math.round(player.overall)}</strong> · {currentPlayerSituation(player,contracts,organizations,career?.name??'Minha organização')}{!externalProspect&&condition&&` · Moral ${Math.round(condition.morale)}`}</p>
    {!!markers.length&&<div className="player-markers">{markers.map(marker=><details key={marker.label}><summary>{marker.label}</summary><p>{marker.description}</p></details>)}</div>}
    <p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p>
    <p><strong>Traços conhecidos</strong> · {knownPerks.map(perk=>perk.name).join(', ')||'Nenhum'}</p>
    <button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Voltar ao perfil rápido':'Ver perfil completo'}</button>
-   {full&&<div className="full-player-data">
+   {full&&externalProspect&&<section><h3>Observações de scouting</h3><RankedHistory history={rankedHistory}/><p>A avaliação técnica individual fica disponível no tryout.</p></section>}
+   {full&&!externalProspect&&<div className="full-player-data">
      <p>Potencial estimado {player.estimateLow??'—'}–{player.estimateHigh??'—'} · {prospect(age,player.estimateLow,player.estimateHigh,player.overall)}
        {player.personality?' · '+personalityNames[player.personality]:''}</p>
      <p>Estilo de jogo · {styleOf(player)}{condition&&` · Forma ${Math.round(condition.form)} · Fadiga ${Math.round(condition.fatigue)}`}</p>

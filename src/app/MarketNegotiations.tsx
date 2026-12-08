@@ -25,13 +25,13 @@ function deadline(expires:number,today:number,pending:boolean){
 }
 const filters=['Todas','Recebidas','Enviadas','Aguardando resposta','Contrapropostas','Vencem em até 3 dias','Concluídas','Recusadas ou expiradas'] as const;
 
-export function MarketNegotiations({career,players,contracts,payroll,region,draft,onClearDraft,onFinish,onUpdated,onSent}:{
+export function MarketNegotiations({career,players,contracts,payroll,region,draft,onClearDraft,onFinish,onUpdated,onSent,initialPending=false}:{
   career:Career;players:Player[];contracts:Contract[];payroll?:number;region?:MobaRegion|null;draft:Player|null;onClearDraft:()=>void;onFinish:(id:string)=>Promise<void>;
-  onUpdated:(career:Career)=>Promise<void>;onSent:()=>void;
+  onUpdated:(career:Career)=>Promise<void>;onSent:()=>void;initialPending?:boolean;
 }){
   const [negotiations,setNegotiations]=useState<Negotiation[]>([]);
   const [incoming,setIncoming]=useState<Approach[]>([]);
-  const [filter,setFilter]=useState<typeof filters[number]>('Todas');
+  const [filter,setFilter]=useState<typeof filters[number]>(initialPending?'Aguardando resposta':'Todas');
   const [reply,setReply]=useState<Negotiation|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -66,7 +66,7 @@ export function MarketNegotiations({career,players,contracts,payroll,region,draf
   };
   const rows=negotiations.map(row=>open(row)&&row.expires_day<career.day?{...row,state:'expired' as const}:row)
     .filter(row=>matches('Enviadas',open(row),row.state==='counter',row.expires_day,row.state));
-  const received=incoming.filter(row=>matches('Recebidas',row.state==='open',false,row.expires,row.state));
+  const received=incoming.filter(row=>matches('Recebidas',row.state==='open'&&row.expires>=career.day,false,row.expires,row.state));
   const formPlayer=draft??players.find(player=>player.id===reply?.player_id);
   const renewalPlayer=renewing?players.find(player=>player.id===renewing.player_id):undefined;
   const renewalContract=renewing?contracts.find(contract=>contract.player_id===renewing.player_id&&contract.start_day===renewing.start_day):undefined;

@@ -229,8 +229,20 @@ html[data-contrast=high]{--muted:#c8d1e4}html[data-contrast=high] button:not(:di
 .tryout-card>button{margin:8px 8px 0 0}
 .academy-nav{margin:10px 0 14px}
 .academy-dashboard{display:grid;gap:12px}
+@media(min-width:1000px){
+ .academy-dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .academy-dashboard-club,.academy-metrics,.academy-dashboard section:last-child{grid-column:1/-1}
+}
+.academy-dashboard .academy-metrics dd{font-variant-numeric:tabular-nums;font-size:clamp(1.3rem,2vw,2rem)}
+.academy-dashboard .academy-metrics>div:last-child{border-top:2px solid var(--accent,#e92551)}
+.academy-recommendation ul,.training-load ul{padding-inline-start:1.25rem}
+.academy-dashboard li small{display:block;color:#bbc4d4}
+.academy-evaluation details,.solo-queue-panel details{padding-block:.55rem}
+.academy-evaluation summary,.solo-queue-panel summary{cursor:pointer}
 .academy-dashboard-club{display:flex;align-items:center;gap:14px;background:linear-gradient(125deg,#3a1525,#171c28 55%)}
-.academy-dashboard-club .club-emblem{width:60px;height:62px;margin:0}
+.academy-dashboard header.academy-dashboard-club{justify-content:flex-start;align-items:center;background:linear-gradient(110deg,#361523,#171c28 65%);padding:14px 20px}
+.academy-dashboard-club .club-emblem{width:52px;height:52px;min-width:52px;flex:none;margin:0;position:relative}
+.academy-dashboard-club .club-emblem strong{font-size:10px;line-height:1.1;white-space:nowrap;padding:0 2px}
 .academy-dashboard-club h2,.academy-dashboard-club p{margin:3px 0}
 .academy-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:0}
 .academy-metrics>div{background:#151c29;border:1px solid #30394a;border-radius:9px;padding:12px}

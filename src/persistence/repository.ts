@@ -98,7 +98,7 @@ export const getAcademyEvaluation=(id:string)=>request<AcademyEvaluation>('acade
 export const specializeYouthCoach=(careerId:string,enabled:boolean)=>request<boolean>('youth-coach',{careerId,enabled});
 export const startTryout=(careerId:string,playerId:number,days:number)=>request<boolean>('start-tryout',{careerId,playerId,days});
 export const dismissTryout=(careerId:string,playerId:number,startDay:number)=>request<boolean>('dismiss-tryout',{careerId,playerId,startDay});
-export type TrainingWeek={events:TrainingEvent[];models:WeekModel[];opponents:{id:string;name:string}[];facilities:Record<string,number>;
+export type TrainingWeek={gear:import('../game-core/equipment').EquipmentAssignment[];stock:number;coach:boolean;trips:{mode:string;departure:number;arrival:number;destination:string}[];events:TrainingEvent[];models:WeekModel[];opponents:{id:string;name:string}[];facilities:Record<string,number>;
  schedule:{day:number;mode:Mode;name:string;done:boolean;fixture:string;kind:'official'|'friendly'}[]};
 export type TrainingAgendaItem={day:number;mode:Mode;kind:Activity};
 export const getDashboardTalentAgenda=(id:string)=>request<{trials:{player_id:number;end_day:number}[];observations:number}>('dashboard-talent-agenda',id);
@@ -106,6 +106,9 @@ export const getTrainingWeek=(id:string)=>request<TrainingWeek>('training-week',
 export const getTrainingAgenda=(id:string)=>request<TrainingAgendaItem[]>('training-agenda',id);
 export const planTrainingEvent=(careerId:string,start:number,slot:TrainingSlot)=>request<boolean>('training-event-plan',{careerId,start,slot});
 export const updateTrainingEvent=(careerId:string,day:number,action:'complete'|'cancel')=>request<Career>('training-event-'+action,{careerId,day});
+export type TrainingPreviewIssue={offset:number;reason:string};
+export const previewTraining=(careerId:string,start:number,selection:{modelId:string}|{slot:TrainingSlot})=>
+ request<TrainingPreviewIssue[]>('training-preview',{careerId,start,...selection});
 export const saveTrainingModel=(careerId:string,name:string,slots:TrainingSlot[])=>request<boolean>('training-model-save',{careerId,name,slots});
 export const updateTrainingModel=(careerId:string,id:string,action:'rename'|'delete',name?:string)=>request<boolean>('training-model-'+action,{careerId,id,name});
 export const applyTrainingModel=(careerId:string,modelId:string,start:number)=>request<boolean>('training-week-apply',{careerId,modelId,start});
@@ -118,6 +121,7 @@ export const updateFavoriteLineup=(careerId:string,id:string,action:'rename'|'de
  request<Career>(`lineup-favorite-${action}`,{careerId,id,name});
 export const listTraining=(careerId:string)=>request<PlayerTraining[]>('training',careerId);
 export const listMatches=(careerId:string,scope?:'pending')=>request<StoredMatch[]>('matches',scope==='pending'?{careerId}:careerId);
+export const previewFriendly=(careerId:string,opponentId:string)=>request<boolean>('preview-friendly',{careerId,opponentId});
 export const prepareFriendly=(careerId:string,opponentId:string)=>request<StoredMatch>('prepare-match',{careerId,opponentId});
 export const playMatch=(careerId:string,id:string,strategy?:Strategy,mapId?:string)=>request<{career:Career;result:MatchResult}>('play-match',{careerId,id,strategy,mapId});
 export const cancelMatch=(careerId:string,id:string)=>request<boolean>('cancel-match',{careerId,id});

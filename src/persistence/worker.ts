@@ -31,7 +31,8 @@ import type {WorldCatalog} from '../game-core/world';
 import {addRankedProspects,addWorldTraits,generateWorld,generationVersion} from '../game-core/generation';
 import {publicTraits} from '../game-core/traits';
 import {publicPerkInfluences,withPersonalObjective} from '../game-core/player-identity';
-import {developPlayer,maximumTrainingEfficiency,playerCondition} from '../game-core/development';
+import {trainingEfficiency} from '../game-core/training';
+import {developPlayer,playerCondition} from '../game-core/development';
 import {observeOverall} from '../game-core/player-analysis';
 import {applyFavorite,favoriteIds,favoriteLineupSchema,favoriteName,validateFavoritePlayers} from '../game-core/lineup-favorites';
 import {competitionMilestones,participated,rosterEventNames,type PlayerMilestone} from '../game-core/player-milestones';
@@ -314,20 +315,25 @@ async function handleRequest(event:MessageEvent){
  const trainingRows=(id:string)=>all(`SELECT t.player_id,t.academy,COALESCE(o.focus,t.focus) focus,t.changed_day FROM web_player_training t
    LEFT JOIN web_training_focus_overrides o ON o.career_id=t.career_id AND o.player_id=t.player_id WHERE t.career_id=? ORDER BY t.player_id`,[id]);
  const watched=(id:string)=>all('SELECT player_id FROM web_ranked_watch WHERE career_id=? AND active=1 ORDER BY player_id',[id]).map(row=>Number(row.player_id));
- const rankedWatch=(id:string)=>({ids:watched(id),history:all('SELECT player_id,day,position,points FROM web_ranked_history WHERE career_id=? ORDER BY day,player_id',[id])});
+ const rankedHistoryQuery=`SELECT h.player_id,h.day,h.position,h.points,s.start_day AS season FROM web_ranked_history h LEFT JOIN web_solo_seasons s ON s.career_id=h.career_id AND h.day BETWEEN s.start_day AND s.end_day WHERE h.career_id=?`;
+ const rankedWatch=(id:string)=>({ids:watched(id),history:all(rankedHistoryQuery+' ORDER BY h.day,h.player_id',[id])});
  const recordAcademy=(id:string,day:number,players:Player[],academy:ReadonlySet<number>)=>{
    if(!academy.size)return;
+   const plans=new Map(trainingRows(id).map(row=>[Number(row.player_id),row.focus]));
    for(const player of players)if(academy.has(player.id))run('INSERT OR IGNORE INTO web_academy_snapshots VALUES(?,?,?,?)',
-     [id,player.id,day,JSON.stringify(athleteSnapshot(player))]);
+     [id,player.id,day,JSON.stringify({...athleteSnapshot(player),focus:plans.get(player.id)??'balanced'})]);
  };
  const recordRanked=(id:string,players:Player[],ids:ReadonlySet<number>,day:number)=>{
    for(const row of observeRanked(players,ids,day))run('INSERT OR IGNORE INTO web_ranked_history VALUES(?,?,?,?,?)',[id,row.player_id,day,row.position,row.points]);
  };
- const marketPlayers=async(careerId:string)=>{
+ const readPlayers=async(careerId:string)=>{
    const stored=savedPlayers(careerId);
    const world=typeof stored==='string'?JSON.parse(stored) as Player[]:await loadPlayers();
    const imported=db.selectObjects('SELECT data FROM web_imported_players WHERE career_id=?',[careerId]).map(row=>JSON.parse(String(row.data)) as Player);
-   const players=[...world,...imported];
+   return [...world,...imported];
+ };
+ const marketPlayers=async(careerId:string)=>{
+   const players=await readPlayers(careerId);
    if(!read('SELECT 1 FROM web_ai_finances WHERE career_id=? LIMIT 1',[careerId])){
      const catalog=await careerCatalog(careerId);db.transaction(()=>syncAiAccounts(run,read,all,careerId,players,catalog.organizations.map(org=>org.id),Number(get(careerId)?.day)));
    }
@@ -370,10 +376,10 @@ async function handleRequest(event:MessageEvent){
      buyers.add(org.id);return true;
    }).slice(0,marketLimits.athlete);
  };
- const matchContext=async(careerId:string,opponentId:string,selected?:number[],at?:number)=>{
+ const matchContext=async(careerId:string,opponentId:string,selected?:number[],at?:number,loadRoster=marketPlayers)=>{
    const current=get(careerId);
    if(!current)throw Error('Carreira não encontrada.');
-   const catalog=await careerCatalog(careerId),players=await marketPlayers(careerId);
+   const catalog=await careerCatalog(careerId),players=await loadRoster(careerId);
    const team=catalog.teams.find(team=>team.id===opponentId);
    const org=catalog.organizations.find(org=>org.id===team?.organization);
    if(!team||!org||catalog.leagues.find(league=>league.id===team.league)?.discipline!==current.mode)throw Error('Equipe adversária ou modalidade incompatível.');
@@ -391,9 +397,11 @@ async function handleRequest(event:MessageEvent){
    sides.forEach(side=>matchStrength(side,current.mode as Mode,day));
    return {sides,players};
  };
+ const inTransit=(trip:TravelRecord,mode:string,day:number)=>trip.mode===mode&&trip.departure<=day&&day<=trip.arrival;
+ const opponentBusy=(careerId:string,mode:string,team:string|undefined,day:number)=>latestSeason(read,careerId)?.editions.some(edition=>edition.mode===mode&&edition.fixtures.some(game=>(game.home===team||game.away===team)&&(game.result?.completedDay===day||isScheduledFixture(game)&&game.day===day)));
  const trainingConflict=(id:string,mode:string,day:number)=>{
    const season=latestSeason(read,id);
-   return season?.editions.some(edition=>{
+   return travelRecords(id).some(trip=>inTransit(trip,mode,day))||season?.editions.some(edition=>{
      if(edition.mode!==mode)return false;
      const games=edition.fixtures.filter(game=>game.home==='career'||game.away==='career');
      return games.some(game=>game.result?.completedDay===day||isScheduledFixture(game)&&(game.day===day||day===get(id)?.day&&game.day<day))||
@@ -742,6 +750,10 @@ async function handleRequest(event:MessageEvent){
      return {...data,mode:row.mode,day:row.day,done:!!row.done,result:row.result?JSON.parse(String(row.result)):null,opponentName:names.get(data.opponent)};
    }),
    schedule:[...official,...friendlies],
+   trips:travelRecords(input).map(({mode,departure,arrival,destination})=>({mode,departure,arrival,destination})),
+   gear:all('SELECT player_id,category,sku,unit FROM web_equipment_setup WHERE career_id=?',[input]),
+   stock:Number(read('SELECT SUM(quantity) n FROM web_equipment_stock WHERE career_id=?',[input])?.n??0),
+   coach:!!read('SELECT 1 FROM web_youth_coach WHERE career_id=?',[input]),
    models:all('SELECT id,name,data FROM web_training_weeks WHERE career_id=? ORDER BY name,id',[input]).map(row=>({id:row.id,name:row.name,slots:JSON.parse(String(row.data))})),
    opponents:catalog.teams.filter(team=>!team.academy&&team.id!==career.entry?.displacedTeamId&&catalog.leagues.some(league=>league.id===team.league&&league.discipline===career.mode))
      .map(team=>({id:team.id,name:team.name})),
@@ -753,29 +765,47 @@ async function handleRequest(event:MessageEvent){
  if(action==='training-model-rename')run('UPDATE web_training_weeks SET name=? WHERE career_id=? AND id=?',[favoriteName(input.name),careerId,id]);
  if(action==='training-model-delete')run('DELETE FROM web_training_weeks WHERE career_id=? AND id=?',[careerId,id]);
  result=true;
- }else if(action==='training-week-apply'||action==='training-event-plan'){
+ }else if(action==='training-week-apply'||action==='training-event-plan'||action==='training-preview'){
  const {careerId,start}=input;
- const model=action==='training-week-apply'?read('SELECT data FROM web_training_weeks WHERE career_id=? AND id=?',[careerId,input.modelId]):null;
- if(action==='training-week-apply'&&!model)throw Error('Modelo de semana não encontrado.');
+ const byModel=action==='training-week-apply'||action==='training-preview'&&input.modelId!==undefined;
+ const model=byModel?read('SELECT data FROM web_training_weeks WHERE career_id=? AND id=?',[careerId,input.modelId]):null;
+ if(byModel&&!model)throw Error('Modelo de semana não encontrado.');
  const slots=validateWeekSlots(model?JSON.parse(String(model.data)):[input.slot]);
  const career=get(careerId)!;
  if(!Number.isSafeInteger(start)||start<career.day||start>career.day+90)throw Error('Planeje entre hoje e os próximos 90 dias.');
- for(const slot of slots)if(slot.kind==='scrim'){
-   if(!slot.opponent||slot.opponent===career.entry?.displacedTeamId)throw Error('Escolha uma organização adversária disponível.');
-   await matchContext(careerId,slot.opponent,slot.players,start+slot.offset);
- }
- db.transaction(()=>{
+ const checkDate=(day:number)=>{
    const current=get(careerId)!;
+   if(day<current.day||trainingConflict(careerId,current.mode,day))throw Error('Há um compromisso de partida ou viagem nesta data. Escolha outro dia.');
+   const existing=read('SELECT done FROM web_training_events WHERE career_id=? AND mode=? AND day=?',[careerId,current.mode,day]);
+   if(existing&&(byModel||existing.done))throw Error('Já existe uma atividade nessa data.');
+ };
+ const issues:{offset:number;reason:string}[]=[];
+ for(const slot of slots){
+   try{
+     const day=start+slot.offset;
+     checkDate(day);
+     if(slot.kind==='scrim'){
+       if(opponentBusy(careerId,career.mode,slot.opponent,day))throw Error('O adversário tem uma partida oficial nessa data.');
+       if(!slot.opponent||slot.opponent===career.entry?.displacedTeamId)throw Error('Escolha uma organização adversária disponível.');
+       await matchContext(careerId,slot.opponent,slot.players,day,action==='training-preview'?readPlayers:marketPlayers);
+     }
+   }catch(error){
+     if(action!=='training-preview')throw error;
+     issues.push({offset:slot.offset,reason:error instanceof Error?error.message:String(error)});
+   }
+ }
+ if(action==='training-preview')result=issues;
+ else{
+ db.transaction(()=>{
    for(const slot of slots){
      const day=start+slot.offset;
-     if(day<current.day||trainingConflict(careerId,current.mode,day))throw Error('Há um compromisso de partida nesta data. Escolha outro dia.');
-     const existing=read('SELECT done FROM web_training_events WHERE career_id=? AND mode=? AND day=?',[careerId,current.mode,day]);
-     if(existing&&(model||existing.done))throw Error('Já existe uma atividade nessa data.');
+     checkDate(day);
      run(`INSERT INTO web_training_events(career_id,mode,day,data) VALUES(?,?,?,?)
-       ON CONFLICT(career_id,mode,day) DO UPDATE SET data=excluded.data`,[careerId,current.mode,day,JSON.stringify(slot)]);
+       ON CONFLICT(career_id,mode,day) DO UPDATE SET data=excluded.data`,[careerId,career.mode,day,JSON.stringify(slot)]);
    }
  });
  result=true;
+ }
  }else if(action==='training-event-cancel'||action==='training-event-complete'){
  const {careerId,day}=input,career=get(careerId)!;
  const key=[careerId,career.mode,day];
@@ -786,6 +816,7 @@ async function handleRequest(event:MessageEvent){
  }else{
    if(day!==career.day||trainingConflict(careerId,career.mode,day))throw Error('A atividade só pode ser realizada na data planejada e sem conflito.');
    const slot=JSON.parse(String(row.data)) as TrainingSlot;
+   if(slot.kind==='scrim'&&opponentBusy(careerId,career.mode,slot.opponent,day))throw Error('O adversário tem uma partida oficial nessa data.');
    const context=slot.kind==='scrim'?await matchContext(careerId,slot.opponent!,slot.players,day):null;
    db.transaction(()=>{
      const current=read('SELECT data,done FROM web_training_events WHERE career_id=? AND mode=? AND day=?',key);
@@ -818,9 +849,12 @@ async function handleRequest(event:MessageEvent){
    .map(({player_id,day,data})=>({player_id,day,snapshot:JSON.parse(String(data))}));
  const tryouts=all('SELECT player_id,start_day,end_day,state,opening,final FROM web_tryouts WHERE career_id=? ORDER BY start_day DESC,player_id',[input])
    .map(row=>({...row,opening:JSON.parse(String(row.opening)),final:row.final==null?null:JSON.parse(String(row.final))}));
- const competitive=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[input])
-   .flatMap(({data})=>contractFixtures(JSON.parse(String(data)),career.day))
-   .map(row=>({day:row.day,mode:row.mode,won:row.won,appearances:[...row.appearances]}));
+ const tracked=new Set(snapshots.map(row=>Number(row.player_id)));
+ const competitive=tracked.size?all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[input])
+   .flatMap(({data})=>contractFixtures(JSON.parse(String(data)),career.day,1).flatMap(row=>{
+     const appearances=[...row.appearances].filter(([id])=>tracked.has(id));
+     return appearances.length?[{day:row.day,mode:row.mode,won:row.won,appearances}]:[];
+   })):[];
  result={snapshots,tryouts,competitive,coach:!!read('SELECT 1 FROM web_youth_coach WHERE career_id=?',[input]),
    coachAvailable:Number(read("SELECT level FROM web_facilities WHERE career_id=? AND kind='academy'",[input])?.level??0)>=1};
  }else if(action==='youth-coach'){
@@ -1153,14 +1187,19 @@ async function handleRequest(event:MessageEvent){
  result=typeof input==='string'?all('SELECT id,opponent_team_id,mode,day,result FROM web_matches WHERE career_id=? ORDER BY day DESC,rowid DESC LIMIT 100',[input])
    .map(row=>({...row,result:row.result?JSON.parse(String(row.result)):null})):
    all("SELECT id,opponent_team_id,mode,day,NULL result FROM web_matches WHERE career_id=? AND result=''",[input.careerId]);
- }else if(action==='prepare-match'){
+ }else if(action==='prepare-match'||action==='preview-friendly'){
  const friendlyCareer=get(input.careerId)!;
  if(read('SELECT 1 FROM web_training_events WHERE career_id=? AND mode=? AND day=?',[input.careerId,friendlyCareer.mode,friendlyCareer.day]))
    throw Error('Já existe uma atividade de treinamento nesta data.');
- await matchContext(input.careerId,input.opponentId);
+ if(opponentBusy(input.careerId,friendlyCareer.mode,input.opponentId,friendlyCareer.day))throw Error('O adversário tem uma partida oficial nessa data.');
+ if(read("SELECT 1 FROM web_matches WHERE career_id=? AND result=''",[input.careerId]))throw Error('Já há uma partida pendente.');
+ await matchContext(input.careerId,input.opponentId,undefined,undefined,action==='preview-friendly'?readPlayers:marketPlayers);
+ if(action==='preview-friendly')result=true;
+ else{
  const matchId=crypto.randomUUID();
  prepareMatch(run,read,input.careerId,matchId,input.opponentId,crypto.getRandomValues(new Uint32Array(1))[0]);
  result={...read('SELECT id,opponent_team_id,mode,day FROM web_matches WHERE id=?',[matchId]),result:null};
+ }
  }else if(action==='cancel-match'){
  run("DELETE FROM web_matches WHERE career_id=? AND id=? AND result=''",[input.careerId,input.id]);result=true;
  }else if(action==='play-match'){
@@ -1255,7 +1294,7 @@ async function handleRequest(event:MessageEvent){
      AND NOT EXISTS(SELECT 1 FROM web_contracts c WHERE c.career_id=p.career_id AND c.player_id=p.player_id)`,[input.careerId]).map(row=>Number(row.player_id)));
    const plansFor=(id:number):TrainingPlan[]=>{
      const config=training.get(id),focus=config?.focus??'balanced';
-     const efficiency=Math.min(maximumTrainingEfficiency,facilityEfficiency(facilityLevels,!!config?.academy)+(coach&&config?.academy?0.02:0)+setupTraining(advancingCareer.mode as Mode,gear,id));
+     const efficiency=trainingEfficiency(facilityEfficiency(facilityLevels,!!config?.academy),coach&&!!config?.academy,setupTraining(advancingCareer.mode as Mode,gear,id));
      return legacy.has(id)?[{focus,fromDay:config?.changed_day??1,toDay:to,efficiency}]:contracts.filter(c=>c.player_id===id)
        .map(c=>({focus,fromDay:Math.max(config?.changed_day??1,c.start_day),toDay:c.end_day,efficiency}));
    };
@@ -1503,7 +1542,7 @@ async function handleRequest(event:MessageEvent){
  if(!archive)throw Error('A temporada ainda não possui classificação final.');
  result=JSON.parse(String(archive.final));
  }else if(action==='ranked-player-history'){
- result=all('SELECT player_id,day,position,points FROM web_ranked_history WHERE career_id=? AND player_id=? ORDER BY day',[input.careerId,input.playerId]);
+ result=all(rankedHistoryQuery+' AND h.player_id=? ORDER BY h.day',[input.careerId,input.playerId]);
  }else if(action==='set-ranked-watch'){
  const {careerId,playerId,tracked}=input;
  if(!Number.isSafeInteger(playerId)||typeof tracked!=='boolean'||!get(careerId))throw Error('Acompanhamento inválido.');

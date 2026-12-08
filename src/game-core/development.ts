@@ -2,14 +2,14 @@ import {overall,type Mode} from './attributes.ts';
 import {perkEffects, type PerkInstance, type Personality} from './traits.ts';
 import type {Player} from './recruitment.ts';
 import {affinity} from './team-analysis.ts';
-import {trainingMultipliers,type TrainingPlan} from './training.ts';
+import {maximumTrainingEfficiency,trainingMultipliers,type TrainingPlan} from './training.ts';
 
 export type Condition={morale:number;form:number;fatigue:number};
 export type DevelopmentPoint={day:number;overall:number;role?:string;mode?:string};
 const bound=(value:number)=>Math.max(0,Math.min(100,value));
 const round=(value:number)=>Math.round(value*100)/100;
 // Multiplicador máximo sobre o treino base (1,00). Bônus combinados têm teto de 12%.
-export const maximumTrainingEfficiency=1.12;
+export {maximumTrainingEfficiency} from './training.ts';
 
 export function athleteAge(birthDay:number,day:number){
   const date=(value:number)=>new Date(Date.UTC(2027,2,14+value));

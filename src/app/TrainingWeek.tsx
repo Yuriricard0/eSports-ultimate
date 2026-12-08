@@ -3,18 +3,33 @@ import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
 import {formatCareerDay} from '../game-core/calendar';
-import {playerCondition,teamChemistry} from '../game-core/development';
+import {maximumTrainingEfficiency,playerCondition,teamChemistry} from '../game-core/development';
 import {careerLineup} from '../game-core/matches';
 import {estimatedStrength} from '../game-core/team-analysis';
+import {setupTraining} from '../game-core/equipment';
+import {facilityEfficiency} from '../game-core/finance';
 import {analyzeRoles} from '../game-core/player-analysis';
-import {trainingNames,type PlayerTraining} from '../game-core/training';
+import {trainingEfficiency,trainingNames,type PlayerTraining} from '../game-core/training';
 import {activityNames,intensityNames,trainingLoad,type Activity,type Intensity,type TrainingEvent,type TrainingSlot} from '../game-core/training-week';
-import {applyTrainingModel,getTrainingWeek,listFavoriteLineups,planTrainingEvent,saveTrainingModel,updateTrainingEvent,updateTrainingModel,type TrainingWeek as Week} from '../persistence/repository';
+import {applyTrainingModel,getTrainingWeek,listFavoriteLineups,planTrainingEvent,previewTraining,type TrainingPreviewIssue,saveTrainingModel,updateTrainingEvent,updateTrainingModel,type TrainingWeek as Week} from '../persistence/repository';
 import type {FavoriteLineup} from '../game-core/lineup-favorites';
 import {attributeLabels} from './player-labels';
 
 const weekdays=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
 const weekday=(day:number)=>weekdays.format(new Date(Date.UTC(2027,2,14+day)));
+
+function useTrainingPreview(careerId:string,start:number,selection:{modelId:string}|{slot:TrainingSlot}|null,weekData:Week|null){
+ const key=selection?JSON.stringify(selection):'';
+ const [checked,setChecked]=useState<{key:string;careerId:string;start:number;weekData:Week|null;issues:TrainingPreviewIssue[]}|null>(null);
+ useEffect(()=>{
+   if(!key||!weekData)return;
+   let active=true;
+   const finish=(issues:TrainingPreviewIssue[])=>{if(active)setChecked({key,careerId,start,weekData,issues});};
+   previewTraining(careerId,start,JSON.parse(key)).then(finish).catch(error=>finish([{offset:-1,reason:error instanceof Error?error.message:String(error)}]));
+   return()=>{active=false;};
+ },[key,careerId,start,weekData]);
+ return checked?.key===key&&checked.start===start&&checked.careerId===careerId&&checked.weekData===weekData?checked.issues:null;
+}
 
 export function TrainingWeek({career,players,contracts,training,onUpdated}:{
  career:Career;players:Player[];contracts:Contract[];training:PlayerTraining[];onUpdated:(career:Career)=>Promise<void>;
@@ -55,6 +70,12 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
  const schedule=data?.schedule.filter(row=>row.day>=start&&row.day<start+7)??[];
  const fatigue=(squad:Player[])=>squad.length?Math.round(squad.reduce((sum,player)=>sum+playerCondition(player,career.day).fatigue,0)/squad.length):0;
  const load=trainingLoad([...events.filter(row=>row.done||row.day>=career.day),...schedule.filter(row=>row.mode===mode)],start,fatigue(roster));
+ const tripAt=(day:number)=>data?.trips?.find(trip=>trip.mode===mode&&trip.departure<=day&&day<=trip.arrival);
+ const template=data?.models.find(model=>model.id===modelId);
+ const modelIssues=useTrainingPreview(career.id,start,template?{modelId:template.id}:null,data);
+ const scrimSelected=editing!==null&&kind==='scrim'&&!!opponent&&scrimIds.length===5;
+ const scrimIssues=useTrainingPreview(career.id,editDay,scrimSelected?{slot:{offset:0,kind:'scrim',intensity:'normal',objective:'',opponent,players:scrimIds}}:null,data);
+ const preview=(template?.slots??[]).map(slot=>({day:start+slot.offset,slot,reason:modelIssues?.find(issue=>issue.offset===slot.offset)?.reason}));
  const recent=data?.events.filter(row=>row.mode===mode&&row.done&&row.day>=career.day-6&&row.day<=career.day)??[];
  const recentMatches=data?.schedule.filter(row=>row.mode===mode&&row.done&&row.day>=career.day-6&&row.day<=career.day)??[];
  const run=async(action:()=>Promise<unknown>)=>{
@@ -86,7 +107,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
        <button disabled={busy||week>=12} onClick={()=>{setWeek(week+1);setEditing(null);}}>Próxima semana</button></div>
    </div>
    <p>{formatCareerDay(Math.max(1,start))} a {formatCareerDay(Math.max(1,start+6))} · {modalityLabel(mode)} · {load.heavy} dias ou eventos de alta carga · {load.recovery} recuperações</p>
-   {!!load.reasons.length&&<aside className="training-load"><strong>Alerta de carga</strong><ul>{load.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul></aside>}
+   {!!load.reasons.length&&<aside className="training-load"><strong>Previsão de carga da semana</strong><p>Fadiga média atual: {fatigue(roster)}. A projeção inclui a agenda e as atividades planejadas.</p><ul>{load.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul></aside>}
    {error&&<p role="alert">{error}</p>}
    {!data&&!error&&<p role="status">Carregando planejamento…</p>}
    {data&&<>
@@ -95,12 +116,14 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
        if(day<1)return null;
        const event=events.find(row=>row.day===day);
        const officialEvents=schedule.filter(row=>row.day===day);
-       const blocked=officialEvents.some(row=>row.mode===mode);
+       const trip=tripAt(day);
+       const blocked=!!trip||officialEvents.some(row=>row.mode===mode);
        return <article key={day} className={day===career.day?'training-today':undefined}>
          <h3>{weekday(day)}</h3><time>{formatCareerDay(day)}</time>
+         {trip&&<p>Viagem · {trip.destination}</p>}
          {officialEvents.map(row=><p key={row.kind+row.fixture}>{modalityLabel(row.mode)} · {competitionLabel(row.name)} · {row.done?'Realizado':'Agendado'}</p>)}
          {event?<><p><strong>{activityNames[event.kind]}</strong> · {intensityNames[event.intensity]}</p>
-           <p>{event.done?'Realizado':blocked?'Conflito com partida':day<career.day?'Não realizado':'Planejado'}</p>
+           <p>{event.done?'Realizado':blocked?'Conflito de agenda':day<career.day?'Não realizado':'Planejado'}</p>
            {event.opponentName&&<p>Adversário · {event.opponentName}</p>}
            {event.objective&&<p>{event.objective}</p>}
            {event.result&&<p>Resultado · {event.result.score.join(' × ')}</p>}
@@ -141,8 +164,9 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
          </>}
        </div>
        {kind==='scrim'&&<p>{scrimLineup.length} de 5 atletas · Overall coletivo {estimatedStrength(roster,scrimLineup.map(row=>row.player))??'indisponível'} · Entrosamento {chemistry??'indisponível'} · {substitutions.length?substitutions.map(row=>row.player.nickname).join(', '):'Sem substituições'}.</p>}
+       {scrimSelected&&<p role="status">{scrimIssues===null?'Verificando disponibilidade…':scrimIssues[0]?.reason??'Escalações e data disponíveis para a scrim.'}</p>}
        <button type="button" onClick={()=>setEditing(null)}>Fechar edição</button>
-       <button className="primary" disabled={busy||kind==='scrim'&&(!opponent||scrimIds.length!==5)}>Salvar atividade</button>
+       <button className="primary" disabled={busy||kind==='scrim'&&(!scrimSelected||scrimIssues?.length!==0)}>Salvar atividade</button>
      </form>}
      <details><summary>Modelos de semana</summary>
        <div className="world-filters">
@@ -152,17 +176,28 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
          <label>Nome do modelo<input value={modelName} maxLength={40} onChange={event=>setModelName(event.target.value)}/></label>
        </div>
        <button disabled={busy||!modelSlots.length||!modelName.trim()} onClick={()=>void run(()=>saveTrainingModel(career.id,modelName,modelSlots))}>Salvar semana como modelo</button>
-       <button disabled={busy||!modelId||start<career.day} onClick={()=>void run(()=>applyTrainingModel(career.id,modelId,start))}>Aplicar na semana</button>
+       {!!preview.length&&<section aria-label="Prévia da semana"><h3>{template?.name}</h3><ul>{preview.map(({day,slot,reason})=><li key={day}>{formatCareerDay(day)} · {activityNames[slot.kind]} · {reason??intensityNames[slot.intensity]}</li>)}</ul>
+         <p role="status">{modelIssues===null?'Verificando agenda e escalações…':modelIssues.find(issue=>issue.offset===-1)?.reason??(modelIssues.length?'Revise as datas indicadas antes de aplicar o modelo.':'Semana disponível para aplicação.')}</p></section>}
+       <button disabled={busy||!modelId||start<career.day||modelIssues?.length!==0} onClick={()=>void run(()=>applyTrainingModel(career.id,modelId,start))}>Aplicar na semana</button>
        <button disabled={busy||!modelId||!modelName.trim()} onClick={()=>void run(()=>updateTrainingModel(career.id,modelId,'rename',modelName))}>Renomear</button>
        <button disabled={busy||!modelId} onClick={()=>void run(async()=>{await updateTrainingModel(career.id,modelId,'delete');setModelId('');})}>Excluir modelo</button>
      </details>
      <details><summary>Condições de treinamento e recomendações</summary>
+       <p>{data.stock??0} unidades no inventário · somente equipamentos atribuídos contribuem para o treino.</p>
        {[{name:modalityLabel(mode),squad:roster,facility:'training'},{name:'Academy',squad:academy,facility:'academy'}].map(group=>{
          const ids=new Set(group.squad.map(player=>player.id));
          const focus=[...new Set(group.squad.map(player=>trainingNames[training.find(row=>row.player_id===player.id)?.focus??'balanced']))];
          return <section key={group.name}>
            <h3>{group.name}</h3>
            <p>{ids.size} atletas disponíveis · Fadiga média {group.squad.length?fatigue(group.squad):'indisponível'} · Instalação nível {data.facilities[group.facility]??0}.</p>
+           <p>Instalações: +{Math.round((facilityEfficiency(data.facilities,group.facility==='academy')-1)*100)}% de eficiência. {data.coach&&group.facility==='academy'?'Especialização em jovens: +2 pontos percentuais.':''}</p>
+           {!!group.squad.length&&<details><summary>Eficiência por atleta</summary>
+             <p>Equipamentos atribuídos contribuem até 3%. Com instalações e comissão, o limite total é {Math.round((maximumTrainingEfficiency-1)*100)}%.</p>
+             <ul>{group.squad.map(player=>{
+               const gear=setupTraining(mode,data.gear??[],player.id);
+               const efficiency=trainingEfficiency(facilityEfficiency(data.facilities,group.facility==='academy'),data.coach&&group.facility==='academy',gear);
+               return <li key={player.id}>{player.nickname} · equipamento +{(100*gear).toLocaleString('pt-BR',{maximumFractionDigits:2})}% · total +{((efficiency-1)*100).toLocaleString('pt-BR',{maximumFractionDigits:2})}%</li>;
+             })}</ul></details>}
            {!!focus.length&&<p>Focos ativos · {focus.join(', ')}.</p>}
          </section>;
        })}

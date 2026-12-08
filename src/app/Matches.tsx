@@ -14,7 +14,7 @@ import {careerLineup,rivalLineup,type MatchResult,type MatchTeam} from '../game-
 import type {StoredMatch} from '../game-core/match-store';
 import {defaultIdentity} from '../game-core/identity';
 import {formatCareerDay} from '../game-core/calendar';
-import {cancelMatch,listLoans,listMatches,playMatch,prepareFriendly} from '../persistence/repository';
+import {cancelMatch,listLoans,listMatches,playMatch,prepareFriendly,previewFriendly} from '../persistence/repository';
 import {Emblem} from './IdentityEditor';
 import {PlayerPortrait} from './PlayerPortrait';
 import {roleNames} from './Players';
@@ -69,6 +69,15 @@ function FriendlyMatches({career,players,contracts,catalog,onUpdated,onRoster}:{
  const org=catalog.organizations.find(org=>org.id===selected?.organization);
  const home=careerLineup(players,contracts),away=selected?rivalLineup(players,selected.id,mode,career.day):[];
  const validHome=home.length===5&&roles[mode].every(role=>home.some(slot=>slot.role===role));
+ const [availability,setAvailability]=useState<{career:Career;opponent:string;message:string;rows:StoredMatch[]}|null>(null);
+ useEffect(()=>{
+   if(!opponentId||!validHome||pending||!loaded)return;
+   let active=true;
+   const finish=(message:string)=>{if(active)setAvailability({career,opponent:opponentId,message,rows});};
+   previewFriendly(career.id,opponentId).then(()=>finish('')).catch(reason=>finish(reason instanceof Error?reason.message:String(reason)));
+   return()=>{active=false;};
+ },[career,opponentId,validHome,pending,loaded,rows]);
+ const checked=availability?.career===career&&availability.opponent===opponentId&&availability.rows===rows?availability:null;
  const badges:MatchTeam[]=[{id:'career:'+career.id,name:career.name,code:career.code,logo:'',identity:career.identity??{...defaultIdentity,primary:career.color,symbol:career.symbol}},
    {id:selected?.id??'',name:selected?.name??'Adversário',code:org?.code??'—',logo:org?.logo??''}];
  const perform=async(action:()=>Promise<void>)=>{
@@ -92,7 +101,8 @@ function FriendlyMatches({career,players,contracts,catalog,onUpdated,onRoster}:{
        </select></label>
      </div>
      {!validHome&&<p role="status">Complete as cinco funções com titulares do elenco principal para disputar uma partida. <button type="button" onClick={onRoster}>Abrir elenco →</button></p>}
-     <button className="primary" disabled={busy||!loaded||!opponentId||!validHome}>Preparar partida</button>
+     {opponentId&&validHome&&<p role="status">{checked?(checked.message||'Adversário e escalações disponíveis para o amistoso.'):'Verificando disponibilidade…'}</p>}
+     <button className="primary" disabled={busy||!loaded||!opponentId||!validHome||!checked||!!checked.message}>Preparar partida</button>
    </form>}
    {(pending||(!focused?.result&&selected))&&<section className="panel" aria-label="Preparação da partida">
      <div className="match-scoreboard"><TeamBadge team={badges[0]}/><strong>×</strong><TeamBadge team={badges[1]}/></div>

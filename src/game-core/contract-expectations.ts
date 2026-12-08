@@ -68,10 +68,10 @@ export function renewalGrounds(evidence:Participation&{gain:number;impact:number
    evidence.impact>=0&&evidence.benchmark>=evidence.salary*1.15;
 }
 
-export function contractFixtures(season:Season|undefined,day:number){
+export function contractFixtures(season:Season|undefined,day:number,from=day-59){
  return (season?.editions??[]).flatMap(edition=>edition.fixtures.flatMap(fixture=>{
    const result=fixture.result;
-   if(!result||result.completedDay>day||result.completedDay<day-59||
+   if(!result||result.completedDay>day||result.completedDay<from||
       (fixture.home!=='career'&&fixture.away!=='career'))return [];
    const appearances=new Map<number,number>();
    for(const map of result.maps){

@@ -193,8 +193,9 @@ test('Central de negociações filtra propostas que vencem em breve e separa as 
    listRenewalRequests:async()=>[],
  },[],'MarketNegotiations',{career:{id:'a',day:10},players:[
    {id:1,nickname:'Alpha'},{id:2,nickname:'Bravo'},{id:3,nickname:'Charlie'},
- ],draft:null});
+ ],draft:null,initialPending:true});
  app.render();await app.flush();
+ assert.match(app.text(),/Alpha/);assert.match(app.text(),/Charlie/);assert.doesNotMatch(app.text(),/Bravo/);
  app.control('Filtrar negociações').props.onChange({target:{value:'Vencem em até 3 dias'}});app.render();
  assert.match(app.text(),/Alpha.*Contraproposta/);
  assert.doesNotMatch(app.text(),/Bravo|Charlie/);
@@ -295,7 +296,7 @@ test('Central conta apenas decisões disponíveis no dia da carreira',async()=>{
  app.render();await app.flush();
  assert.match(app.text(),/3\s+decisões pendentes/);
  app.button('Negociações (').props.onClick();
- assert.deepEqual(destinations,['market']);
+ assert.deepEqual(destinations,['market:pending']);
 });
 
 test('Central apresenta as duas partidas pendentes e abre a escolhida pelo ID após reabrir',async()=>{

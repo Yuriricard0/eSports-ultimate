@@ -34,6 +34,10 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
    assert.equal(career.createdVersion,careerCreationVersion);
    const id=career.id;let players=await request('world-players',id) as Player[];
    assert.equal(new Set(players.map(p=>p.id)).size,players.length);assert.ok(players.length>base.length);
+   const prospect=players.find(player=>player.mode===mode&&player.status==='ranked'&&!player.organization);
+   assert.ok(prospect);
+   await request('set-ranked-watch',{careerId:id,playerId:prospect.id,tracked:true});
+   await request('start-tryout',{careerId:id,playerId:prospect.id,days:7});
    const sign=async(player:Player)=>{
      await request('submit-offer',{careerId:id,playerId:player.id,offer:{...terms(player.overall),days:730,salary:Math.ceil(terms(player.overall).salary*1.12/100)*100}});
      const proposal=(await request('negotiations',id)).find((n:any)=>n.player_id===player.id&&['accepted','counter'].includes(n.state));assert.ok(proposal);
@@ -114,6 +118,13 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
      db.close();db=new DatabaseSync(filePath);request=harness();
      career=(await request('list')).find((c:Career)=>c.id===id);assert.equal(career.day,versionedDay);assert.equal(career.balance,balance);
      assert.equal((await request('competition-state',id)).seasons.length,year);
+     if(year===1){
+       const evaluation=(await request('academy-evaluation',id)).tryouts.find((row:{player_id:number})=>row.player_id===prospect.id);
+       assert.equal(evaluation?.state,'completed');
+       assert.ok(evaluation.final);
+       assert.ok((await request('ranked-player-history',{careerId:id,playerId:prospect.id})).length>=2);
+       assert.ok((durations.get('play-competition')?.length??0)>0);
+     }
      seasonsMs.push(Math.round(performance.now()-seasonStarted));
    }
    players=await request('world-players',id);assert.equal(new Set(players.map(p=>p.id)).size,players.length);

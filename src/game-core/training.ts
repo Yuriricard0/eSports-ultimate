@@ -1,5 +1,9 @@
 import {attributeWeight} from './attributes.ts';
 
+export const maximumTrainingEfficiency=1.12;
+export function trainingEfficiency(facility:number,youthCoach:boolean,equipment:number){
+ return Math.min(maximumTrainingEfficiency,facility+(youthCoach?.02:0)+equipment);
+}
 export const trainingNames={balanced:'Equilibrado',mechanics:'Mecânica',strategy:'Estratégia',communication:'Comunicação',
  role:'Aprimoramento da função',consistency:'Consistência',decisions:'Tomada de decisão',maintenance:'Manutenção'} as const;
 export const additionalFocuses=['role','consistency','decisions','maintenance'];

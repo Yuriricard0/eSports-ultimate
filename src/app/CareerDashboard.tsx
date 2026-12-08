@@ -127,12 +127,12 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
       <div className="command-club">{emblem}<div><strong>{career.name}</strong><small>{country} · {modalityLabel(mode)}</small></div></div><dl><div><dt>Saldo disponível</dt><dd>{money(career.balance)}</dd></div><div><dt>Reputação</dt><dd>{career.reputation??'—'}</dd></div><div><dt>{division?'Divisão atual':'Entrada competitiva'}</dt><dd>{division?competitionLabel(division.name):leagueName??(career.entry?.kind==='open_circuit'?'Circuito aberto':'A definir')}</dd></div></dl><details className="command-analysis"><summary>Detalhes da organização</summary>{!!talents?.observations&&<button onClick={()=>navigate('ranked:scouting')}>Observações de scouting de hoje ({talents.observations}) →</button>}<p>{country} · {career.code}</p><button onClick={()=>navigate('finances')}>Consultar finanças →</button></details></section>
       <section className="command-card"><h2>Seu próximo passo</h2>{!!count&&decisions&&<details className="career-decisions"><summary>{count} {count===1?'decisão pendente':'decisões pendentes'}</summary>
       {decisions.match&&<button onClick={()=>{if(due[0])onNewsFixture(due[0].fixture.id);else navigate('competitions');}}>Confronto oficial disponível</button>}
-      {!!decisions.market&&<button onClick={()=>navigate('market')}>Negociações ({decisions.market})</button>}
+      {!!decisions.market&&<button onClick={()=>navigate('market:pending')}>Negociações ({decisions.market})</button>}
       {!!expiring&&<button onClick={()=>navigate('roster')}>Revisar contratos que vencem em até 30 dias ({expiring})</button>}
       {!!decisions.sponsors&&<button onClick={()=>navigate('finances')}>Propostas de patrocínio ({decisions.sponsors})</button>}
     </details>}
 
-      {due.length?<button onClick={()=>onNewsFixture(due[0].fixture.id)}>Abrir confronto oficial →</button>:decisions?.market?<button onClick={()=>navigate('market')}>Revisar propostas →</button>:starters.length<5?<button onClick={()=>navigate('market')}>Buscar reforços →</button>:<button onClick={()=>navigate('training')}>Planejar treinamento →</button>}</section></div>
+      {due.length?<button onClick={()=>onNewsFixture(due[0].fixture.id)}>Abrir confronto oficial →</button>:decisions?.market?<button onClick={()=>navigate('market:pending')}>Revisar propostas →</button>:starters.length<5?<button onClick={()=>navigate('market')}>Buscar reforços →</button>:<button onClick={()=>navigate('training')}>Planejar treinamento →</button>}</section></div>
     </div><NewsPanel career={career} players={players} contracts={contracts} catalog={catalog} onPlayer={onNewsPlayer} onFixture={onNewsFixture} onNavigate={navigate}/>
   </div>;
 }

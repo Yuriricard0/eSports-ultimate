@@ -13,7 +13,11 @@ CREATE TABLE IF NOT EXISTS web_ranked_history (
  day INTEGER NOT NULL,position INTEGER NOT NULL,points INTEGER NOT NULL,
  PRIMARY KEY(career_id,player_id,day)
 );`;
-export type RankedObservation={player_id:number;day:number;position:number;points:number};
+export type RankedObservation={player_id:number;day:number;position:number;points:number;season?:number|null};
+export function latestRankedPeriod(rows:RankedObservation[]){
+ const season=rows.at(-1)?.season;
+ return season==null?[]:rows.filter(row=>row.season===season);
+}
 export function observeRanked(players:Player[],ids:ReadonlySet<number>,day:number):RankedObservation[]{
  if(!ids.size)return [];
  return Object.keys(roles).flatMap(mode=>players.filter(player=>player.mode===mode&&player.status==='ranked')
@@ -27,7 +31,7 @@ export function promotionRecommendation(player:Player,main:Player[],day:number){
  const analysis=roles[mode]?.includes(player.role)?analyzeRoles(player.attributes,mode,player.role):null;
  const cover=main.filter(peer=>peer.mode===mode&&peer.role===player.role&&!peer.status);
  const peerRating=cover.length?Math.max(...cover.map(peer=>analyzeRoles(peer.attributes,mode,peer.role)?.rating??peer.overall)):null;
- const form=recentTrend(player.developmentHistory,player.overall,day);
+ const form=recentTrend(player.developmentHistory,player.overall,day,{role:player.role,mode:player.mode});
  const value=(attribute:string)=>{
    const current=player.attributes[mode.toLowerCase()+'_'+attribute];
    return Number.isFinite(current)&&current>=1&&current<=100?current:null;

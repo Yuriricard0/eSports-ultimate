@@ -4,7 +4,16 @@ import {DatabaseSync} from 'node:sqlite';
 import {workerHarness} from './helpers/worker-harness.ts';
 import {restoreWebBackup} from '../src/game-core/backup.ts';
 import {definitions} from '../src/game-core/attributes.ts';
+import {monthlyPair} from '../src/game-core/academy-evaluation.ts';
 import {terms} from '../src/game-core/recruitment.ts';
+
+test('relatório mensal exige fechamentos equivalentes na função e não usa o futuro',()=>{
+ const sample=(day:number,role:string)=>({day,player_id:1,snapshot:{overall:60,attributes:{},mode:'MOBA',role}});
+ const rows=[sample(12,'top'),sample(31,'top'),sample(61,'mid'),sample(91,'mid')];
+ assert.equal(monthlyPair(rows,31),null);
+ assert.equal(monthlyPair(rows,61),null);
+ assert.equal(monthlyPair(rows,91)?.first.day,61);
+});
 
 test('tryout coleta evidências no calendário, preserva vínculo e só contrata após confirmação',async()=>{
  const db=new DatabaseSync(':memory:');

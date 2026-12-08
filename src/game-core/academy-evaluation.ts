@@ -17,11 +17,16 @@ CREATE TABLE IF NOT EXISTS web_tryouts(
 );
 CREATE UNIQUE INDEX IF NOT EXISTS web_open_tryout ON web_tryouts(career_id,player_id) WHERE state IN ('active','completed');`;
 
-export type AthleteSnapshot={overall:number;attributes:Record<string,number>};
+export type AthleteSnapshot={overall:number;attributes:Record<string,number>;role?:string;mode?:string;focus?:import('./training.ts').TrainingFocus};
 export type AcademySnapshot={player_id:number;day:number;snapshot:AthleteSnapshot};
 export type Tryout={player_id:number;start_day:number;end_day:number;state:'active'|'completed'|'dismissed'|'signed'|'unavailable';opening:AthleteSnapshot;final:AthleteSnapshot|null};
 export function athleteSnapshot(player:Player):AthleteSnapshot{
- return {overall:player.overall,attributes:player.attributes};
+ return {overall:player.overall,attributes:player.attributes,role:player.role,mode:player.mode};
+}
+export function monthlyPair(rows:AcademySnapshot[],day:number){
+ const first=rows.find(row=>row.day===day-30),last=rows.find(row=>row.day===day);
+ if(!first||!last||first.player_id!==last.player_id||first.snapshot.role!==last.snapshot.role||first.snapshot.mode!==last.snapshot.mode)return null;
+ return {first,last};
 }
 export function academyChange(first:AthleteSnapshot,last:AthleteSnapshot){
  const change=Math.round((last.overall-first.overall)*100)/100;
@@ -36,8 +41,8 @@ export function tryoutAvailable(player:Pick<Player,'status'|'organization'|'team
  return player.mode===mode&&!player.organization&&!player.team&&player.status!=='retired';
 }
 export function tryoutEvidence(player:Player,snapshot:AthleteSnapshot){
- const mode=player.mode;
- const analysis=mode==='MOBA'||mode==='FPS'?analyzeRoles(snapshot.attributes,mode,player.role):null;
+ const mode=snapshot.mode??player.mode;
+ const analysis=mode==='MOBA'||mode==='FPS'?analyzeRoles(snapshot.attributes,mode,snapshot.role??player.role):null;
  const adaptation=snapshot.attributes[mode.toLowerCase()+'_adaptation'];
  return {rating:analysis?.rating??null,strengths:analysis?.strengths.map(row=>row.key)??[],
    adaptation:Number.isFinite(adaptation)?adaptation:null};
