@@ -10,6 +10,6 @@ export function CareerBar({active,navigate,children}:{active:string;navigate:(sc
 }
 
 export function CareerShortcuts({active,navigate}:{active:string;navigate:(screen:string)=>void}){
- return <div className="command-shortcuts"><nav aria-label="Atalhos de gestão">{[['matches','Partidas'],['leagues','Ligas e circuitos'],['ranked:scouting','Scouting'],['market:negotiations','Negociações'],['finances','Finanças'],['shop','Loja'],['news','Notícias'],['news:messages','Mensagens'],['uniforms','Uniformes'],['trophies','Sala de Troféus']].map(([id,label])=><button key={id} aria-current={id===active?"page":undefined} onClick={()=>navigate(id)}>{label}</button>)}</nav>
+ return <div className="command-shortcuts"><nav aria-label="Atalhos de gestão">{[['matches','Histórico de partidas'],['leagues','Ligas e circuitos'],['ranked:scouting','Scouting'],['market:negotiations','Negociações'],['finances','Finanças'],['shop','Loja'],['news','Notícias'],['news:messages','Mensagens'],['uniforms','Uniformes'],['trophies','Sala de Troféus']].map(([id,label])=><button key={id} aria-current={id===active?"page":undefined} onClick={()=>navigate(id)}>{label}</button>)}</nav>
       <details key={active} className="command-more"><summary>Mais</summary><div>{[['settings','Configurações'],['diagnostics','Diagnóstico da carreira'],['saves','Carreiras salvas'],['menu','Menu principal']].map(([id,label])=><button key={id} onClick={()=>navigate(id)}>{label}</button>)}</div></details></div>;
 }

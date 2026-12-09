@@ -31,8 +31,8 @@ function useTrainingPreview(careerId:string,start:number,selection:{modelId:stri
  return checked?.key===key&&checked.start===start&&checked.careerId===careerId&&checked.weekData===weekData?checked.issues:null;
 }
 
-export function TrainingWeek({career,players,contracts,training,onUpdated}:{
- career:Career;players:Player[];contracts:Contract[];training:PlayerTraining[];onUpdated:(career:Career)=>Promise<void>;
+export function TrainingWeek({career,players,contracts,training,onUpdated,onScrim}:{
+ onScrim?:(mode:string,day:number)=>void;career:Career;players:Player[];contracts:Contract[];training:PlayerTraining[];onUpdated:(career:Career)=>Promise<void>;
 }){
  const [data,setData]=useState<Week|null>(null);
  const [favorites,setFavorites]=useState<FavoriteLineup[]>([]);
@@ -132,6 +132,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated}:{
              <button disabled={busy} onClick={()=>void run(()=>updateTrainingEvent(career.id,day,'cancel'))}>Cancelar atividade</button>
              {!blocked&&day===career.day&&<button className="primary" disabled={busy} onClick={()=>void run(async()=>{
                await onUpdated(await updateTrainingEvent(career.id,day,'complete'));
+               if(event.kind==='scrim')onScrim?.(mode,day);
              })}>{event.kind==='scrim'?'Disputar scrim':'Marcar realizada'}</button>}
            </>}
          </>:day>=career.day&&!blocked?<button disabled={busy} onClick={()=>beginEdit(offset)}>Planejar atividade</button>:null}

@@ -1,0 +1,24 @@
+.screen-broadcast{background:radial-gradient(ellipse at 92% 0%,#39101f77,transparent 45%),#090e18;color:#f3f5fa}
+.career-hub .screen-broadcast>.content{max-width:1720px;padding:0 clamp(14px,3vw,48px) 36px;outline:0}
+.theater-bar,.theater-heading,.archive-games li{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.theater-bar{padding:12px 0;border-bottom:1px solid #424651;margin-bottom:18px}
+.theater-bar>strong{font-size:1.4rem;font-weight:900;font-style:italic}
+.theater-bar small{font:600 .87rem system-ui;border-left:3px solid #ef1249;padding-left:12px;margin-left:10px}
+.theater-bar>div,.archive-room .world-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.theater-heading{margin-bottom:14px}.theater-heading h1{margin:3px 0}.theater-heading small,.archive-games small{color:#bdc9db}
+.archive-games{padding:0;list-style:none}.archive-games li{padding:14px 0;border-bottom:1px solid #394254}
+.archive-games strong,.archive-games small{display:block}.archive-games b{padding:0 10px;color:#fff}
+.match-theater>.primary{margin:12px 0}.match-theater .match-statistics th button{background:transparent;border:0;padding:2px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.screen-broadcast:fullscreen{overflow:auto}
+.screen-broadcast .theater-heading{position:static;height:auto;min-height:0;padding:8px 0;background:none;border:0}
+.theater-heading>div{padding-left:12px;border-left:3px solid #ef1249}
+.theater-heading h1{font-size:clamp(1.35rem,2vw,1.9rem);line-height:1.1}
+.match-theater .broadcast-heading .broadcast-actions{justify-content:center;flex-wrap:wrap}
+.match-theater .broadcast-heading .broadcast-actions button{min-height:36px;padding:.35em .95em}
+@media(min-width:900px) and (max-height:820px){
+ .screen-broadcast .theater-bar{padding-block:6px;margin-bottom:5px}
+ .screen-broadcast .theater-heading{margin-bottom:5px}
+ .match-theater .broadcast-heading h3{font-size:1.55rem}
+ .match-theater .broadcast-map{max-height:48vh}
+}
+@media(max-width:600px){.theater-bar{gap:6px}.theater-bar small{display:none}.theater-heading h1{font-size:1.5rem}}

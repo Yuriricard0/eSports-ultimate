@@ -16,9 +16,9 @@ import {TrainingWeek} from './TrainingWeek';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
 import type {RankedObservation} from '../game-core/talent-development';
 
-export function Academy({career,players,contracts,view,onUpdated,onMarket,onScouting,organizations,initialCandidate,initialTab='overview'}:{
+export function Academy({career,players,contracts,view,onUpdated,onMarket,onScouting,organizations,onScrim,initialCandidate,initialTab='overview'}:{
  career:Career;players:Player[];contracts:Contract[];view:'academy'|'training';onUpdated:(career:Career)=>Promise<void>;onMarket:()=>void;
- onScouting?:()=>void;organizations?:Record<string,string>;initialCandidate?:number;initialTab?:'overview'|'athletes'|'scouting';
+ onScrim?:(mode:string,day:number)=>void;onScouting?:()=>void;organizations?:Record<string,string>;initialCandidate?:number;initialTab?:'overview'|'athletes'|'scouting';
 }){
  const [training,setTraining]=useState<PlayerTraining[]>([]),[loaded,setLoaded]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -139,7 +139,7 @@ export function Academy({career,players,contracts,view,onUpdated,onMarket,onScou
        data={evaluation} observations={watch.history} section="reports" onPlayer={onPlayer} onTraining={player=>{setSearch(player.nickname);document.getElementById("focus-"+player.id)?.focus();}} refresh={refreshEvaluation}/>
    </>}
    {view==='training'&&<>
-     <TrainingWeek career={career} players={players} contracts={contracts} training={training} onUpdated={onUpdated}/>
+     <TrainingWeek onScrim={onScrim} career={career} players={players} contracts={contracts} training={training} onUpdated={onUpdated}/>
      <p>{squad.length} atletas · {squad.length-academy.length} no principal · {academy.length} na Academy</p>
      <div className="player-list">{squad.filter(matches).map(player=>row(player,false))}{!squad.length&&<p>Contrate jogadores para começar o treinamento.</p>}</div>
    </>}

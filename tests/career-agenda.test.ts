@@ -67,7 +67,7 @@ test('Central e calendário concordam sobre três amistosos e atualizam a prévi
  assert.equal(central.text().match(/Amistoso preparado/g)?.length,3);
  assert.match(central.text(),/Em 11 dias/);assert.match(central.text(),/Em 12 dias/);assert.match(central.text(),/Em 20 dias/);assert.doesNotMatch(central.text(),/Em 32 dias/);
  assert.equal(calendar.text().match(/Amistoso preparado/g)?.length,4);
- central.button('Amistoso preparado').props.onClick();assert.deepEqual(destinations,['matches']);
+ central.button('Amistoso preparado').props.onClick();assert.deepEqual(destinations,['friendly']);
  props.career={...props.career,day:33};central.render();await central.flush();
  assert.match(central.text(),/Em 7 dias/);assert.match(central.text(),/Em 19 dias/);
 });

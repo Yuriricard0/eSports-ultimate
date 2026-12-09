@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import type {Mode} from '../game-core/attributes';
 import type {MobaFrame,TacticalMap as MapDefinition} from '../game-core/match-tactics';
 import {laneNames} from '../game-core/match-tactics';
-import type {RoundFrame,RoundMoment} from '../game-core/matches';
+import type {MatchResult,RoundFrame,RoundMoment} from '../game-core/matches';
 
 const zones={top:[28,14],mid:[50,49],bot:[72,86],river:[54,64]};
 const zoneShapes={
@@ -33,7 +33,7 @@ const width=640,height=400;
 const point=([x,y]:number[])=>`${x*width/100},${y*height/100}`;
 const pathPoints=(path:number[][])=>path.map(point).join(' ');
 
-export function TacticalMap({mode,moba,round,moment,map}:{mode?:Mode;moba?:MobaFrame;round?:RoundFrame;moment?:RoundMoment;map?:MapDefinition}){
+export function TacticalMap({mode,moba,round,moment,map,teams}:{mode?:Mode;moba?:MobaFrame;round?:RoundFrame;moment?:RoundMoment;map?:MapDefinition;teams?:MatchResult['teams']}){
  const isMoba=mode==='MOBA'||!!moba;
  const bomb=moment?.bomb??round?.bomb;
  const arena=isMoba?'eternity':map?.id;
@@ -44,12 +44,16 @@ export function TacticalMap({mode,moba,round,moment,map}:{mode?:Mode;moba?:MobaF
    </g>)}
  </g>:null,[arena,isMoba,map]);
  if(!arena)return <div className="broadcast-map-empty">Diagrama indisponível para este mapa.</div>;
- return <svg className={'broadcast-map '+(isMoba?'map-moba':'map-fps')} data-arena={arena} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
+ const description=isMoba?(moba?'Zona registrada · '+laneNames[moba.lane]:'Arena de Eternity'):
+   [map?.name,round?'Ponto '+(round.site===0?'A':'B'):undefined,bomb?'Bomba '+bomb:undefined].filter(Boolean).join(' · ');
+ return <svg className={'broadcast-map '+(isMoba?'map-moba':'map-fps')} data-arena={arena} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={description} focusable="false">
    {background}
    {isMoba?<>
      {moba&&<path key={moba.at} d={zoneShapes[moba.lane]} className={'map-zone-highlight side-'+moba.team}/>}
-     <g className="map-base side-0" transform={`translate(${point([9,87])})`}><path d="M0-20 20-8 17 13 0 22-17 13-20-8Z"/><text y="6">1</text></g>
-     <g className="map-base side-1" transform={`translate(${point([89,14])})`}><path d="M0-20 20 0 0 20-20 0Z"/><text y="6">2</text></g>
+     {[0,1].map(side=><g key={side} className={'map-base side-'+side} transform={`translate(${point(side===0?[9,87]:[89,14])})`}>
+       <path d={side===0?'M0-20 25-8 22 13 0 22-22 13-25-8Z':'M0-22 28 0 0 22-28 0Z'}/>
+       <text y="5" className="map-team-code">{teams?.[side].code||side+1}</text>
+     </g>)}
      {Object.entries(zoneLabelPositions).map(([id,[x,y]])=><text key={id} x={x*width/100} y={y*height/100} className="map-zone" data-active={moba?.lane===id}>{zoneLabels[id as keyof typeof zoneLabels]}</text>)}
      {Object.entries(objectives).map(([id,coordinates])=><g key={id} className="map-landmark" transform={`translate(${point(coordinates)})`}>
        <circle r="13"/><path d={symbols[id as keyof typeof objectives]} transform="scale(.65)"/>

@@ -4,8 +4,8 @@ import {perkById,perkEffects} from './traits.ts';
 import type {PerkInfluence} from './player-identity.ts';
 import type {Contract,Player} from './recruitment.ts';
 import type {Identity} from './identity.ts';
-import {mapAffinity,objectiveNames,phaseNames,phasePlan,phaseStrength,preferredStrategy,roleRatings,roundTempo,strategyFit,strategyNames,tacticalMaps,
- type MobaFrame,type MobaObjective,type MobaPhaseResult,type Strategy} from './match-tactics.ts';
+import {mapAffinity,mobaPhaseAt,objectiveNames,phaseNames,phasePlan,phaseStrength,preferredStrategy,roleRatings,roundTempo,strategyFit,strategyNames,tacticalMaps,
+ type MobaFrame,type MobaObjective,type MobaPhaseResult,type Strategy,type TacticalMap} from './match-tactics.ts';
 
 type Side=0|1;
 export type MatchStarter={player:Player;role:string;startDay:number};
@@ -19,7 +19,7 @@ export type RoleAction={at:number;playerId:number;kind:'objective'|'opening'|'ut
 export type MatchOptions={strategy?:Strategy;mapId?:string};
 export type MatchResult={mode:Mode;day:number;teams:[MatchTeam,MatchTeam];winner:Side;score:[number,number];kills:[number,number];durationMinutes:number;
  strengths:[number,number];homeWinProbability:number;events:MatchEvent[];stats:MatchStat[];mvp:number;
- strategies?:[Strategy,Strategy];mapId?:string;mapEdge?:[number,number];phases?:MobaPhaseResult[];mobaFrames?:MobaFrame[];roundFrames?:RoundFrame[];roleActions?:RoleAction[]};
+ strategies?:[Strategy,Strategy];ratingVersion?:1;mapId?:string;mapSnapshot?:TacticalMap;mapEdge?:[number,number];phases?:MobaPhaseResult[];mobaFrames?:MobaFrame[];roundFrames?:RoundFrame[];roleActions?:RoleAction[]};
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
 const round=(value:number)=>Math.round(value*100)/100;
 
@@ -67,8 +67,8 @@ export function simulateMatch(mode:Mode,day:number,teams:[MatchSide,MatchSide],s
  teams.forEach(side=>validateSide(side,mode));
  if(teams[0].id===teams[1].id||new Set(teams.flatMap(team=>team.lineup.map(s=>s.player.id))).size!==10)throw Error('As equipes precisam ser distintas e não podem repetir atletas.');
  if(options.strategy&&!Object.hasOwn(strategyNames[mode],options.strategy))throw Error('Estratégia incompatível com a modalidade.');
- const strategies=teams.map(team=>team.id.startsWith('career')?options.strategy??'balanced':preferredStrategy(team,mode)) as [Strategy,Strategy];
  const map=mode==='FPS'?tacticalMaps.find(row=>row.id===options.mapId)??tacticalMaps[(seed>>>0)%tacticalMaps.length]:undefined;
+ const strategies=teams.map(team=>team.id.startsWith('career')?options.strategy??'balanced':preferredStrategy(team,mode,map)) as [Strategy,Strategy];
  const mapEdge=map?teams.map(team=>mapAffinity(team,map)) as [number,number]:undefined;
  let state=seed>>>0;
  const random=()=>{
@@ -121,14 +121,14 @@ export function simulateMatch(mode:Mode,day:number,teams:[MatchSide,MatchSide],s
  const mobaFrames:MobaFrame[]=[],roundFrames:RoundFrame[]=[];
  let winner:Side,durationMinutes:number;
  if(mode==='MOBA'){
-   durationMinutes=integer(24,44);const objectives=[0,0];let initial:Side=0;
+   durationMinutes=integer(24,44);const objectives=[0,0];let objectiveLeader:Side|null=null;
+   const phaseAt=(at:number)=>phases[phaseNames.indexOf(mobaPhaseAt(at))];
    for(let stage=0;stage<5;stage++){
-     const phase=phases[stage<2?0:stage<4?1:2];
+     const at=Math.round(durationMinutes*(.15+stage*.17));
+     const phase=phaseAt(at),objectivePhase=phaseAt(at+1);
      const phaseGap=phaseStrength(teams[0],phase.phase)-phaseStrength(teams[1],phase.phase);
      const plan=phasePlan(strategies[0],phase.phase,stage)-phasePlan(strategies[1],phase.phase,stage);
      const side=(random()<clamp(probability+phaseGap*.002+plan*.025+(kills()[0]-kills()[1])*.004,.1,.9)?0:1) as Side;
-     if(stage===0)initial=side;
-     const at=Math.round(durationMinutes*(.15+stage*.17));
      const other=(1-side) as Side,wonKills=integer(2,5);
      const before=bySide[side].map(stat=>stat.kills+stat.assists);
      const fight=recordKills(side,wonKills,false);
@@ -136,10 +136,10 @@ export function simulateMatch(mode:Mode,day:number,teams:[MatchSide,MatchSide],s
      recordKills(other,lostKills,false);
      const objective=(['tower','dragon','tower','dragon','baron'] as MobaObjective[])[stage];
      const lane=objective==='tower'?(stage===0?'top':'bot'):'river';
-     mobaFrames.push({phase:phase.phase,at,team:side,lane},{phase:phase.phase,at:at+1,team:side,lane,objective});
-     phase.fights[side]++;phase.objectives[side]++;phase.pressure[side]+=objective==='tower'?2:1;
-     phase.gold[side]+=wonKills*300+450;phase.gold[other]+=lostKills*300+250;
-     phase.experience[side]+=wonKills*140+240;phase.experience[other]+=lostKills*140+200;
+     mobaFrames.push({phase:phase.phase,at,team:side,lane},{phase:objectivePhase.phase,at:at+1,team:side,lane,objective});
+     phase.fights[side]++;objectivePhase.objectives[side]++;objectivePhase.pressure[side]+=objective==='tower'?2:1;
+     phase.gold[side]+=wonKills*300;objectivePhase.gold[side]+=450;phase.gold[other]+=lostKills*300+250;
+     phase.experience[side]+=wonKills*140;objectivePhase.experience[side]+=240;phase.experience[other]+=lostKills*140+200;
      phase.vision[side]+=2;phase.vision[other]++;
      event(at,stage===0?'early':'fight',side,`${teams[side].name}${stage===0?' constrói vantagem inicial':' vence um confronto'} (${wonKills} a ${lostKills} em abates). ${fight.highlight??''}.`);
      const role=objective==='tower'?(lane==='top'?'top':'adc'):'jungle';
@@ -149,9 +149,12 @@ export function simulateMatch(mode:Mode,day:number,teams:[MatchSide,MatchSide],s
          credit(stat,at+1,'objective','Participou do confronto que antecedeu a conquista de '+objectiveNames[objective]);
      });
      objectives[side]++;event(at+1,'objective',side,teams[side].name+' conquista '+objectiveNames[objective]+'.');
+     if(objectives[side]>objectives[other]){
+       if(objectiveLeader!==null&&objectiveLeader!==side)event(at+1,'comeback',side,teams[side].name+' assume a liderança em objetivos ('+objectives[side]+' a '+objectives[other]+').');
+       objectiveLeader=side;
+     }
    }
    winner=random()<clamp(probability+(kills()[0]-kills()[1])*.002+(objectives[0]-objectives[1])*.008,.06,.94)?0:1;
-   if(winner!==initial)event(durationMinutes-1,'comeback',winner,teams[winner].name+' vira a disputa pelos objetivos decisivos.');
    recordKills(winner,integer(2,5),false);recordKills((1-winner) as Side,integer(0,2),false);
    score[winner]=1;event(durationMinutes,'victory',winner,teams[winner].name+' conquista a vitória.');
  }else{
@@ -208,8 +211,8 @@ export function simulateMatch(mode:Mode,day:number,teams:[MatchSide,MatchSide],s
  }
  const mvp=[...stats].sort((a,b)=>b.rating!-a.rating!||a.playerId-b.playerId)[0].playerId;
  return {mode,day,teams:teams.map(({lineup:_,...team})=>team) as [MatchTeam,MatchTeam],winner,score,kills:kills(),durationMinutes,
-   strengths,homeWinProbability:probability,events,stats,mvp,strategies,roleActions,
-   ...(mode==='MOBA'?{phases,mobaFrames}:{mapId:map?.id,mapEdge,roundFrames})};
+   strengths,homeWinProbability:probability,events,stats,mvp,strategies,roleActions,ratingVersion:1,
+   ...(mode==='MOBA'?{phases:phases.slice(0,phaseNames.indexOf(mobaPhaseAt(durationMinutes))+1),mobaFrames}:{mapId:map?.id,mapSnapshot:structuredClone(map),mapEdge,roundFrames})};
 }
 
 export function applyMatchConditions(players:Player[],result:MatchResult,recordInfluences=true):Player[]{

@@ -1,3 +1,4 @@
+import {archivePageSize,officialMatchArchive} from '../game-core/match-archive';
 import {saveActions} from '../game-core/save-status';
 import {nextAnniversary} from '../game-core/calendar';
 import {marketTargetsSchema,marketUsage} from '../game-core/market-overview';
@@ -1183,6 +1184,30 @@ async function handleRequest(event:MessageEvent){
    }
  }else if(action==='calendar'){
  result=db.selectObjects('SELECT player_id, due_day, amount, paid FROM web_payroll WHERE career_id=? ORDER BY due_day DESC,player_id',[input]);
+ }else if(action==='match-archive'){
+ const {careerId,kind}=input,offset=Math.max(0,Number(input.page)||0)*archivePageSize;
+ if(!Number.isSafeInteger(offset)||!['official','friendly','scrim'].includes(kind))throw Error('Consulta de histórico inválida.');
+ const seasons=all('SELECT number FROM web_competition_seasons WHERE career_id=? ORDER BY number DESC',[careerId]).map(row=>Number(row.number));
+ const season=input.season??seasons[0]??0;
+ if(kind==='official'){
+   const data=read('SELECT data FROM web_competition_seasons WHERE career_id=? AND number=?',[careerId,season]);
+   const rows=data?officialMatchArchive(JSON.parse(String(data.data))):[];
+   result={season,seasons,rows:rows.slice(offset,offset+archivePageSize),more:rows.length>offset+archivePageSize};
+ }else{
+   const source=kind==='friendly'?'web_matches':'web_training_events';
+   const id=kind==='friendly'?'id':"mode||':'||day";
+   const rows=all(`SELECT ${id} id,day,mode,json_extract(result,'$.teams[0].name') home,
+     json_extract(result,'$.teams[1].name') away,json_extract(result,'$.score') score FROM ${source}
+     WHERE career_id=? AND result IS NOT NULL AND result<>'' ORDER BY day DESC,id LIMIT ? OFFSET ?`,[careerId,archivePageSize+1,offset]);
+   result={seasons,season,more:rows.length>archivePageSize,rows:rows.slice(0,archivePageSize).map(row=>({...row,
+     kind,label:kind==='friendly'?'Amistoso':'Scrim',score:JSON.parse(String(row.score))}))};
+ }
+ }else if(action==='match-archive-record'){
+ const {careerId,id,kind}=input;
+ const row=kind==='friendly'?read('SELECT result FROM web_matches WHERE career_id=? AND id=?',[careerId,id]):
+   kind==='scrim'?read("SELECT result FROM web_training_events WHERE career_id=? AND mode||':'||day=?",[careerId,id]):undefined;
+ if(!row?.result)throw Error('Registro de partida indisponível.');
+ result=JSON.parse(String(row.result));
  }else if(action==='matches'){
  result=typeof input==='string'?all('SELECT id,opponent_team_id,mode,day,result FROM web_matches WHERE career_id=? ORDER BY day DESC,rowid DESC LIMIT 100',[input])
    .map(row=>({...row,result:row.result?JSON.parse(String(row.result)):null})):

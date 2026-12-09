@@ -82,7 +82,7 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
       {operationsOpen&&<CareerOperations career={career} onUpdated={onOperationsUpdate} navigate={navigate}/>}
     </details>}
     <p>{formatCareerDay(career.day)} · Dia {career.day} · Saldo {money(career.balance)}</p>
-    <button onClick={onMatches}>Amistosos e resultados →</button>
+    <button onClick={onMatches}>Preparar amistoso →</button>
     <div className="advance-actions">{[1,7,30].map(days=><button key={days} disabled={busy} onClick={()=>advance(days)}>
       Avançar {days===1?'1 dia':days+' dias'}
     </button>)}</div>

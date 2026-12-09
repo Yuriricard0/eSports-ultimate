@@ -122,6 +122,10 @@ export const updateFavoriteLineup=(careerId:string,id:string,action:'rename'|'de
 export const listTraining=(careerId:string)=>request<PlayerTraining[]>('training',careerId);
 export const listMatches=(careerId:string,scope?:'pending')=>request<StoredMatch[]>('matches',scope==='pending'?{careerId}:careerId);
 export const previewFriendly=(careerId:string,opponentId:string)=>request<boolean>('preview-friendly',{careerId,opponentId});
+export const listMatchArchive=(careerId:string,kind:import('../game-core/match-archive').ArchiveKind,page:number,season?:number)=>
+ request<import('../game-core/match-archive').ArchivePage>('match-archive',{careerId,kind,page,season});
+export const archivedMatch=(careerId:string,kind:'friendly'|'scrim',id:string)=>
+ request<import('../game-core/matches').MatchResult>('match-archive-record',{careerId,kind,id});
 export const prepareFriendly=(careerId:string,opponentId:string)=>request<StoredMatch>('prepare-match',{careerId,opponentId});
 export const playMatch=(careerId:string,id:string,strategy?:Strategy,mapId?:string)=>request<{career:Career;result:MatchResult}>('play-match',{careerId,id,strategy,mapId});
 export const cancelMatch=(careerId:string,id:string)=>request<boolean>('cancel-match',{careerId,id});

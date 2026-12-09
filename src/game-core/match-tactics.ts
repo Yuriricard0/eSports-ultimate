@@ -1,8 +1,11 @@
 import type {Mode} from './attributes.ts';
-import type {MatchSide} from './matches.ts';
+import type {MatchResult,MatchSide} from './matches.ts';
 
 export const phaseNames=['Early Game','Mid Game','Late Game'] as const;
 export type MobaPhase=typeof phaseNames[number];
+export function mobaPhaseAt(minute:number):MobaPhase{
+ return minute<12?'Early Game':minute<30?'Mid Game':'Late Game';
+}
 export type MobaObjective='tower'|'dragon'|'baron';
 export const objectiveNames:Record<MobaObjective,string>={tower:'torre',dragon:'dragão',baron:'Barão'};
 export type MobaPhaseResult={phase:MobaPhase;gold:[number,number];experience:[number,number];vision:[number,number];objectives:[number,number];pressure:[number,number];fights:[number,number]};
@@ -18,6 +21,19 @@ export const strategyNames={
  FPS:{balanced:'Equilibrada',rush:'Ritmo acelerado',control:'Controle tático',picks:'Busca por picks',execution:'Execução coordenada',reactive:'Jogo reativo'},
 };
 export type Strategy=keyof typeof strategyNames.MOBA|keyof typeof strategyNames.FPS;
+export const strategyDescription:Record<Strategy,string>={
+ balanced:'Distribui a preparação sem favorecer uma fase ou rodada específica.',
+ early:'Prioriza rotas e mecânica antes dos 12 minutos. O ajuste de ritmo cai nas fases seguintes.',
+ objectives:'Favorece visão e controle de objetivos do minuto 12 ao 29. Cede iniciativa fora dessa janela.',
+ scaling:'Prioriza consistência e decisões a partir dos 30 minutos. Partidas curtas podem acabar antes dessa vantagem.',
+ teamfight:'Valoriza coordenação e lutas coletivas a partir do terceiro confronto. Os dois primeiros têm menor prioridade.',
+ side:'Prioriza leitura de mapa e posicionamento no primeiro e no terceiro confrontos, em torno das torres. Perde ritmo nos demais.',
+ rush:'Explora reação e abertura de espaço no primeiro round de cada bloco de três. O ritmo cai nos dois seguintes.',
+ control:'Combina utilitários e leitura de mapa para ganhar ritmo a cada quarto round. Nos anteriores, prepara a execução.',
+ picks:'Busca duelos de mira e ângulo nos rounds pares. A iniciativa diminui nos ímpares.',
+ execution:'Favorece coordenação e execução no segundo round de cada bloco de quatro. Os demais têm menor iniciativa.',
+ reactive:'Prioriza adaptação e percepção. Cede iniciativa no primeiro round de cada bloco de três e reage nos dois seguintes.',
+};
 export type TacticalMap={id:string;name:string;traits:string[];sites:[[number,number],[number,number]];paths:[number,number][][]};
 export const tacticalMaps:TacticalMap[]=[
  {id:'mirage',name:'Mirage',traits:['aim','angles','space'],sites:[[75,72],[25,24]],paths:[[[9,76],[35,76],[53,57],[75,72],[91,57]],[[9,76],[20,44],[25,24],[65,23],[91,57]],[[53,57],[65,23]]]},
@@ -30,6 +46,27 @@ export function seriesMaps(seed:number){
  const start=(seed>>>0)%tacticalMaps.length;
  return [...tacticalMaps.slice(start),...tacticalMaps.slice(0,start)];
 }
+export function opponentHistory(matches:MatchResult[],opponent:string,mode:Mode,asOfDay:number){
+ const strategies=new Map<Strategy,number>();
+ const maps=new Map<string,{id:string;name:string;played:number;wins:number;first:number;last:number}>();
+ let played=0,knownPlans=0,first=Infinity,last=0;
+ for(const match of matches){
+   if(match.mode!==mode||match.day>asOfDay)continue;
+   const side=match.teams.findIndex(team=>team.id===opponent);
+   if(side<0)continue;
+   played++;first=Math.min(first,match.day);last=Math.max(last,match.day);
+   const plan=match.strategies?.[side];
+   if(plan){knownPlans++;strategies.set(plan,(strategies.get(plan)??0)+1);}
+   if(mode==='FPS'&&match.mapId){
+     const id=match.mapId,name=match.mapSnapshot?.name??tacticalMaps.find(map=>map.id===id)?.name??id;
+     const row=maps.get(id)??{id,name,played:0,wins:0,first:match.day,last:match.day};
+     row.played++;row.wins+=Number(match.winner===side);
+     row.first=Math.min(row.first,match.day);row.last=Math.max(row.last,match.day);maps.set(id,row);
+   }
+ }
+ return {played,first,last,knownPlans,strategies:[...strategies].sort((a,b)=>b[1]-a[1]),
+   maps:[...maps.values()].sort((a,b)=>b.played-a.played||a.name.localeCompare(b.name))};
+}
 export function mapAffinity(team:MatchSide,map:TacticalMap){
  const mean=team.lineup.reduce((sum,slot)=>sum+slot.player.overall,0)/team.lineup.length;
  return Math.max(-2,Math.min(2,(tacticalAttribute(team,'FPS',map.traits)-mean)*.16));
@@ -41,9 +78,10 @@ const emphasis:Partial<Record<Strategy,string[]>>={
 export function tacticalAttribute(team:MatchSide,mode:Mode,keys:string[]){
  return team.lineup.reduce((sum,{player})=>sum+keys.reduce((value,key)=>value+player.attributes[mode.toLowerCase()+'_'+key],0),0)/(team.lineup.length*keys.length);
 }
-export function preferredStrategy(team:MatchSide,mode:Mode):Strategy{
+export function preferredStrategy(team:MatchSide,mode:Mode,map?:TacticalMap):Strategy{
  const candidates=Object.keys(strategyNames[mode]).filter(key=>key!=='balanced') as Strategy[];
- const scored=candidates.map(key=>({key,value:tacticalAttribute(team,mode,emphasis[key]!)})).sort((a,b)=>b.value-a.value);
+ const scored=candidates.map(key=>({key,value:tacticalAttribute(team,mode,emphasis[key]!),
+   shared:emphasis[key]!.filter(attribute=>map?.traits.includes(attribute)).length})).sort((a,b)=>b.value-a.value||b.shared-a.shared);
  return scored[0].value-scored.at(-1)!.value>=3?scored[0].key:'balanced';
 }
 export function strategyFit(team:MatchSide,mode:Mode,strategy:Strategy){

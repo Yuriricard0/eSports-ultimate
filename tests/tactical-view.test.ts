@@ -84,3 +84,73 @@ test('resultado do round só aparece no histórico quando o round termina',()=>{
  assert.match(view.text(),/Vitória no round/);
  assert.equal(view.control('Round 1 · Iron Ravens venceu').props['aria-current'],'step');
 });
+
+test('transmissão oculta rounds futuros e libera eventos do round na ordem registrada',()=>{
+ const events=[
+   {at:1,kind:'plant',text:'Evento de plant registrado'},
+   {at:1,kind:'defuse',text:'Evento de desarme registrado'},
+   {at:1,kind:'round',text:'Evento de vitória registrado'},
+   {at:2,kind:'round',text:'Evento futuro'},
+ ];
+ const result={mode:'FPS',mapId:'nuke',teams,stats,events,roundFrames:[round,{...round,round:2}]} as MatchResult;
+ const view=appHarness({},[],'MatchTactical',{result},new Map(),'TacticalBoard');
+ view.render();
+ assert.throws(()=>view.control('Round 2'));
+ const timeline=()=>view.control('Cronologia da partida');
+ assert.equal(timeline().type,'details');
+ assert.doesNotMatch(view.text(),/Evento de plant registrado|Evento futuro/);
+ view.component('ChoiceGroup').props.onChange(1);view.render();
+ assert.match(view.text(),/Evento de plant registrado/);
+ assert.doesNotMatch(view.text(),/Evento de desarme registrado/);
+ view.component('ChoiceGroup').props.onChange(2);view.render();
+ assert.match(view.text(),/Evento de plant registrado.*Evento de desarme registrado.*Evento de vitória registrado/);
+ view.button('Evento de plant registrado').props.onClick();view.render();
+ assert.match(view.text(),/Bomba plantada/);
+ assert.doesNotMatch(view.text(),/Evento de desarme registrado|Evento futuro/);
+});
+
+test('a tela de transmissão sinaliza o fim só uma vez e libera partidas sem marcos',()=>{
+ const result={mode:'FPS',mapId:'nuke',teams,stats,events:[],roundFrames:[round]} as MatchResult;
+ let finishes=0;
+ const view=appHarness({},[],'MatchTactical',{result,onFinished:()=>finishes++},new Map(),'TacticalBoard');
+ view.render();
+ assert.equal(finishes,0);
+ view.component('ChoiceGroup').props.onChange(2);view.render();view.render();
+ assert.equal(finishes,1);
+ view.component('ChoiceGroup').props.onChange(0);view.render();
+ view.component('ChoiceGroup').props.onChange(2);view.render();
+ assert.equal(finishes,1);
+ const legacy=appHarness({},[],'MatchTactical',{result:{...result,roundFrames:undefined},onFinished:()=>finishes++},new Map(),'TacticalBoard');
+ legacy.render();assert.equal(finishes,2);
+});
+
+test('mapa histórico preserva a configuração e o nome gravados na partida',()=>{
+ const mapSnapshot={...tacticalMaps[0],name:'Mirage · edição anterior',sites:[[35,48],[70,55]]};
+ const result={mode:'FPS',mapId:'mirage',mapSnapshot,teams,stats,events:[],roundFrames:[round]} as MatchResult;
+ const view=appHarness({},[],'MatchTactical',{result},new Map(),'TacticalBoard');
+ view.render();
+ assert.equal(view.component('TacticalMap').props.map,mapSnapshot);
+ assert.match(view.text(),/edição anterior/);
+});
+
+test('pausa e velocidade alteram apenas a reprodução dos momentos armazenados',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const result={mode:'FPS',mapId:'nuke',teams,stats,events:[],roundFrames:[round]} as MatchResult;
+ const before=JSON.stringify(result);
+ let finishes=0;
+ const view=appHarness({},[],'MatchTactical',{result,autoPlay:true,onFinished:()=>finishes++},new Map(),'TacticalBoard');
+ view.render();view.button('Pausar').props.onClick();view.render();
+ t.mock.timers.tick(2500);view.render();
+ assert.match(view.text(),/Bomba não plantada/);
+ // ChoiceGroup is rendered as a component in the lightweight harness.
+ const findSpeed=(node:any):any=>{
+   if(Array.isArray(node))return node.map(findSpeed).find(Boolean);
+   if(!node?.props)return;
+   return node.props.label==='Velocidade do replay'?node:findSpeed(node.props.children);
+ };
+ findSpeed(view.render()).props.onChange(4);view.render();
+ view.button('Reproduzir eventos').props.onClick();view.render();
+ t.mock.timers.tick(275);view.render();assert.match(view.text(),/Bomba plantada/);
+ t.mock.timers.tick(275);view.render();assert.equal(finishes,1);
+ assert.equal(JSON.stringify(result),before);
+});

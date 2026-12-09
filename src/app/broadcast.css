@@ -1,0 +1,83 @@
+.broadcast.tactical-board {
+  --broadcast-border: #374657;
+  padding: clamp(.75rem, 1.2vw, 1.25rem);
+  background: linear-gradient(150deg, #202632 0, #0e141e 43%);
+}
+
+.broadcast .broadcast-heading {
+  align-items: center;
+}
+
+.broadcast .broadcast-clock strong {
+  font-size: clamp(1rem, 2.1cqw, 1.55rem);
+}
+
+.broadcast .broadcast-score-side b {
+  font-size: clamp(2rem, 3.5cqw, 3rem);
+}
+
+.broadcast .broadcast-figure {
+  background: #10151c;
+  border-color: #627385;
+}
+
+.broadcast .broadcast-map {
+  max-height: min(57vh, 620px);
+}
+
+.broadcast-map .map-team-code {
+  font-size: 13px;
+  letter-spacing: .03em;
+}
+
+.broadcast-timeline {
+  margin-top: .65em;
+  background: #131c28;
+  border: 1px solid var(--broadcast-border);
+  border-radius: .45em;
+}
+
+.broadcast-timeline > summary {
+  padding: .7em .85em;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.broadcast-timeline > summary span {
+  margin-inline-start: .5em;
+  color: #c2cddd;
+  font-size: .85em;
+  font-weight: 400;
+}
+
+.broadcast-timeline > p { margin: 0 .85em .8em; }
+.broadcast-timeline ol { list-style: none; padding: 0; margin: 0; }
+.broadcast-timeline li { border-top: 1px solid var(--broadcast-border); }
+
+.broadcast-timeline li > button {
+  display: grid;
+  grid-template-columns: 5em 6em 1fr;
+  align-items: baseline;
+  gap: .6em;
+  width: 100%;
+  padding: .65em .85em;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+}
+
+.broadcast-timeline li small { color: #9edff5; }
+.broadcast-timeline li[data-team="1"] small { color: #ffb9b3; }
+.broadcast-timeline li > button:hover { background: #253344; }
+.broadcast-timeline li > button:focus-visible { outline-offset: -3px; }
+
+@container (max-width: 640px) {
+  .broadcast-timeline li > button { grid-template-columns: auto 1fr; }
+  .broadcast-timeline li button span { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .broadcast .map-event-halo, .broadcast .map-zone-highlight { animation: none; }
+}
