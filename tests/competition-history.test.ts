@@ -44,3 +44,40 @@ test('WO preserva placar sem inventar escalação, e lacunas quebram a sequênci
  assert.deepEqual(titles[0].history.score,[3,0]);
  assert.deepEqual(longestTitleRun(titles),{team:'Nova Wolves',length:2});
 });
+
+test('campeã preserva participações de toda a campanha e distingue inscritos sem atuação',()=>{
+ const event=edition(1);
+ const finalMap=event.fixtures[0].result!.maps[0];
+ finalMap.stats.push(player(6,0,1.0,4),player(7,0,1.0,4));
+ const earlier=structuredClone(event.fixtures[0]);
+ earlier.id+='-semi';earlier.phase='semifinal';earlier.day-=7;
+ earlier.result!.maps[0].stats[0]=player(91,0,1.1,5);
+ event.fixtures.unshift(earlier);
+ event.registration={closes:1,players:[1,2,3,91,92,93]};
+ const registered=[{id:92,nickname:'Reserva',role:'jungle',portraitIndex:3,mode:'MOBA'},
+   {id:93,nickname:'Outra modalidade',role:'sniper',portraitIndex:4,mode:'FPS'}];
+ const title=championshipFromResults(event,undefined,registered)!;
+ assert.deepEqual(title.roster.map(person=>person.id).sort((a,b)=>a-b),[1,2,3,6,7,91]);
+ assert.deepEqual(title.reserves?.map(person=>person.id),[92]);
+ assert.equal(title.rosterCoverage,'complete');
+ registered[0].nickname='Outro apelido';
+ assert.equal(title.reserves?.[0].nickname,'Reserva');
+ event.fixtures[0].result!.maps=[];
+ const partial=championshipFromResults(event,undefined,registered)!;
+ assert.equal(partial.rosterCoverage,'partial');
+ assert.equal(partial.reserves,undefined);
+});
+
+test('arquivo antigo combina súmulas comprovadas com o snapshot original',()=>{
+ const event=edition(1);
+ event.championship=championshipFromResults(event)!;
+ delete event.championship.rosterCoverage;
+ event.championship.roster[0].nickname='Nome congelado';
+ const earlier=structuredClone(event.fixtures[0]);earlier.phase='semifinal';earlier.id+='-semi';
+ earlier.result!.maps[0].stats.push(player(21,0,1.1,4));
+ event.fixtures.unshift(earlier);
+ const title=competitionTitles([season(1,event)])[0].history;
+ assert.equal(title.roster[0].nickname,'Nome congelado');
+ assert.ok(title.roster.some(row=>row.id===21));
+ assert.equal(title.reserves,undefined);
+});

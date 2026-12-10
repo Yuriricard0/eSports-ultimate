@@ -3,9 +3,10 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import './broadcast.css';
 import {ChoiceGroup} from './ChoiceGroup';
 import {TacticalMap} from './TacticalMap';
+import {samplePlayer} from '../game-core/moba-tracking';
 import type {Mode} from '../game-core/attributes';
 import type {MatchResult,MatchStarter} from '../game-core/matches';
-import {laneNames,mapAffinity,objectiveNames,opponentHistory,roleRatings,strategyDescription,strategyFit,preferredStrategy,strategyNames,tacticalMaps,type MobaFrame,type Strategy} from '../game-core/match-tactics';
+import {mobaPhaseAt,laneNames,mapAffinity,objectiveNames,opponentHistory,roleRatings,strategyDescription,strategyFit,preferredStrategy,strategyNames,tacticalMaps,type MobaFrame,type Strategy} from '../game-core/match-tactics';
 import {PlayerPortrait} from './PlayerPortrait';
 import {attributeLabels,roleNames} from './player-labels';
 import {formatCareerDay} from '../game-core/calendar';
@@ -60,6 +61,7 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  const playback=useMemo(()=>{
    const stored=result.mobaFrames??[];
    const timeline:{at:number;frame?:MobaFrame;closing?:'comeback'|'victory'}[]=stored.map(frame=>({at:frame.at,frame}));
+   if(stored.length&&result.mobaTracks?.length)timeline.unshift({at:0});
    if(stored.length){
      for(const event of result.events){
        if((event.kind==='victory'||event.kind==='comeback')&&!timeline.some(step=>step.at===event.at)){
@@ -79,6 +81,7 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  const frames=result.roundFrames??[];
  const count=mobaReplay?playback.timeline.length:frames.length;
  const [step,setStep]=useState(0);
+ const [elapsed,setElapsed]=useState(0);
  const [selectedMoment,setSelectedMoment]=useState<{round:number;index:number}|null>(null);
  const [playing,setPlaying]=useState(autoPlay);
  const notified=useRef<MatchResult|null>(null);
@@ -92,12 +95,23 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  const alive=moment?.alive??fps?.alive;
  const map=result.mapSnapshot??tacticalMaps.find(item=>item.id===result.mapId);
  const at=frame?.at??fps?.round;
+ const tracked=Boolean(mobaReplay&&result.mobaTracks?.length);
+ const clock=(at??0)*60+elapsed;
+ const nextMinute=playback.timeline[index+1]?.at;
+ const positions=useMemo(()=>{
+   if(!tracked)return undefined;
+   const interpolate=!light&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   return result.mobaTracks!.map(track=>{
+     const stat=result.stats.find(item=>item.playerId===track.playerId)!;
+     return {...samplePlayer(track,clock,interpolate),stat};
+   });
+ },[tracked,result,clock,light]);
  const currentEvents=at===undefined?[]:playback.byTime.get(at)??[];
  const currentActions=result.roleActions?.filter(action=>action.at===at)??[];
  const roundComplete=Boolean(fps&&(!moment||momentIndex===fps.moments!.length-1));
  const playedRounds=frames.slice(0,index+Number(roundComplete));
  const boardScore=moment?.score??(fps?currentEvents.find(event=>event.kind==='round')?.score??
-   [0,1].map(side=>playedRounds.filter(item=>item.winner===side).length):currentEvents.at(-1)?.score);
+   [0,1].map(side=>playedRounds.filter(item=>item.winner===side).length):currentEvents.at(-1)?.score??(tracked?[0,0]:undefined));
  const playNext=Boolean(fps?.moments?.[momentIndex+1]);
  const finished=count===0||(index===count-1&&!playNext);
  useEffect(()=>{
@@ -109,22 +123,28 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  useEffect(()=>{
    if(!playing||finished)return;
    const timer=setTimeout(()=>{
+     if(tracked&&at!==undefined&&nextMinute!==undefined){
+       const next=elapsed+2*speed;
+       if(next<(nextMinute-at)*60){setElapsed(next);return;}
+       setElapsed(0);
+     }
      if(fps&&playNext)setSelectedMoment({round:fps.round,index:momentIndex+1});
      else{setSelectedMoment(null);setStep(index+1);}
-   },1100/speed);
+   },tracked?80:1100/speed);
    return()=>clearTimeout(timer);
- },[playing,finished,index,fps,playNext,momentIndex,speed]);
+ },[playing,finished,index,fps,playNext,momentIndex,speed,tracked,at,nextMinute,elapsed]);
  if(!count)return <p className="broadcast-empty" role="status">Visão tática disponível em partidas com marcos registrados.</p>;
 
  const caption=fps?'Round '+fps.round+' · Ponto '+(fps.site===0?'A':'B'):
-   at+' min'+(moba?' · '+laneNames[moba.lane]:'');
- const stage=moba?phaseLabels[moba.phase]:frame?.closing==='victory'?'Fim de jogo':frame?.closing==='comeback'?'Virada':moment?.label??'Resultado da rodada';
+   (tracked?Math.floor(clock/60)+':'+String(clock%60).padStart(2,'0'):at+' min')+(moba&&!elapsed?' · '+laneNames[moba.lane]:'');
+ const stage=tracked&&frame?.closing!=='victory'?phaseLabels[mobaPhaseAt(clock/60)]:moba?phaseLabels[moba.phase]:frame?.closing==='victory'?'Fim de jogo':frame?.closing==='comeback'?'Virada':tracked?'Saída da base':moment?.label??'Resultado da rodada';
  const eventTitle=moba?.objective?'Objetivo conquistado · '+objectiveNames[moba.objective]:moba?'Confronto na zona':stage;
  const eventTeam=moba?.team??(roundComplete?fps?.winner:undefined);
  const completedObjectives=playback.timeline.slice(0,index+1).flatMap(item=>item.frame?.objective?[item.frame]:[]);
  const move=(next:number,showResult=false,substep=0)=>{
    const target=frames[next];
    setPlaying(false);
+   setElapsed(0);
    setSelectedMoment(target?.moments?.length?{round:target.round,index:showResult?target.moments.length-1:substep}:null);
    setStep(next);
  };
@@ -150,7 +170,7 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
          </button>
          <button disabled={finished} onClick={()=>playNext?move(index,false,momentIndex+1):move(index+1)}>Próximo</button>
        </div>
-     <div className="broadcast-clock"><strong>{caption}</strong><span>{stage}{moba?' · '+moba.phase:''}</span></div>
+     <div className="broadcast-clock"><strong>{caption}</strong><span>{stage}{moba?' · '+(tracked?mobaPhaseAt(clock/60):moba.phase):''}</span></div>
    </div>
    <div className="broadcast-scoreboard" aria-label={mobaReplay?'Abates acumulados':'Placar do mapa'}>
      {result.teams.map((team,side)=><div key={team.id} className={'broadcast-score-side side-'+side}>
@@ -164,10 +184,10 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
    </div>
    <div className="tactical-layout">
      <figure className="broadcast-figure">
-       <TacticalMap mode={result.mode} moba={moba} round={fps} moment={moment} map={map} teams={result.teams}/>
-       <figcaption><strong>{caption}</strong>{moba?.objective?' · Objetivo: '+objectiveNames[moba.objective]:''}
+       <TacticalMap mode={result.mode} moba={elapsed?undefined:moba} positions={positions} round={fps} moment={moment} map={map} teams={result.teams}/>
+       <figcaption><strong>{caption}</strong>{moba?.objective&&!elapsed?' · Objetivo: '+objectiveNames[moba.objective]:''}
          {fps?' · Bomba '+(moment?.bomb??fps.bomb):''}
-         <small>{mobaReplay?'Destaques por zona registrada.':'Local das eliminações indisponível.'}</small>
+         <small>{tracked?'Vida e posições registradas pelo motor.':mobaReplay?'Destaques por zona registrada.':'Local das eliminações indisponível.'}</small>
        </figcaption>
      </figure>
      {result.teams.map((team,side)=><section key={team.id} className={'tactical-side side-'+side} aria-label={'Jogadores de '+team.name}>
@@ -180,6 +200,7 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
            {stat.portraitIndex!==undefined&&<PlayerPortrait index={stat.portraitIndex}/>}
            <div><strong>{stat.nickname}</strong><span className="broadcast-player-meta">
              <small>{roleNames[stat.role]??stat.role}</small>
+             {positions&&<span>{positions.find(p=>p.stat.playerId===stat.playerId)?.hp}% de vida</span>}
              {alive&&<span className="broadcast-player-state">{eliminated?'Eliminado':'Vivo'}</span>}
            </span></div>
          </li>;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {enrollOptionalEvent,generateSeason,nextUserFixture,playCompetitionFixture,standings,progressBracket,simulateSeries,defaultCompetitionConfig,validateCompetitionConfig,type Competition,type Season} from '../src/game-core/competitions.ts';
 import {careerAgenda,competitionCalendar} from '../src/game-core/career-agenda.ts';
+import * as registrationRules from '../src/game-core/competition-registration.ts';
 import {competitionLineup,lockCompetitionRosters} from '../src/game-core/competition-registration.ts';
 import {hashSeed,progressSeason} from '../src/game-core/competitions.ts';
 
@@ -19,6 +20,41 @@ test('CS2 conclui confronto de rival sem titulares pela decisão administrativa 
  assert.deepEqual(result.maps,[]);
  assert.equal(edition.champion,eligible.id);
  assert.throws(()=>playCompetitionFixture(season,game.id,5,[missing,eligible] as unknown as Parameters<typeof playCompetitionFixture>[3],123),/concluído/);
+});
+
+test('a desistência exige uma lista fechada e titulares inelegíveis da carreira',()=>{
+ const f=fixture('FPS');
+ const season=generateSeason(f.career,catalog,f.players,f.contracts,1,1);
+ const game=nextUserFixture(season)!;
+ const edition=season.editions.find(e=>e.id===game.competitionId)!;
+ const teams=[game.home,game.away].map(id=>({...edition.participants.find(p=>p.id===id)!,lineup:id==='career'?[]:rivalLineup(f.players,id,'FPS',game.day)})) as [MatchSide,MatchSide];
+ assert.throws(()=>playCompetitionFixture(season,game.id,game.day,teams,1,{},true),/indisponível/);
+ assert.equal(game.result,null);
+ edition.registration={closes:game.day-1,players:f.contracts.map(c=>c.player_id)};
+ teams.find(team=>team.id==='career')!.lineup=competitionLineup(edition,f.players,f.contracts,game.day).lineup;
+ assert.throws(()=>playCompetitionFixture(season,game.id,game.day,teams,1,{},true),/elegível/);
+ assert.equal(game.result,null);
+});
+
+test('lista da IA respeita o prazo de cada edição e a data final do vínculo',()=>{
+ const f=fixture('FPS');
+ f.career.createdVersion=careerCreationVersion;
+ f.career.entry=startingEntry(catalog,'BR','FPS');
+ const season=generateSeason(f.career,catalog,f.players,f.contracts,1,1);
+ const first=season.editions[0],team=first.participants.find(p=>p.id!=='career')!;
+ const old=f.players.filter(p=>p.team===team.id);
+ const newcomer={...old[0],id:654321,overall:99};
+ const next={...first,id:'outra-edicao',name:'Outra edição',startDay:first.startDay+7};
+ season.editions=[first,next];
+ const cutoff=first.startDay-1;
+ assert.equal(lockCompetitionRosters(season,cutoff+1,()=>[],()=>old),true);
+ assert.deepEqual(first.registeredRivals?.[team.id],old.map(p=>p.id).sort((a,b)=>a-b));
+ const pool=[...old.map(p=>p===old[0]?{...p,aiContractEnd:cutoff+1}:p),newcomer];
+ assert.ok(registrationRules.rivalCompetitionLineup(first,pool,team.id,cutoff+1).some(s=>s.player.id===old[0].id));
+ assert.ok(!registrationRules.rivalCompetitionLineup(first,pool,team.id,cutoff+2).some(s=>[old[0].id,newcomer.id].includes(s.player.id)));
+ assert.equal(lockCompetitionRosters(season,next.startDay,()=>[],()=>pool),true);
+ assert.ok(registrationRules.rivalCompetitionLineup(next,pool,team.id,next.startDay).some(s=>s.player.id===newcomer.id));
+ assert.deepEqual(registrationRules.rivalCompetitionLineup(JSON.parse(JSON.stringify(first)),pool,team.id,cutoff+2),registrationRules.rivalCompetitionLineup(first,pool,team.id,cutoff+2));
 });
 
 for(const mode of ['MOBA','FPS'] as const)test(mode+' abre a temporada seguinte com elenco em reconstrução',()=>{

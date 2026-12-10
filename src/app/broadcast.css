@@ -22,7 +22,8 @@
 }
 
 .broadcast .broadcast-map {
-  max-height: min(57vh, 620px);
+  max-height: none;
+  aspect-ratio: 8 / 5;
 }
 
 .broadcast-map .map-team-code {
@@ -81,3 +82,8 @@
 @media (prefers-reduced-motion: reduce) {
   .broadcast .map-event-halo, .broadcast .map-zone-highlight { animation: none; }
 }
+.broadcast-map .arena-caption > path { fill: #101a20; fill-opacity: .93; stroke: #b8a37d; stroke-width: .8; }
+.broadcast-map .arena-caption > text { fill: #f8f3df; stroke: none; font-size: 10.5px; letter-spacing: .025em; }
+.broadcast-map .arena-caption[data-active=true] > path { fill: #153c4a; stroke: #9ae1ee; }
+
+.broadcast-map .athlete-role { font: 700 7.8px system-ui,sans-serif; text-anchor: middle; fill: #fff; stroke: none; }

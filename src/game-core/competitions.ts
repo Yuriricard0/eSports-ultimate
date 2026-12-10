@@ -10,6 +10,7 @@ import {modalities} from './modalities.ts';
 import {defaultIdentity} from './identity.ts';
 import {exchangeRegionalSlots,regionalPyramid,schedulePermanence,type Pyramid} from './competition-pyramid.ts';
 import {eligibleMobaLineup,leagueMobaRegion,mobaImports,mobaRegion,regionalPolicies,type MobaRegion} from './moba-eligibility.ts';
+import {checkCompetitionStarters} from './competition-registration.ts';
 import {buildCompetitionRankings,worldRegionalSlots} from './competition-rankings.ts';
 import type {Championship} from './competition-history.ts';
 import {addOpeningRound,createDoubleElimination,groupRound,progressDoubleElimination,swissPairs,type BestOf,type DoubleElimination,type DoubleRules,type OpeningStage} from './competition-formats.ts';
@@ -25,8 +26,8 @@ type LeagueFormat={capacity:number;regularSeries:readonly (1|3)[];splits:1|2};
 type EntryWindow={opens:number;closes:number;eligible:boolean;requirement:string};
 export type Competition={id:string;key:string;name:string;region:string;mode:Mode;season:number;prestige:Prestige;prize:number;reputationGain:number;finalBestOf:3|5;
  format:'league'|'knockout';participants:Participant[];fixtures:Fixture[];champion:string|null;finalOrder:string[];startDay:number;endDay:number;importRegion?:MobaRegion;leagueFormat?:LeagueFormat;entryWindow?:EntryWindow;qualifierSource?:string;qualifierTarget?:string;
- openingStage?:OpeningStage;doubleElimination?:DoubleElimination;bracketStartDay?:number;internationalSources?:string[];internationalSlots?:Record<string,number>;qualification?:string;stageRules?:StageRules;registration?:{closes:number;players:number[]};championship?:Championship};
-export type Season={number:number;year:number;startDay:number;endDay:number;editions:Competition[];notices:string[];fpsRanking?:ReturnType<typeof competitiveFpsRanking>;pyramid?:Pyramid;rosterRegistration?:true};
+ openingStage?:OpeningStage;doubleElimination?:DoubleElimination;bracketStartDay?:number;internationalSources?:string[];internationalSlots?:Record<string,number>;qualification?:string;stageRules?:StageRules;registration?:{closes:number;players:number[]};registeredRivals?:Record<string,number[]>;championship?:Championship};
+export type Season={number:number;year:number;startDay:number;endDay:number;editions:Competition[];notices:string[];fpsRanking?:ReturnType<typeof competitiveFpsRanking>;pyramid?:Pyramid;rosterRegistration?:true;rivalRosterRegistration?:true};
 export type Standing={team:string;played:number;wins:number;losses:number;difference:number};
 const mobaRegions:Record<string,string>={cblol:'Brasil',lcs:'América do Norte',lec:'Europa',lck:'Coreia do Sul',lpl:'China',lcp:'Ásia-Pacífico'};
 const standardLeague:LeagueFormat={capacity:8,regularSeries:[1],splits:1};
@@ -331,7 +332,7 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
      }
    }
  }
- return {number,year:new Date(Date.UTC(2027,2,14+startDay)).getUTCFullYear(),startDay,endDay:Math.max(startDay,...editions.map(e=>e.endDay)),editions,notices,...(fpsRanking?{fpsRanking}:{}),...(pyramid?{pyramid}:{}),...(progression?{rosterRegistration:true as const}:{})};
+ return {number,year:new Date(Date.UTC(2027,2,14+startDay)).getUTCFullYear(),startDay,endDay:Math.max(startDay,...editions.map(e=>e.endDay)),editions,notices,...(fpsRanking?{fpsRanking}:{}),...(pyramid?{pyramid}:{}),...(progression?{rosterRegistration:true as const,rivalRosterRegistration:true as const}:{})};
 }
 
 export function competitiveFpsRanking(previous?:Season){
@@ -503,7 +504,11 @@ export function playCompetitionFixture(season:Season,fixtureId:string,day:number
    throw Error('A escalação MOBA supera o limite regional de dois importados.');
  const unavailable=teams.map(team=>team.lineup.length!==5);
  let result:SeriesResult;
- if(forfeit&&teams.some(team=>team.id==='career')){
+ if(forfeit){
+   const own=teams.find(team=>team.id==='career');
+   if(!edition.registration||!own)throw Error('Resultado administrativo indisponível para esta edição.');
+   if(checkCompetitionStarters(edition,own.lineup).valid&&own.lineup.every(slot=>edition.registration!.players.includes(slot.player.id)))
+     throw Error('A organização tem uma escalação elegível para a série.');
    const winner=teams.findIndex(team=>team.id!=='career'),score:[number,number]=[0,0];
    score[winner]=Math.floor(game.bestOf/2)+1;
    result={winner:teams[winner].id,score,maps:[],completedDay:day,administrative:'ineligible-lineup'};

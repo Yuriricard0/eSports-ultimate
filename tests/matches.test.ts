@@ -97,3 +97,36 @@ test('simula elencos dos catálogos reais MOBA e FPS sem criar atletas',()=>{
  }
  assert.equal(JSON.stringify(players),original);
 });
+
+test('rastros MOBA persistem dez titulares, mortes, retornos e posições reproduzíveis',async()=>{
+ const {samplePlayer}=await import('../src/game-core/moba-tracking.ts');
+ const teams:[MatchSide,MatchSide]=[team('MOBA','home'),team('MOBA','away')];
+ for(const seed of [1,5,42,193]){
+  const result=simulateMatch('MOBA',1,teams,seed);
+  const tracks=result.mobaTracks!;
+  assert.deepEqual(tracks.map(track=>track.playerId),result.stats.map(stat=>stat.playerId));
+  assert.deepEqual(JSON.parse(JSON.stringify(tracks)),tracks);
+  for(const [i,track] of tracks.entries()){
+   assert.equal(track.samples[0][0],0);
+   assert.equal(track.samples[0][3],100);
+   assert.equal(track.samples.at(-1)![0],result.durationMinutes*60);
+   assert.ok(track.samples.every(([at,x,y,hp],n)=>at>=0&&(!n||at>=track.samples[n-1][0])&&x>=0&&x<=640&&y>=0&&y<=400&&hp>=0&&hp<=100));
+   const deaths=track.samples.filter(row=>row[3]===0);
+   assert.equal(deaths.length,result.stats[i].deaths);
+   for(const [at,x,y] of deaths){
+    assert.equal(samplePlayer(track,at).hp,0);
+    assert.ok(samplePlayer(track,at-.1).hp>0);
+    if(at!==result.durationMinutes*60){
+     assert.deepEqual(samplePlayer(track,at+23),{x,y,hp:0});
+     assert.equal(samplePlayer(track,at+24).hp,100);
+    }
+   }
+   const first=track.samples[0],moving=samplePlayer(track,15);
+   assert.ok(moving.x!==first[1]||moving.y!==first[2]);
+  }
+  for(const event of result.events)for(const side of [0,1]){
+   const losses=tracks.filter((_,i)=>result.stats[i].team!==side).flatMap(t=>t.samples.filter(s=>s[0]<=event.at*60&&s[3]===0)).length;
+   assert.equal(losses,event.score[side]);
+  }
+ }
+});

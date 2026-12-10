@@ -1,24 +1,53 @@
 import type {Competition,Season} from './competitions.ts';
 import type {Contract,Player} from './recruitment.ts';
-import {mobaImports,regionalPolicies} from './moba-eligibility.ts';
-import {careerLineup} from './matches.ts';
+import {mobaImports,regionalPolicies,registeredMobaLineup} from './moba-eligibility.ts';
+import {careerLineup,rivalLineup,type MatchStarter} from './matches.ts';
 import {roles} from './attributes.ts';
 
 export function registrationDeadline(edition:Competition){
  return edition.entryWindow?.closes??edition.startDay-1;
 }
 
-export function lockCompetitionRosters(season:Season,day:number,eligibleAt:(day:number)=>number[]){
+export function lockCompetitionRosters(season:Season,day:number,eligibleAt:(day:number,edition:Competition)=>number[],rivalsAt?:(day:number)=>Player[]){
  if(!season.rosterRegistration)return false;
  let changed=false;
  for(const event of season.editions){
-   if(event.registration||event.champion||!event.participants.some(team=>team.id==='career'))continue;
+   if(event.champion||!event.fixtures.length)continue;
    const closes=registrationDeadline(event);
    if(day<=closes)continue;
-   event.registration={closes,players:eligibleAt(closes)};
-   changed=true;
+   if(!event.registration&&event.participants.some(team=>team.id==='career')){
+     event.registration={closes,players:eligibleAt(closes,event)};
+     changed=true;
+   }
+   if(season.rivalRosterRegistration&&!event.registeredRivals&&rivalsAt){
+     const rosters:Record<string,number[]>=Object.fromEntries(event.participants.filter(team=>team.id!=='career').map(team=>[team.id,[]]));
+     for(const player of rivalsAt(closes)){
+       if(player.team&&Object.hasOwn(rosters,player.team)&&player.mode===event.mode&&hasRivalContract(player,closes))rosters[player.team].push(player.id);
+     }
+     for(const ids of Object.values(rosters))ids.sort((a,b)=>a-b);
+     event.registeredRivals=rosters;
+     changed=true;
+   }
  }
  return changed;
+}
+
+function hasRivalContract(player:Player,day:number){
+ return !player.status&&(player.aiContractEnd===undefined||player.aiContractEnd>=day);
+}
+
+export function rivalCompetitionLineup(edition:Competition,players:Player[],team:string,day:number){
+ const registered=edition.registeredRivals?.[team];
+ const pool=players.filter(player=>player.team===team&&hasRivalContract(player,day)&&(!registered||registered.includes(player.id)));
+ return edition.mode==='MOBA'&&edition.importRegion?registeredMobaLineup(pool,team,day,edition.importRegion):rivalLineup(pool,team,edition.mode,day);
+}
+
+export function checkCompetitionStarters(edition:Competition,lineup:MatchStarter[]){
+ const overImport=edition.mode==='MOBA'&&!!edition.importRegion&&mobaImports(lineup,edition.importRegion)>regionalPolicies[edition.importRegion].limit;
+ const missingRoles=roles[edition.mode].filter(role=>!lineup.some(slot=>slot.role===role));
+ const valid=lineup.length===5&&new Set(lineup.map(slot=>slot.player.id)).size===5&&
+   !missingRoles.length&&!overImport&&lineup.every(slot=>slot.player.mode===edition.mode&&!slot.player.status);
+ return {valid,overImport,missingRoles};
 }
 
 export function competitionLineup(edition:Competition,players:Player[],contracts:Contract[],day:number){
@@ -36,7 +65,5 @@ export function competitionLineup(edition:Competition,players:Player[],contracts
    return [{player,reason:!linked?'Sem vínculo ativo no elenco principal ou emprestado a outro clube':
      player.status?'Atleta indisponível':'Fora da lista registrada até o prazo'}];
  });
- const overImport=!!edition.importRegion&&mobaImports(lineup,edition.importRegion)>regionalPolicies[edition.importRegion].limit;
- const missingRoles=roles[edition.mode].filter(role=>!lineup.some(slot=>slot.role===role));
- return {lineup,reserve,eligible,unavailable,overImport,missingRoles,valid:lineup.length===5&&!missingRoles.length&&!overImport};
+ return {lineup,reserve,eligible,unavailable,...checkCompetitionStarters(edition,lineup)};
 }

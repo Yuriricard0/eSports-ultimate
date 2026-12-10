@@ -1,7 +1,9 @@
+import {competitionPath} from '../game-core/competition-path';
+import {competitionCalendar} from '../game-core/career-agenda';
 import {competitionLabel,modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
-import {optionalEventConflicts,optionalEventDays,regionalLeague,standings,type CompetitionConfig,type Season,type StageRules} from '../game-core/competitions';
+import {optionalEventConflicts,optionalEventDays,standings,type CompetitionConfig,type Season,type StageRules} from '../game-core/competitions';
 import {formatCareerDay} from '../game-core/calendar';
 import {enrollCompetition,getTrainingAgenda,listCompetitions,saveCompetitionConfig,startCompetitionSeason,type CompetitionState,type TrainingAgendaItem} from '../persistence/repository';
 import {money} from './Players';
@@ -9,8 +11,10 @@ import {CompetitionEdition,EventMark,eventStatus} from './CompetitionEdition';
 import {useViewPreference} from './view-preferences';
 
 const sections=['Todas','Em andamento','Em breve','Minha organização','Internacionais','Favoritas','Resultados'] as const;
-export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonStarted,initialEditionId='',initialSeason=0}:{career:Career;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string)=>void;onSeasonStarted?:()=>Promise<void>;initialEditionId?:string;initialSeason?:number}){
+export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonStarted,onNavigate,onPlayer,initialEditionId='',initialSeason=0}:{career:Career;onNavigate?:(screen:'calendar'|'roster'|'finances'|'training')=>void;onPlayer?:(id:number)=>void;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string)=>void;onSeasonStarted?:()=>Promise<void>;initialEditionId?:string;initialSeason?:number}){
  const [state,setState]=useState<CompetitionState|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+ const [initialTab,setInitialTab]=useState<'Regulamento'|'Agenda'>();
+ const [review,setReview]=useState('');
  const prefix=career.id+':competitions:';
  const [year,setYear]=useViewPreference(prefix+'season',initialSeason);
  const [selected,setEdition]=useViewPreference(prefix+'edition',initialEditionId);
@@ -52,8 +56,8 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
    try{await action();setState(await listCompetitions(career.id));}
    catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
  };
- if(state&&edition&&detailSeason)return <CompetitionEdition key={edition.id} edition={edition} season={detailSeason} seasons={state.seasons} preferenceKey={prefix}
-   day={career.day} back={()=>setEdition('')} openEdition={event=>setEdition(event.id)} openFixture={onOpenFixture} openOrganization={onOpenOrganization}
+ if(state&&edition&&detailSeason)return <CompetitionEdition key={edition.id} edition={edition} season={detailSeason} seasons={state.seasons} preferenceKey={prefix} onPlayer={onPlayer} initialTab={initialTab}
+   day={career.day} back={()=>{setEdition('');setInitialTab(undefined);}} openEdition={event=>{setInitialTab(undefined);setEdition(event.id);}} openFixture={onOpenFixture} openOrganization={onOpenOrganization}
    favorite={favorites.includes(edition.key)} toggleFavorite={()=>toggleFavorite(edition.key)}/>;
  return <>
    <header className="event-hero event-portal-hero"><div><span className="event-kicker">{formatCareerDay(career.day)}</span><h1>Portal de Competições</h1>
@@ -67,7 +71,7 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
            const next=await startCompetitionSeason(career.id);setYear(next.number);setEdition('');setNotice('Temporada '+next.year+' criada. Os jogos aparecem na Agenda.');
            await onSeasonStarted?.();
          })}>{latest?'Iniciar próxima temporada':'Iniciar temporada'}</button></div>
-       {!latest&&<p>Complete cinco titulares no elenco principal antes de iniciar. A inscrição segue a elegibilidade da sua carreira.</p>}
+       {!latest&&<p>A temporada pode começar agora. Sua organização precisa de cinco titulares elegíveis para estrear.</p>}
        {latest&&!finished&&<p>A temporada atual deve terminar antes da próxima edição.</p>}
        {!!state.seasons.length&&<div className="world-filters"><label>Temporada<select value={season?.number} onChange={e=>{setYear(Number(e.target.value));setEdition('');}}>
          {state.seasons.map(s=><option key={s.number} value={s.number}>{s.year} · Temporada {s.number}</option>)}
@@ -76,6 +80,13 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
        <label>Região<select value={region} onChange={e=>setRegion(e.target.value)}><option value="">Todas</option>{regions.map(item=><option key={item}>{item}</option>)}</select></label>
        </div>}
      </section>
+     {latest&&<CareerPath career={career} season={latest} open={(id,tab)=>{setInitialTab(tab);setEdition(id);}}/>}
+     {latest&&<details className="panel"><summary>Planejar a próxima temporada</summary>
+       <SeasonOutlook career={career} season={latest} navigate={onNavigate}/>
+     </details>}
+     {state.rankings&&<details className="panel"><summary>Rankings competitivos e desempenho internacional</summary>
+       <RankingPanel rankings={state.rankings} mode={career.mode}/>
+     </details>}
      {season&&<section className="event-directory" aria-label="Campeonatos da temporada">
        <nav className="event-tabs" aria-label="Filtros de competições">{sections.map(item=>
          <button key={item} aria-pressed={section===item} onClick={()=>setSection(item)}>{item}</button>)}</nav>
@@ -91,10 +102,6 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
        </article>)}</div>
        {!visible.length&&<p className="panel">Nenhuma competição para os filtros selecionados.</p>}
      </section>}
-     <details className="panel"><summary>Caminho para a elite e rankings</summary>
-       <CareerPath career={career} season={latest}/>
-       {state.rankings&&<RankingPanel rankings={state.rankings} mode={career.mode}/>}
-     </details>
      <details className="panel"><summary>Configurar próximas edições</summary>
        <CompetitionSettings key={career.id} initial={state.config} busy={busy} save={config=>perform(async()=>{await saveCompetitionConfig(career.id,config);setNotice('Configuração salva para as próximas edições.');})}/>
      </details>
@@ -119,9 +126,15 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
            {!!conflicts.length&&<p>Conflito com {conflicts.map(item=>item.name).join(', ')}.</p>}
            {!!trainingConflicts.length&&<p>Treinamento marcado em {trainingConflicts.map(item=>formatCareerDay(item.day)).join(', ')}.</p>}
            {!enrolled&&<p className="muted">A inscrição adiciona até três séries ao calendário. Se vencer, a equipe joga novamente sete dias depois.</p>}
-           {!enrolled&&open&&window.eligible&&season===latest&&<button className="primary" disabled={busy||!!conflicts.length||!!trainingConflicts.length} onClick={()=>void perform(async()=>{
-             await enrollCompetition(career.id,event.id);setNotice('Inscrição confirmada. O primeiro confronto aparece no calendário.');
-           })}>Inscrever organização</button>}
+           {!enrolled&&open&&window.eligible&&season===latest&&review!==event.id&&<button disabled={busy} onClick={()=>setReview(event.id)}>Revisar inscrição</button>}
+           {!enrolled&&open&&window.eligible&&season===latest&&review===event.id&&<div className="entry-review">
+             <h4>Confirmar participação em {competitionLabel(event.name)}</h4>
+             <p>Quartas e semifinal em MD3 · Final em MD{event.finalBestOf}. Datas possíveis: {optionalEventDays(event).map(formatCareerDay).join(' · ')}.</p>
+             <p>Sem taxa de inscrição. A logística e o custo de viagem dependem do confronto agendado.</p>
+             {!conflicts.length&&!trainingConflicts.length&&<p>Sem conflito competitivo ou treino registrado para esta equipe nas três datas.</p>}
+             <button disabled={busy} onClick={()=>setReview('')}>Cancelar</button> <button className="primary" disabled={busy||!!conflicts.length||!!trainingConflicts.length} onClick={()=>void perform(async()=>{
+             await enrollCompetition(career.id,event.id);setReview('');setNotice('Inscrição confirmada. O primeiro confronto aparece no calendário.');
+           })}>Confirmar inscrição</button></div>}
          </article>];
        })}</div>
      </section>}
@@ -181,35 +194,35 @@ function RankingPanel({rankings,mode}:{rankings:NonNullable<CompetitionState['ra
  </section>;
 }
 
-function CareerPath({career,season}:{career:Career;season?:Season}){
- const fps=career.mode==='FPS';
- const elite=season?.pyramid?.elite??regionalLeague(career.country);
- const access=season?.pyramid?.access??career.entry?.leagueId;
- const home=season?.editions.find(row=>row.key!==season.pyramid?.playIn&&row.participants.some(team=>team.id==='career'));
- const survival=season?.editions.find(row=>row.key===season.pyramid?.playIn&&row.participants.some(team=>team.id==='career'));
- const ranking=season?.fpsRanking?.findIndex(row=>row.organization==='career')??-1;
+export function CareerPath({career,season,open}:{career:Career;season:Season;open:(id:string,tab?:'Regulamento'|'Agenda')=>void}){
+ const {home,stages}=competitionPath(season,career);
  const finalPlace=home?.finalOrder.indexOf('career')??-1;
- const regularPlace=home?.format==='league'?standings(home).findIndex(row=>row.team==='career')??-1:-1;
- const major=season?.editions.some(row=>row.key==='cs_major'&&row.participants.some(team=>team.id==='career'));
- const world=season?.editions.find(row=>row.key==='moba_world');
- const stage=fps?(major?'Major':home?'Circuito regional':'Classificatória regional'):
-   home?.key===elite||!career.entry&&!home?'Divisão principal':home?'Divisão de acesso':'Inscrição na divisão de acesso';
+ const regularPlace=home?.format==='league'?standings(home).findIndex(row=>row.team==='career'):-1;
  return <section className="panel competition-path">
+   <small className="event-kicker">{modalityLabel(career.mode)} · {season.year}</small>
    <h2>Caminho para a elite</h2>
-   <p>Patamar atual <strong>{stage}</strong>{home?' · '+home.name:''}</p>
-   <ol>
-     {fps?<><li><strong>Entrada regional</strong><small>Oito equipes. Inscrição pela região com cinco titulares elegíveis.</small></li>
-       <li><strong>Ranking competitivo</strong><small>{ranking<0?'Primeiros pontos após concluir um torneio válido.':'Posição registrada: #'+(ranking+1)+'.'}</small></li>
-       <li><strong>Circuito internacional</strong><small>Convites conforme resultados e vagas do torneio.</small></li>
-       <li><strong>Major</strong><small>Oito vagas definidas pelo ranking de acesso.</small></li></>:
-       <><li><strong>Entrada regional</strong><small>{access??'Configuração da carreira original'} · cinco titulares elegíveis.</small></li>
-       <li><strong>Divisão de acesso</strong><small>O melhor colocado elegível sobe. O segundo elegível disputa a vaga adicional. Uma organização já presente na elite não pode ocupar outra vaga.</small></li>
-       <li><strong>Divisão principal</strong><small>O último cai. O penúltimo disputa a permanência quando houver desafiante.</small></li>
-       <li><strong>Mundial</strong><small>{world?.participants.some(team=>team.id==='career')?'Sua organização se classificou.':world?.internationalSlots?'As melhores de cada liga principal avançam conforme as vagas regionais publicadas.':'Campeã e vice de cada liga principal avançam à fase de grupos.'}</small></li></>}
-   </ol>
-   {finalPlace>=0?<p>Resultado final da temporada · {finalPlace+1}º lugar.</p>:regularPlace>=0&&<p>Posição na fase regular · {regularPlace+1}º de {home?.participants.length}.</p>}
-   {survival&&<p>Disputa de permanência · {survival.champion?(survival.champion==='career'?'vaga na elite conquistada':'vaga na elite ficou com o adversário'):formatCareerDay(survival.startDay)+' · MD5'}.</p>}
+   <p>{home?<><strong>{competitionLabel(home.name)}</strong> · {home.region}
+     {finalPlace>=0?' · '+(finalPlace+1)+'º lugar na classificação final':regularPlace>=0&&home.fixtures.some(game=>game.phase==='regular'&&game.result)?' · '+(regularPlace+1)+'º na fase regular':''}</>:'Sua organização está fora da competição regional nesta edição.'}</p>
+   <ol>{stages.map(stage=><li key={stage.name} data-entered={stage.status==='Vaga confirmada'}>
+     <small>{stage.status}</small><h3>{stage.edition?competitionLabel(stage.edition.name):stage.name}</h3>
+     <p>{stage.requirement}</p>{stage.edition&&<div>
+       <button onClick={()=>open(stage.edition!.id,'Regulamento')}>Regulamento</button>
+       <button onClick={()=>open(stage.edition!.id,'Agenda')}>Agenda</button>
+     </div>}
+   </li>)}</ol>
  </section>;
+}
+
+function SeasonOutlook({career,season,navigate}:{career:Career;season:Season;navigate?: (screen:'roster'|'finances'|'training')=>void}){
+ const forecasts=competitionCalendar(career,season).filter(row=>row.id.endsWith(':projected'));
+ return <><p>Janelas estimadas a partir da edição de {season.year}. A lista de participantes será definida pelo regulamento na próxima temporada.</p>
+   <ul className="event-history">{forecasts.map(row=>{
+     const event=season.editions.find(item=>row.id===item.id+':projected')!;
+     return <li key={row.id}><strong>{competitionLabel(event.name)}</strong> · {formatCareerDay(row.day).slice(3)} (estimado)
+       <small>{event.entryWindow?.requirement??event.qualification??(event.qualifierSource?'Classificação na etapa anterior ou convite.':event.format==='league'?'Vaga conforme divisão e elegibilidade.':'Vagas conforme o regulamento da nova edição.')}</small></li>;
+   })}</ul>
+   {navigate&&<footer><button onClick={()=>navigate('roster')}>Planejar elenco</button><button onClick={()=>navigate('finances')}>Consultar orçamento</button><button onClick={()=>navigate('training')}>Planejar treinos</button></footer>}
+ </>;
 }
 
 function CompetitionSettings({initial,busy,save}:{initial:CompetitionConfig;busy:boolean;save:(config:CompetitionConfig)=>Promise<void>}){

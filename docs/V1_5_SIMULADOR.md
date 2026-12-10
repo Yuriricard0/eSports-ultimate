@@ -110,3 +110,33 @@ A transmissão abre fora da navegação da carreira. Preparação e pós-jogo t�
 | FPS | [1366 × 768](qa/partidas-v1-5/fps-1366x768.png) | [1920 × 1080](qa/partidas-v1-5/fps-1920x1080.png) |
 | Súmula MOBA | [1366 × 768](qa/partidas-v1-5/pos-moba-1366x768.png) | [1920 × 1080](qa/partidas-v1-5/pos-moba-1920x1080.png) |
 | Súmula FPS | [1366 × 768](qa/partidas-v1-5/pos-fps-1366x768.png) | [1920 × 1080](qa/partidas-v1-5/pos-fps-1920x1080.png) |
+
+## Rastreamento individual no MOBA
+
+Partidas novas armazenam dez trajetórias no próprio resultado. Cada amostra contém segundo de jogo, posição no espaço lógico da arena (640 × 400) e vida de 0 a 100. Os participantes, vítimas e assistentes vêm da mesma resolução de combate usada pelo placar. Uma troca simultânea permite que um jogador contribua e também morra naquele confronto. O sorteio de vítimas agora é sem reposição dentro de cada troca.
+
+O motor conduz os atletas por rotas conectadas entre base, rota de função e local do confronto. As funções têm posições de formação distintas. A resolução usa vida inicial de 100, dano de abertura de 18 + 4 por baixa da própria equipe e dano adicional de 8 + 2 por baixa nos sobreviventes. Uma eliminação esgota a vida, e o retorno ocorre na base 24 segundos depois quando a partida continua. Sobreviventes recuperam até 25 pontos após 60 segundos e concluem a recuperação na rotação seguinte. São regras agregadas do UEM. O motor esportivo existente define quem vence as trocas, sem aplicar a vida ou as coordenadas como um segundo bônus de força.
+
+A reprodução avança pelo relógio do resultado. O modo padrão interpola deslocamentos entre pontos gravados. Pausa conserva o instante, mudança de velocidade altera o ritmo da exibição e o modo de movimento reduzido mostra os pontos registrados. A vida muda nos instantes registrados. Os relatórios e os replays de partidas antigas continuam usando os dados disponíveis no save.
+
+### Verificação dos itens selecionados
+
+| Item | Estado nesta revisão |
+| --- | --- |
+| #10 Calibração | Laboratório executado com pares invertidos, cenários de preparo e séries. |
+| #11 Fases do MOBA | Fases, pressão, ouro, visão e objetivos agregados. O modelo de confronto não registra habilidades de campeão. |
+| #22 Especialidades FPS | Afinidade por atributos, rotação na série e configuração histórica do mapa. |
+| #38 Preferências | Histórico público, quantidade e período das observações. |
+| #41 Estratégias | Seis opções por modalidade conectadas ao motor. |
+| #55 Recomendações | Parcial. Sugestão pelos atributos dos titulares e pelo mapa. A preparação não recebe atributos individuais do treinador principal. |
+| #68 Notas por função | Pesos e ações observadas, com explicação no relatório. Sem inventar estatísticas de habilidades individuais. |
+| #80 Fatores do resultado | Preparação, objetivos ou sequência de rounds, com evidência do confronto. |
+| #82 Mapa MOBA | Dez trajetórias com identidade, rota, vida, eliminação e retorno nas partidas novas. |
+| #83 Visão FPS | Marcos do round, lados, bomba e sobreviventes. |
+| #84 Cronologia | Eventos ordenados e consultáveis. O mesmo relógio controla posições e passagem de marco. |
+| #92 Placar | Notas, estatísticas, identificação e detalhes por atleta. |
+| #101 Estilos da IA | Escolha pelo perfil de atributos do elenco e afinidade do mapa. Uma comissão técnica individual não faz parte dessa escolha. |
+
+A verificação pequena de duas seeds rodou 270 mapas. A bateria principal de 80 seeds (1–80), dia 150, rodou 10.902 mapas por versão, incluindo 960 séries MD1/MD3/MD5. Os 24 cenários do MOBA e 29 do FPS foram jogados em ambas as ordens. As taxas de vitória da equipe A coincidiram antes e depois em todos os cenários avulsos. Em confrontos iguais, a primeira posição venceu 56,25% no MOBA e 42,50% no FPS nessa amostra, com durações medianas de 34 e 37,4 minutos. Com vantagem de 15 de Overall, as vitórias de A foram 80% e 80,63% respectivamente. A bateria curta não elimina a incerteza de ordem. Os resultados mais amplos da revisão anterior estão acima.
+
+Capturas do replay em [1366 × 768](qa/partidas-v1-5/moba-1366x768.png) e [1920 × 1080](qa/partidas-v1-5/moba-1920x1080.png).

@@ -18,7 +18,9 @@ test('conclusão é atômica e uma partida não pode ser simulada duas vezes',()
  assert.throws(()=>completeMatch(run,read,'a','match1',teams,()=>{run('UPDATE careers SET balance=0 WHERE id=?',['a']);throw Error('interrompido');}),/interrompido/);
  assert.equal(read('SELECT result FROM web_matches',[])?.result,'');assert.equal(read('SELECT balance FROM careers',[])?.balance,25000000);
  const result=completeMatch(run,read,'a','match1',teams,()=>{});
- assert.equal(JSON.parse(String(read('SELECT result FROM web_matches',[])?.result)).mvp,result.mvp);
+ const saved=JSON.parse(String(read('SELECT result FROM web_matches',[])?.result));
+ assert.equal(saved.mvp,result.mvp);assert.equal(saved.mobaTracks.length,10);
+ assert.deepEqual(saved.mobaTracks,result.mobaTracks);
  assert.throws(()=>completeMatch(run,read,'a','match1',teams,()=>{}),/concluída/);
  assert.equal(read('SELECT COUNT(*) n FROM web_matches',[])?.n,1);db.close();
 });

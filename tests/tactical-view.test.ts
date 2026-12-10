@@ -154,3 +154,17 @@ test('pausa e velocidade alteram apenas a reprodução dos momentos armazenados'
  t.mock.timers.tick(275);view.render();assert.equal(finishes,1);
  assert.equal(JSON.stringify(result),before);
 });
+
+test('replay MOBA usa o relógio dos marcos para deslocamento, vida e pausa',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const result={mode:'MOBA',teams,stats,events:[{at:1,kind:'fight',team:0,score:[1,0],text:'Confronto'}],
+  mobaFrames:[{at:1,phase:'Early Game',lane:'top',team:0}],mobaTracks:stats.map(stat=>({playerId:stat.playerId,samples:[[0,100,200,100],[60,160,200,stat.team===1?0:75]]}))} as unknown as MatchResult;
+ const copy=JSON.stringify(result),v=appHarness({},[],'MatchTactical',{result,autoPlay:true},new Map(),'TacticalBoard');
+ const actors=()=>v.component('TacticalMap').props.positions;
+ v.render();assert.equal(actors()[0].x,100);
+ t.mock.timers.tick(80);v.render();assert.equal(actors()[0].x,102);assert.equal(actors()[1].hp,100);
+ v.button('Pausar').props.onClick();v.render();t.mock.timers.tick(1000);v.render();assert.equal(actors()[0].x,102);
+ v.button('Próximo').props.onClick();v.render();assert.equal(actors()[1].hp,0);
+ v.button('Anterior').props.onClick();v.render();assert.equal(actors()[1].hp,100);
+ assert.equal(JSON.stringify(result),copy);
+});

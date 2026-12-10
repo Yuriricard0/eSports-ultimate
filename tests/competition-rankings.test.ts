@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {buildCompetitionRankings,worldRegionalSlots} from '../src/game-core/competition-rankings.ts';
-import type {Competition,Participant,Season} from '../src/game-core/competitions.ts';
+import {generateSeason,type Competition,type Participant,type Season} from '../src/game-core/competitions.ts';
+import type {Career} from '../src/game-core/career.ts';
 import type {WorldCatalog} from '../src/game-core/world.ts';
 
 const catalog:WorldCatalog={organizations:[],leagues:[],teams:[
@@ -25,14 +26,48 @@ test('ranking usa resultados datados, decai e separa escopo regional, mundial e 
  assert.equal(ranking.regional.rows[0].organization,'career');
  assert.equal(ranking.world.rows[0].organization,'eu');
  assert.equal(ranking.world.rows.find(row=>row.organization==='career')!.results[0].name,'moba_world');
- assert.equal(ranking.regional.history.length,2);
- assert.equal(ranking.world.rows[0].previous,1);
+ assert.equal(ranking.regional.history.length,0);
+ assert.equal(ranking.world.rows[0].previous,null);
  assert.equal(ranking.prestige[0].id,'lec');
  assert.ok(ranking.prestige[0].value<=100);
- assert.ok(ranking.prestige.every(row=>row.history[0].value===0));
+ assert.ok(ranking.prestige.every(row=>row.history.length===0));
  assert.equal(buildCompetitionRankings([second,first],{...career,day:1200},catalog).world.rows.length,0);
  const withoutWorld=buildCompetitionRankings([second,first],{...career,day:389},catalog);
  assert.ok(withoutWorld.prestige.every(row=>row.value===0));
+});
+
+test('a abertura persiste as posições observadas e as leituras preservam o quadro após recarga',()=>{
+ const first=season(1,1,[edition('moba_world',350,['career','br'],'Internacional')]);
+ const second=season(2,366,[edition('lec',720,['eu','br'])]);
+ const fullCareer:Career={...career,id:'test',name:'Carreira',code:'CAR',difficulty:'Normal',balance:0,color:'#ffffff',symbol:'',created:'',day:730};
+ const third=generateSeason(fullCareer,catalog,[],[],3,731,undefined,{},second,false,[first,second]);
+ assert.ok(third.openingRankings);
+ const reloaded:Season=JSON.parse(JSON.stringify(third));
+ const before=JSON.stringify(reloaded.openingRankings);
+ reloaded.editions=[edition('moba_world',735,['career','new','eu'],'Internacional')];
+ const table=buildCompetitionRankings([reloaded,second,first],{...career,day:735},catalog);
+ assert.equal(table.world.reference?.day,731);
+ assert.equal(table.world.rows.find(row=>row.organization==='career')?.previous,2);
+ assert.equal(table.world.rows.find(row=>row.organization==='eu')?.previous,1);
+ assert.equal(table.world.rows.find(row=>row.organization==='new')?.previous,null);
+ assert.equal(table.regional.rows.find(row=>row.organization==='career')?.previous,1);
+ assert.equal(table.world.history.length,1);
+ const archived=buildCompetitionRankings([reloaded],{...career,day:735},catalog);
+ assert.equal(archived.world.rows.find(row=>row.organization==='career')?.previous,2);
+ assert.equal(JSON.stringify(reloaded.openingRankings),before);
+});
+
+test('prestígio discrimina a melhor colocação de cada região por edição internacional',()=>{
+ const world=edition('moba_world',390,['eu','career','br'],'Internacional');
+ const s=season(1,1,[world,edition('cblol',389,['career','br'])]);
+ const ranking=buildCompetitionRankings([s],{...career,day:390},catalog);
+ const brazil=ranking.prestige.find(region=>region.id==='cblol')!;
+ assert.equal(brazil.results?.length,1);
+ assert.deepEqual(brazil.results.map(row=>[row.id,row.team,row.place,row.day]),[['moba_world','career',2,390]]);
+ assert.equal(brazil.value,19);
+ assert.equal(ranking.prestige[0].value,44);
+ assert.equal(ranking.prestige.find(region=>region.id==='lck')!.results.length,0);
+ assert.equal(buildCompetitionRankings([s],{...career,day:1121},catalog).prestige[0].results.length,0);
 });
 
 test('amistosos, classificações abertas e permanência não fabricam pontos',()=>{

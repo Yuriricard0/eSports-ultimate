@@ -54,7 +54,7 @@ export function persistSeason(run:Run,read:Read,careerId:string,season:Season,da
    if(!edition.champion||read('SELECT 1 FROM web_competition_awards WHERE career_id=? AND season=? AND competition_id=?',[careerId,season.number,edition.id]))continue;
    const champion=edition.participants.find(p=>p.id===edition.champion)!;
    const youth=players&&new Set(players.filter(player=>Number.isFinite(player.birthDay)&&athleteAge(player.birthDay,day)<21).map(player=>player.id));
-   edition.championship??=championshipFromResults(edition,youth);
+   edition.championship??=championshipFromResults(edition,youth,players);
    run('INSERT INTO web_competition_awards VALUES(?,?,?,?,?,?,?,?,?,?,?)',[careerId,season.number,edition.id,champion.id,champion.organization,day,edition.name,edition.mode,edition.prestige,edition.prize,edition.reputationGain]);
    if(champion.id==='career'){
      run('UPDATE careers SET balance=balance+? WHERE id=?',[edition.prize,careerId]);
