@@ -1,5 +1,5 @@
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
-import {useMemo,type CSSProperties} from 'react';
+import {useEffect,useMemo,type CSSProperties} from 'react';
 import {fixtureStageName,standings,type Competition,type Fixture,type Season} from '../game-core/competitions';
 import {registrationDeadline} from '../game-core/competition-registration';
 import {formatCareerDay} from '../game-core/calendar';
@@ -29,19 +29,30 @@ export function EventMark({event}:{event:Competition}){
  return <span aria-hidden="true" className={'event-mark event-mark-'+shape} style={{'--event-accent':color} as CSSProperties}><i/><b/><i/></span>;
 }
 
-const tabs=['Visão geral','Tabela','Playoffs','Estatísticas','Histórico','Regulamento'] as const;
+const tabs=['Visão geral','Agenda','Tabela','Playoffs','Estatísticas','Histórico','Regulamento'] as const;
 const scheduled=(a:Fixture,b:Fixture)=>a.day-b.day||a.id.localeCompare(b.id);
 
-export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFavorite,back,openFixture,openOrganization,openEdition,preferenceKey=''}:{
+export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFavorite,back,openFixture,openOrganization,openEdition,onPlayer,initialTab,preferenceKey=''}:{
  edition:Competition;season:Season;seasons:Season[];day:number;favorite:boolean;toggleFavorite:()=>void;back:()=>void;
- openFixture:(id:string)=>void;openOrganization?:(id:string)=>void;openEdition:(edition:Competition)=>void;preferenceKey?:string;
+ openFixture:(id:string)=>void;openOrganization?:(id:string)=>void;openEdition:(edition:Competition)=>void;preferenceKey?:string;onPlayer?:(id:number)=>void;initialTab?:'Regulamento'|'Agenda';
 }){
  const [tab,setTab]=useViewPreference<typeof tabs[number]>(preferenceKey+':'+edition.id+':tab','Visão geral');
+ useEffect(()=>{if(initialTab)setTab(initialTab);},[initialTab]);
  const [color,,trophy]=eventTheme(edition);
+ const flagship=edition.prestige==='Major'||edition.key==='moba_world';
  const teams=new Map(edition.participants.map(team=>[team.id,team]));
  const teamName=(id:string)=>teams.get(id)?.name??id;
  const upcoming=edition.fixtures.filter(game=>!game.result).sort(scheduled);
  const completed=edition.fixtures.filter(game=>game.result).sort((a,b)=>b.result!.completedDay-a.result!.completedDay||scheduled(a,b));
+ const involvesCareer=(game:Fixture)=>game.home==='career'||game.away==='career';
+ const next=upcoming.find(involvesCareer);
+ const played=completed.filter(involvesCareer);
+ const losses=played.filter(game=>game.phase!=='regular'&&game.result?.winner!=='career').length;
+ const eliminated=losses>=(edition.doubleElimination?2:1)||!!edition.champion&&edition.champion!=='career'||
+   !!edition.fixtures.some(game=>game.phase!=='regular')&&!next&&played.length>0&&played.every(game=>game.phase==='regular');
+ const status=teams.has('career')?edition.champion==='career'?'Campeã':eliminated?'Eliminada':edition.entryWindow?'Inscrição confirmada':edition.internationalSources?'Classificada':'Participação confirmada':
+   edition.entryWindow?.eligible&&day<=edition.entryWindow.closes?(day<edition.entryWindow.opens?'Inscrições em breve':'Inscrições abertas'):
+   edition.internationalSources&&!teams.size?'Aguardando classificação':'Fora da lista de participantes';
  const regular=standings(edition);
  const twoSplits=edition.leagueFormat?.splits===2;
  const history=useMemo(()=>competitionTitles(seasons,edition.key),[seasons,edition.key]);
@@ -49,7 +60,7 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
  const streak=longestTitleRun(history);
  const format=edition.openingStage?.system==='groups'?'Grupos · MD'+edition.openingStage.bestOf:
    edition.openingStage?.system==='swiss'?'Suíço · MD'+edition.openingStage.bestOf:
-   edition.doubleElimination?'Eliminação dupla':edition.format==='league'?(edition.leagueFormat?.splits===2?'Turno e returno':'Turno único'):'Eliminação simples';
+   edition.internationalSources&&edition.stageRules?'Grupos · MD'+edition.stageRules.opening:edition.doubleElimination?'Eliminação dupla':edition.format==='league'?(edition.leagueFormat?.splits===2?'Turno e returno':'Turno único'):'Eliminação simples';
  const fixtures=(games:Fixture[])=>games.length?<ul className="event-fixtures">{games.map(game=><li key={game.id}>
    <time>{formatCareerDay(game.result?.completedDay??game.day)} <small>{fixtureStageName(edition,game)} · MD{game.bestOf}</small></time>
    <strong>{teamName(game.home)} <span>{game.result?game.result.score.join(' × '):'×'}</span> {teamName(game.away)}</strong>
@@ -61,13 +72,13 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
  </li>)}</ul>:<p className="muted">Participantes serão definidos pela classificação.</p>;
  return <div className="event-page" style={{'--event-accent':color} as CSSProperties}>
    <button onClick={back}>← Portal de Competições</button>
-   <header className={'event-hero '+(edition.prestige==='Regional'?'event-hero-local':'')}>
+   <header className={'event-hero '+(edition.qualifierTarget?'event-hero-qualifier':edition.prestige==='Regional'?'event-hero-local':'event-hero-global')}>
      <div><span className="event-kicker">{edition.prestige} · {edition.region}</span>
        <h1>{competitionLabel(edition.name)}</h1>
        <p>{modalityLabel(edition.mode)} · Temporada {season.year} · {eventStatus(edition,day)}</p>
        <p>{formatCareerDay(edition.startDay)} a {formatCareerDay(edition.endDay)}</p>
      </div>
-     <EventMark event={edition}/>
+     {flagship?<div className="event-prize-art"><TrophyArt event={edition}/></div>:<EventMark event={edition}/>}
      <button className="event-favorite" aria-pressed={favorite} onClick={toggleFavorite}>{favorite?'★ Favorito':'☆ Favoritar'}</button>
    </header>
    <nav className="event-tabs" aria-label="Seções do campeonato">
@@ -75,13 +86,18 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
    </nav>
    {tab==='Visão geral'&&<>
      <div className="event-metrics"><div><small>Premiação</small><strong>{money(edition.prize)}</strong></div><div><small>Equipes</small><strong>{edition.participants.length||'A definir'}</strong></div><div><small>Formato</small><strong>{format}</strong></div></div>
-     {edition.champion&&<section className="panel"><h2>Campeã da edição</h2><p>{teamName(edition.champion)}</p></section>}
-     {edition.key!==season.pyramid?.playIn&&<section className="trophy-display panel"><TrophyArt event={edition}/>
+     <section className="panel event-own-state"><small className="event-kicker">Sua organização</small><h2>{status}</h2>
+       {next?fixtures([next]):played.length?fixtures(played.slice(0,1)):null}
+       {edition.entryWindow&&<p>{edition.entryWindow.requirement} Prazo até {formatCareerDay(edition.entryWindow.closes)}.</p>}
+     </section>
+     {edition.champion&&<section className="panel event-winner"><h2>Campeã da edição · {teamName(edition.champion)}</h2><button onClick={()=>setTab('Histórico')}>Ver histórico e elenco →</button></section>}
+     {!flagship&&edition.key!==season.pyramid?.playIn&&<section className="trophy-display panel"><TrophyArt event={edition}/>
        <div><h2>{trophy}</h2><p>{currentTitle?.champion.name??'Troféu da competição'}</p></div></section>}
      <section className="panel"><h2>Próximos confrontos</h2>{fixtures(upcoming.slice(0,8))}</section>
      <section className="panel"><h2>Participantes</h2>{participants()}</section>
      <section className="panel"><h2>Resultados recentes</h2>{fixtures(completed.slice(0,5))}</section>
    </>}
+   {tab==='Agenda'&&<section className="panel"><h2>Agenda da edição</h2>{fixtures([...edition.fixtures].sort(scheduled))}</section>}
    {tab==='Tabela'&&<section className="panel player-table"><h2>Classificação</h2>
      {edition.format==='league'||edition.openingStage?<>
        {(edition.openingStage?.system==='groups'?edition.openingStage.groups:[edition.participants.map(team=>team.id)]).map((group,index)=><div key={index}>
@@ -115,11 +131,15 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
        {title.finalId&&<button onClick={()=>openFixture(title.finalId!)}>Final · {title.score?.join(' × ')}</button>}
      </li>)}</ul>:<p>Nenhum título registrado nesta carreira.</p>}
      {!!edition.finalOrder.length&&<><h3>Classificação final da edição</h3><ol>{edition.finalOrder.map(id=><li key={id}>{teamName(id)}</li>)}</ol></>}
-   </section>{currentTitle&&<><TitleLineup title={currentTitle}/><section className="panel"><h2>Premiações individuais</h2>
+   </section>{currentTitle&&<><TitleLineup title={currentTitle} onPlayer={onPlayer}/><section className="panel"><h2>Premiações individuais</h2>
      <TitleHonors title={currentTitle} edition={edition}/></section></>}</>}
    {tab==='Regulamento'&&<section className="panel"><h2>Regulamento e premiação</h2>
      <p>{format} · Final MD{edition.finalBestOf} · Reputação +{edition.reputationGain}</p>
      <p>Troféu da competição · <strong>{trophy}</strong></p>
+     {edition.stageRules&&<p>Chave superior MD{edition.stageRules.upper} · Chave inferior MD{edition.stageRules.lower} · {edition.stageRules.seeding==='draw'?'Sorteio':'Cabeças de chave pela classificação'}.</p>}
+     {edition.format==='league'&&<p>{edition.participants.length} participantes · {edition.fixtures.filter(game=>game.phase==='regular').length} séries na fase regular · Semifinais MD3.</p>}
+     {season.pyramid?.elite===edition.key&&<p>A última colocada é rebaixada. A penúltima disputa a permanência se houver uma segunda desafiante elegível.</p>}
+     {season.pyramid?.access===edition.key&&<p>A primeira elegível sobe e a segunda disputa o acesso. Organizações já presentes na elite ficam fora dessa disputa.</p>}
      {edition.qualification&&<p>{edition.qualification}</p>}
      {edition.qualifierSource&&<p>Quatro vagas pela classificatória aberta e quatro por convite. A campeã conquista vaga na Liga Internacional.</p>}
      {edition.key==='cs_regional'&&season.editions.some(event=>event.qualifierSource===edition.key)&&<p>Os quatro semifinalistas avançam para a classificatória fechada.</p>}

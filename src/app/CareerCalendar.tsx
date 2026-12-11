@@ -71,7 +71,7 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
     .filter(event=>(!onlyOwn||event.own)&&(!mode||event.mode===mode)&&
       (forecasts||event.status!=='forecast'||!event.id.endsWith(':projected'))).sort((a,b)=>a.day-b.day||a.id.localeCompare(b.id)):[];
   const dayCounts=new Map<number,number>();
-  for(const event of agenda)dayCounts.set(event.day,(dayCounts.get(event.day)??0)+1);
+  for(const event of agenda)if(!event.id.endsWith(':projected'))dayCounts.set(event.day,(dayCounts.get(event.day)??0)+1);
   const agendaIndex=Math.min(agendaPage,Math.max(0,Math.ceil(agenda.length/12)-1));
   const entries=rows??[];
   const outstanding=entries.reduce((total,row)=>total+row.amount-row.paid,0);
@@ -98,7 +98,7 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
       {scheduleError&&<p role="alert">{scheduleError}</p>}
       {!schedule&&!scheduleError&&<p role="status">Carregando agenda…</p>}
       {schedule&&!agenda.length&&<p>Nenhum compromisso para estes filtros.</p>}
-      {agenda.slice(agendaIndex*12,(agendaIndex+1)*12).map(event=><p key={event.id}><strong>{formatCareerDay(event.day)}</strong>{dayCounts.get(event.day)!>1&&<small> · {dayCounts.get(event.day)} no dia</small>} · {modalityLabel(event.mode??'Organização')} · {event.status==='forecast'?'Previsto':event.day<career.day?'Pendente':'Confirmado'} · {event.label}{' '}
+      {agenda.slice(agendaIndex*12,(agendaIndex+1)*12).map(event=><p key={event.id}><strong>{event.id.endsWith(':projected')?formatCareerDay(event.day).slice(3):formatCareerDay(event.day)}</strong>{!event.id.endsWith(':projected')&&dayCounts.get(event.day)!>1&&<small> · {dayCounts.get(event.day)} no dia</small>} · {modalityLabel(event.mode??'Organização')} · {event.status==='forecast'?'Previsto':event.day<career.day?'Pendente':'Confirmado'} · {event.label}{' '}
         {event.target==='fixture'&&event.fixtureId&&<button onClick={()=>onOpenFixture(event.fixtureId!)}>Abrir confronto →</button>}
         {(event.target==='academy'||event.target==='ranked:scouting')&&navigate&&<button onClick={()=>navigate(event.target!)}>Consultar →</button>}
         {event.target==='matches'&&<button onClick={onMatches}>Ver amistoso →</button>}

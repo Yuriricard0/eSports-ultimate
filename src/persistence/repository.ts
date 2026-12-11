@@ -187,6 +187,6 @@ export const listIncomingApproaches=(careerId:string)=>request<import('../game-c
 export const listIncomingApproachHistory=(careerId:string)=>request<import('../game-core/market-interest').Approach[]>('incoming-approach-history',careerId);
 export const declineApproach=(careerId:string,playerId:number,team:string,offerDay?:number)=>request<boolean>('decline-approach',{careerId,playerId,team,offerDay});
 
-export const loadMarketOverview=(careerId:string)=>request<{region:import('../game-core/moba-eligibility').MobaRegion|null;payroll:number;targets:number[];usage:Array<[number,import('../game-core/market-overview').MarketUsage]>}>('market-overview',careerId);
+export const loadMarketOverview=(careerId:string)=>request<{registrations:ReturnType<typeof import('../game-core/competition-registration').registrationWindows>;region:import('../game-core/moba-eligibility').MobaRegion|null;payroll:number;targets:number[];usage:Array<[number,import('../game-core/market-overview').MarketUsage]>}>('market-overview',careerId);
 export const setMarketTarget=(careerId:string,playerId:number,tracked:boolean)=>request<number[]>('market-target',{careerId,playerId,tracked});
 import type {TravelPolicy,TravelRecord,Trip} from '../game-core/operations';

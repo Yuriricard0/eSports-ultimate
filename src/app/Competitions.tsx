@@ -1,3 +1,4 @@
+import {tripEstimates} from '../game-core/operations';
 import {competitionPath} from '../game-core/competition-path';
 import {competitionCalendar} from '../game-core/career-agenda';
 import {competitionLabel,modalityLabel,modalityOptions} from '../game-core/modalities';
@@ -24,7 +25,7 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
    try{const stored:unknown=JSON.parse(localStorage.getItem(prefix+'favorites')??'[]');return Array.isArray(stored)?stored.filter((item):item is string=>typeof item==='string'):[];}
    catch{return [];}
  });
- const [training,setTraining]=useState<TrainingAgendaItem[]>([]);
+ const [training,setTraining]=useState<TrainingAgendaItem[]|null>(null);
  const [awardPage,setAwardPage]=useState(0);
  const awardPageSize=20;
  const awardPages=Math.max(1,Math.ceil((state?.awards.length??0)/awardPageSize));
@@ -34,7 +35,7 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
  useEffect(()=>{
    if(!state?.seasons[0]?.editions.some(e=>e.entryWindow))return;
    let active=true;
-   void getTrainingAgenda(career.id).then(rows=>{if(active)setTraining(rows);}).catch(()=>{if(active)setTraining([]);});
+   void getTrainingAgenda(career.id).then(rows=>{if(active)setTraining(rows);}).catch(()=>{if(active)setTraining(null);});
    return()=>{active=false;};
  },[career,state]);
  const season=state?.seasons.find(s=>s.number===year)??state?.seasons[0];
@@ -94,6 +95,8 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
          <button className="event-card-main" onClick={()=>setEdition(event.id)}><EventMark event={event}/>
            <span><small>{modalityLabel(event.mode)} · {event.prestige} · {event.region}</small><strong>{competitionLabel(event.name)}</strong>
              <small>{eventStatus(event,career.day)} · {formatCareerDay(event.startDay)}</small>
+             {event.leagueFormat&&<small>{event.leagueFormat.splits===2?'Turno e returno':'Turno único'} · {event.leagueFormat.regularSeries.map(n=>'MD'+n).join(' / ')} · {event.participants.length} equipes</small>}
+             {event.entryWindow&&<small>{event.participants.some(team=>team.id==='career')?'Inscrição confirmada':'Opcional · prazo '+formatCareerDay(event.entryWindow.closes)}</small>}
              {event.champion&&<small>Campeã · {event.participants.find(team=>team.id===event.champion)?.name??event.champion}</small>}
            </span></button>
          <button className="event-card-star" aria-label={'Favoritar '+competitionLabel(event.name)} aria-pressed={favorites.includes(event.key)} onClick={()=>toggleFavorite(event.key)}>
@@ -112,7 +115,8 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
        <div className="competition-cards">{season.editions.flatMap(event=>{
          const window=event.entryWindow;if(!window)return [];
          const conflicts=optionalEventConflicts(season,event);
-         const trainingConflicts=training.filter(row=>row.mode===event.mode&&optionalEventDays(event).includes(row.day));
+         const trainingConflicts=training?.filter(row=>row.mode===event.mode&&optionalEventDays(event).includes(row.day))??[];
+         const trips=tripEstimates(career,event,event.startDay);
          const enrolled=event.participants.some(team=>team.id==='career');
          const open=career.day>=window.opens&&career.day<=window.closes;
          return [<article key={event.id} className="panel">
@@ -130,8 +134,11 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
            {!enrolled&&open&&window.eligible&&season===latest&&review===event.id&&<div className="entry-review">
              <h4>Confirmar participação em {competitionLabel(event.name)}</h4>
              <p>Quartas e semifinal em MD3 · Final em MD{event.finalBestOf}. Datas possíveis: {optionalEventDays(event).map(formatCareerDay).join(' · ')}.</p>
-             <p>Sem taxa de inscrição. A logística e o custo de viagem dependem do confronto agendado.</p>
-             {!conflicts.length&&!trainingConflicts.length&&<p>Sem conflito competitivo ou treino registrado para esta equipe nas três datas.</p>}
+             <p>Sem taxa de inscrição. {trips.length?'Viagem para a estreia em '+trips[0].destination+' · saldo atual '+money(career.balance):'Sem viagem prevista para esta competição.'}</p>
+             {!!trips.length&&<ul>{trips.map(trip=><li key={trip.standard}>{trip.standard} · {money(trip.total)} · +{trip.fatigue} de fadiga · {trip.departure<career.day?'prazo de saída encerrado':'saída em '+formatCareerDay(trip.departure)}{trip.total>career.balance?' · acima do saldo':''}</li>)}</ul>}
+             {!!trips.length&&<p>Valores por viagem. Consulte a disponibilidade no calendário após a inscrição.</p>}
+             {!training&&<p>Agenda de treinos indisponível. Os horários serão conferidos na confirmação.</p>}
+             {training&&!conflicts.length&&!trainingConflicts.length&&<p>Sem conflito competitivo ou treino registrado para esta equipe nas três datas.</p>}
              <button disabled={busy} onClick={()=>setReview('')}>Cancelar</button> <button className="primary" disabled={busy||!!conflicts.length||!!trainingConflicts.length} onClick={()=>void perform(async()=>{
              await enrollCompetition(career.id,event.id);setReview('');setNotice('Inscrição confirmada. O primeiro confronto aparece no calendário.');
            })}>Confirmar inscrição</button></div>}
@@ -166,14 +173,16 @@ function RankingPanel({rankings,mode}:{rankings:NonNullable<CompetitionState['ra
  const rows=board.rows.slice(0,10);
  if(own&&own.position>10)rows.push(own);
  const variation=(position:number,previous:number|null)=>{
+   if(!board.reference)return 'Sem referência';
    if(previous===null)return 'Nova entrada';
    const gain=previous-position;
-   return gain===0?'—':gain>0?'↑ '+gain:'↓ '+Math.abs(gain);
+   return gain===0?'Estável':gain>0?'↑ '+gain:'↓ '+Math.abs(gain);
  };
  return <section className="panel">
    <h2>Ranking competitivo · {modalityLabel(mode)}</h2>
    <p className="muted">Pontos por colocação em campeonatos concluídos, com peso pelo nível e tamanho do torneio e redução com o tempo.</p>
-   <p className="muted">O ranking mede resultados esportivos. A força estimada mede a capacidade atual do elenco. A posição anterior usa o fechamento da temporada anterior, ou 30 dias atrás na primeira temporada.</p>
+   <p className="muted">De {formatCareerDay(rankings.period.from)} a {formatCareerDay(rankings.period.to)} · O peso cai pela metade a cada {rankings.period.halfLife} dias. Empates seguem o identificador da organização.</p>
+   <p>{board.reference?'Comparação com a abertura de '+formatCareerDay(board.reference.day)+'.':'Sem classificação anterior registrada para comparação.'}</p>
    <label>Abrangência<select value={scope} onChange={e=>setScope(e.target.value==='world'?'world':'regional')}>
      <option value="regional">Regional · {rankings.region}</option><option value="world">Mundial</option>
    </select></label>
@@ -188,8 +197,10 @@ function RankingPanel({rankings,mode}:{rankings:NonNullable<CompetitionState['ra
      <ul>{board.history.map(row=><li key={row.season}>{row.year} · {row.position===null?'Sem posição':row.position+'º lugar · '+row.points+' pts'}</li>)}</ul>
    </details>}
    <details><summary>Prestígio regional por resultados internacionais</summary>
-     <ul>{rankings.prestige.map(region=><li key={region.id}><strong>{region.name}</strong> · {region.value}/100
-       {region.history.length>1&&<small> · {region.history.map(row=>row.year+' '+row.value).join(' → ')}</small>}</li>)}</ul>
+     <p>Conta o melhor resultado de cada região por edição internacional. O total ponderado é dividido por {rankings.period.prestigeDivisor} e limitado a 100.</p>
+     <ol>{rankings.prestige.map(region=><li key={region.id}><strong>{region.name}</strong> · {region.value}/100
+       {region.results.length?<ul>{region.results.map(result=><li key={result.id}>{competitionLabel(result.name)} · {formatCareerDay(result.day)} · {result.team}, {result.place}º · {(result.weighted/rankings.period.prestigeDivisor).toLocaleString('pt-BR',{maximumFractionDigits:2})} pts</li>)}</ul>:<small> · Sem participação registrada no período</small>}
+       {region.history.length>1&&<small> · {region.history.map(row=>row.year+' '+row.value).join(' → ')}</small>}</li>)}</ol>
    </details>
  </section>;
 }
@@ -204,7 +215,7 @@ export function CareerPath({career,season,open}:{career:Career;season:Season;ope
    <p>{home?<><strong>{competitionLabel(home.name)}</strong> · {home.region}
      {finalPlace>=0?' · '+(finalPlace+1)+'º lugar na classificação final':regularPlace>=0&&home.fixtures.some(game=>game.phase==='regular'&&game.result)?' · '+(regularPlace+1)+'º na fase regular':''}</>:'Sua organização está fora da competição regional nesta edição.'}</p>
    <ol>{stages.map(stage=><li key={stage.name} data-entered={stage.status==='Vaga confirmada'}>
-     <small>{stage.status}</small><h3>{stage.edition?competitionLabel(stage.edition.name):stage.name}</h3>
+     <small>{stage.status}</small><h3>{stage.edition?<button className="path-title" onClick={()=>open(stage.edition!.id)}>{competitionLabel(stage.edition.name)} ↗</button>:stage.name}</h3>
      <p>{stage.requirement}</p>{stage.edition&&<div>
        <button onClick={()=>open(stage.edition!.id,'Regulamento')}>Regulamento</button>
        <button onClick={()=>open(stage.edition!.id,'Agenda')}>Agenda</button>
@@ -219,7 +230,7 @@ function SeasonOutlook({career,season,navigate}:{career:Career;season:Season;nav
    <ul className="event-history">{forecasts.map(row=>{
      const event=season.editions.find(item=>row.id===item.id+':projected')!;
      return <li key={row.id}><strong>{competitionLabel(event.name)}</strong> · {formatCareerDay(row.day).slice(3)} (estimado)
-       <small>{event.entryWindow?.requirement??event.qualification??(event.qualifierSource?'Classificação na etapa anterior ou convite.':event.format==='league'?'Vaga conforme divisão e elegibilidade.':'Vagas conforme o regulamento da nova edição.')}</small></li>;
+       <small className="forecast-condition">{event.entryWindow?.requirement??event.qualification??(event.qualifierSource?'Classificação na etapa anterior ou convite.':event.format==='league'?'Vaga conforme divisão e elegibilidade.':'Vagas conforme o regulamento da nova edição.')}</small></li>;
    })}</ul>
    {navigate&&<footer><button onClick={()=>navigate('roster')}>Planejar elenco</button><button onClick={()=>navigate('finances')}>Consultar orçamento</button><button onClick={()=>navigate('training')}>Planejar treinos</button></footer>}
  </>;

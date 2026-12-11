@@ -7,7 +7,7 @@ import {academyEvaluationSchema,athleteSnapshot,tryoutAvailable,tryoutDurations}
 import {trainingWeekSchema,validateWeekSlots,type TrainingSlot} from '../game-core/training-week';
 import {resetSoloPoints,soloQueueSchema,soloSeasonDays,soloStandings,weeklyClimbers,type WeeklyRankings} from '../game-core/solo-queue';
 import {loanSchema,loanPeriods,activeLoans,loanPlayers,loanContracts,type Loan} from '../game-core/loans';
-import {eligibleMobaLineup,isMobaImport,leagueMobaRegion,mobaImports,regionalPolicies,registeredMobaLineup,type MobaRegion} from '../game-core/moba-eligibility';
+import {eligibleMobaLineup,isMobaImport,leagueMobaRegion,mobaImports,regionalPolicies} from '../game-core/moba-eligibility';
 import {approachSchema,competitiveEvidence,marketApproaches,marketInterest,marketLimits,marketManagement,resaleCooldown,rivalAskingPrice,type Approach} from '../game-core/market-interest';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import {schema,careerInput,deleteCareer,validateSaveName,saveVersionSchema,type Career} from '../game-core/career';
@@ -45,10 +45,10 @@ import {assignAcademy,setTrainingFocus} from '../game-core/academy';
 import type {PlayerTraining,TrainingPlan} from '../game-core/training';
 import {matchSchema,prepareMatch,completeMatch} from '../game-core/match-store';
 import {careerLineup,rivalLineup,matchStrength,applyMatchConditions,simulateMatch,type MatchResult,type MatchSide} from '../game-core/matches';
-import {defaultCompetitionConfig,enrollOptionalEvent,generateSeason,hashSeed,isScheduledFixture,optionalEventDays,planCompetitionAdvance,playCompetitionFixture,validateCompetitionConfig,type Participant,type Season} from '../game-core/competitions';
+import {defaultCompetitionConfig,enrollOptionalEvent,generateSeason,hashSeed,isScheduledFixture,optionalEventDays,planCompetitionAdvance,playCompetitionFixture,validateCompetitionConfig,type Competition,type Participant,type Season} from '../game-core/competitions';
 import {competitionSchema,latestSeason,nextSeasonStart,storeNewSeason,persistSeason} from '../game-core/competition-store';
 import {buildCompetitionRankings} from '../game-core/competition-rankings';
-import {competitionLineup,lockCompetitionRosters} from '../game-core/competition-registration';
+import {checkCompetitionStarters,competitionLineup,lockCompetitionRosters,rivalCompetitionLineup,registrationWindows} from '../game-core/competition-registration';
 import {commercialRecognition,initializeFinance,refreshSponsorOffers,acceptSponsor,rejectSponsor,paySponsors,upgradeFacility,facilityEfficiency,recordCash,type FacilityLevels} from '../game-core/finance';
 import {syncAiAccounts,payAiSalaries,aiCommercialProfiles,aiCanBuy,aiPurchase,aiHire,aiReceiveTransfer,aiReleasePayroll} from '../game-core/ai-finance';
 import {managementSchema,managementPlans,planManagement,reviewManagement,managementCandidateScore} from '../game-core/ai-management';
@@ -302,7 +302,7 @@ async function handleRequest(event:MessageEvent){
      (career.entry?leagueMobaRegion(career.entry.leagueId):null);
  };
  const loansFor=(id:string)=>all('SELECT player_id,origin,destination,club,start_day,end_day,starter FROM web_loans WHERE career_id=? ORDER BY start_day DESC,player_id',[id]) as unknown as Loan[];
- const registrationIds=(id:string,day:number,loans:Loan[])=>{
+ const registrationIds=(id:string,day:number,loans:Loan[],pool:Player[],mode:Mode)=>{
    const active=activeLoans(loans,day);
    const outgoing=new Set(active.filter(loan=>loan.origin==='career').map(loan=>loan.player_id));
    const rows=all(`SELECT c.player_id FROM web_contracts c WHERE c.career_id=? AND c.start_day<=? AND c.end_day>=?
@@ -311,7 +311,8 @@ async function handleRequest(event:MessageEvent){
      [id,day,day,day,id]);
    const academy=new Set(all('SELECT player_id FROM web_player_training WHERE career_id=? AND academy=1',[id]).map(row=>Number(row.player_id)));
    const players=rows.map(row=>Number(row.player_id)).filter(player=>!outgoing.has(player)&&!academy.has(player));
-   return [...new Set([...players,...active.filter(loan=>loan.destination==='career').map(loan=>loan.player_id)])].sort((a,b)=>a-b);
+   const ids=new Set([...players,...active.filter(loan=>loan.destination==='career').map(loan=>loan.player_id)]);
+   return pool.filter(player=>player.mode===mode&&ids.has(player.id)).map(player=>player.id).sort((a,b)=>a-b);
  };
  const trainingRows=(id:string)=>all(`SELECT t.player_id,t.academy,COALESCE(o.focus,t.focus) focus,t.changed_day FROM web_player_training t
    LEFT JOIN web_training_focus_overrides o ON o.career_id=t.career_id AND o.player_id=t.player_id WHERE t.career_id=? ORDER BY t.player_id`,[id]);
@@ -411,11 +412,11 @@ async function handleRequest(event:MessageEvent){
    })||
      !!read('SELECT 1 FROM web_matches WHERE career_id=? AND mode=? AND day=?',[id,mode,day]);
  };
- const competitionSide=(participant:Participant,players:Player[],mode:Mode,day:number,careerId:string,protectedIds=ownedIds(careerId),region?:MobaRegion):MatchSide=>{
+ const competitionSide=(participant:Participant,players:Player[],edition:Competition,day:number,careerId:string,protectedIds=ownedIds(careerId)):MatchSide=>{
    const loans=loansFor(careerId),sport=loanPlayers(players,loans,day);
-   const lineup=participant.id==='career'?careerLineup(sport.filter(player=>player.mode===mode),loanContracts(sport,contractsFor(careerId),loans,day)):
-     region?registeredMobaLineup(sport,participant.id,day,region):
-     rivalLineup(sport,participant.id,mode,day);
+   const lineup=participant.id==='career'
+     ?competitionLineup(edition,sport,loanContracts(sport,contractsFor(careerId),loans,day),day).lineup
+     :rivalCompetitionLineup(edition,sport,participant.id,day);
    const outgoing=new Set(activeLoans(loans,day).filter(loan=>loan.destination===participant.id).map(loan=>loan.player_id));
    if(participant.id!=='career'&&lineup.some(slot=>protectedIds.has(slot.player.id)&&!outgoing.has(slot.player.id)))throw Error('Vínculo conflitante no elenco rival.');
    if(participant.id!=='career')return {...participant,lineup};
@@ -429,7 +430,7 @@ async function handleRequest(event:MessageEvent){
      const edition=season.editions.find(e=>e.fixtures.some(g=>isScheduledFixture(g)&&g.day<=day&&g.home!=='career'&&g.away!=='career'));
      const game=edition?.fixtures.find(g=>isScheduledFixture(g)&&g.day<=day&&g.home!=='career'&&g.away!=='career');
      if(!edition||!game)break;
-     const teams=[game.home,game.away].map(id=>competitionSide(edition.participants.find(p=>p.id===id)!,players,edition.mode,day,careerId,protectedIds,edition.importRegion)) as [MatchSide,MatchSide];
+     const teams=[game.home,game.away].map(id=>competitionSide(edition.participants.find(p=>p.id===id)!,players,edition,day,careerId,protectedIds)) as [MatchSide,MatchSide];
      const result=playCompetitionFixture(season,game.id,day,teams,seed);
      for(const map of result.maps)players=applyMatchConditions(players,map);
    }
@@ -458,9 +459,7 @@ async function handleRequest(event:MessageEvent){
  const recruitIds=new Set(proposal?.recruits.map(player=>player.id));
  const recruited=proposal?players.map(player=>recruitIds.has(player.id)?{...player,organization:proposal.club.organization.id,team:proposal.club.team.id,
    history:[{day:current.day,description:'Contratado por '+proposal.club.organization.name+' na fundação do clube.'},...(player.history??[])]}:player):players;
- const history=current.mode==='MOBA'&&config.moba_world?.stageRules?.regionalSlots==='prestige'
-   ?all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number DESC',[input]).map(row=>JSON.parse(String(row.data)) as Season)
-   :undefined;
+ const history=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[input]).map(row=>JSON.parse(String(row.data)) as Season);
  const generate=(worldCatalog:WorldCatalog,roster:Player[])=>{
    const sport=loanPlayers(roster,loans,start);
    return generateSeason(current,worldCatalog,sport,loanContracts(sport,contractsFor(input),loans,start),number,start,config,bonuses,old,true,history);
@@ -471,8 +470,7 @@ async function handleRequest(event:MessageEvent){
  const founded=debut?proposal:undefined;
  const season=founded?trial!:generate(catalog,players);
  storeNewSeason(run,read,input,season,()=>{
-   const prior=history??all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[input]).map(row=>JSON.parse(String(row.data)) as Season);
-   recordFanExpectation(run,read,current,season,prior);
+   recordFanExpectation(run,read,current,season,history);
    if(founded){
      const {club}=founded;
      world.clubs.push(club);
@@ -1088,7 +1086,7 @@ async function handleRequest(event:MessageEvent){
    const own=season?.editions.flatMap(e=>e.participants).find(p=>p.id==='career');
    if(!season||!event?.entryWindow||!own)throw Error('Torneio opcional não encontrado.');
    if(!event.participants.some(p=>p.id==='career')){
-     const side=competitionSide(own,players,event.mode,current.day,current.id);
+     const side=competitionSide(own,players,event,current.day,current.id);
      matchStrength(side,event.mode,current.day);
      if(event.importRegion&&mobaImports(side.lineup,event.importRegion)>regionalPolicies[event.importRegion].limit)
        throw Error('A escalação supera o limite de importados do torneio.');
@@ -1111,16 +1109,12 @@ async function handleRequest(event:MessageEvent){
  db.transaction(()=>{
    players=maintainRosters(players,catalog,ownedIds(input.careerId),current.day,aiHiring(input.careerId,current.day),aiPriority(input.careerId));
    const loans=loansFor(current.id);
-   lockCompetitionRosters(season,current.day,day=>registrationIds(current.id,day,loans));
-   const teams=[game.home,game.away].map(id=>competitionSide(edition.participants.find(p=>p.id===id)!,players,edition.mode,current.day,input.careerId,undefined,edition.importRegion)) as [MatchSide,MatchSide];
+   lockCompetitionRosters(season,current.day,(day,event)=>registrationIds(current.id,day,loans,players,event.mode),day=>loanPlayers(players,loans,day));
+   const teams=[game.home,game.away].map(id=>competitionSide(edition.participants.find(p=>p.id===id)!,players,edition,current.day,input.careerId)) as [MatchSide,MatchSide];
    if(game.away==='career'&&current.uniforms?.away)teams[1].uniform=current.uniforms.away;
-   if(edition.registration){
-     const submitted=competitionLineup(edition,players,loanContracts(players,contractsFor(current.id),loans,current.day),current.day);
-     if(!submitted.valid&&!input.forfeit)throw Error('A escalação contém atletas inelegíveis ou funções sem titular. Selecione reservas registrados no elenco.');
-     if(input.forfeit&&submitted.valid)throw Error('A organização tem uma escalação elegível para a série.');
-     const own=teams.find(team=>team.id==='career')!;
-     own.lineup=submitted.lineup;
-   }else if(input.forfeit)throw Error('Resultado administrativo indisponível para esta edição.');
+   const submitted=teams.find(team=>team.id==='career')!;
+   if(!input.forfeit&&!checkCompetitionStarters(edition,submitted.lineup).valid)
+     throw Error('A escalação contém atletas inelegíveis ou funções sem titular. Confira a inscrição e as reservas no elenco.');
    const booking=travelRecords(current.id).find(row=>row.fixtureId===game.id&&!row.applied&&row.matchDay===game.day);
    if(booking&&!input.forfeit&&current.day>=booking.matchDay){
      const own=teams.find(team=>team.id==='career')!;
@@ -1331,7 +1325,7 @@ async function handleRequest(event:MessageEvent){
    if(anniversary&&anniversary.day<=to)recordNews(run,read,input.careerId,{id:'anniversary:'+anniversary.day,day:anniversary.day,category:'Organizações',kind:'confirmed',channel:'public',organizationId:'career',origin:'anniversary',title:advancingCareer.name+' celebra '+anniversary.age+(anniversary.age===1?' ano':' anos'),summary:'Aniversário de fundação da organização.'});
    checkpoint('preparação');
    for(let day=from+1;day<=to;day++){
-     if(competition&&lockCompetitionRosters(competition,day,cutoff=>registrationIds(input.careerId,cutoff,seasonLoans)))
+     if(competition&&lockCompetitionRosters(competition,day,(cutoff,event)=>registrationIds(input.careerId,cutoff,seasonLoans,players,event.mode),cutoff=>loanPlayers(players,seasonLoans,cutoff)))
        persistSeason(run,read,input.careerId,competition,day);
      if(!solo||day>Number(solo.end_day)){
        if(solo){
@@ -1548,7 +1542,7 @@ async function handleRequest(event:MessageEvent){
  const players=await marketPlayers(input);
  const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[input]).map(row=>JSON.parse(String(row.data)) as Season);
  result={targets:all('SELECT player_id FROM web_market_targets WHERE career_id=? ORDER BY player_id',[input]).map(row=>Number(row.player_id)),
-   region:importRegionFor(input,seasons.at(-1)),
+   region:importRegionFor(input,seasons.at(-1)),registrations:registrationWindows(seasons.at(-1)),
    payroll:contractsFor(input).filter(row=>row.end_day>=current.day).reduce((sum,row)=>sum+row.salary,0),
    usage:marketUsage(seasons,current.day,players)};
  }else if(action==='ranked-watch'){

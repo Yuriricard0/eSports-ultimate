@@ -4,6 +4,8 @@ import type {Career} from '../game-core/career';
 import type {Negotiation,Offer} from '../game-core/negotiation';
 import type {Approach} from '../game-core/market-interest';
 import {terms,type Contract,type Player} from '../game-core/recruitment';
+import {competitionLabel} from '../game-core/modalities';
+import type {registrationWindows} from '../game-core/competition-registration';
 import {formatCareerDay} from '../game-core/calendar';
 import {cancelOffer,declineApproach,declineRenewal,leaveRoster,listIncomingApproachHistory,listNegotiations,listRenewalRequests,sendOffer} from '../persistence/repository';
 import {listMarketMoves,type MarketMove} from '../persistence/repository';
@@ -25,8 +27,8 @@ function deadline(expires:number,today:number,pending:boolean){
 }
 const filters=['Todas','Recebidas','Enviadas','Aguardando resposta','Contrapropostas','Vencem em até 3 dias','Concluídas','Recusadas ou expiradas'] as const;
 
-export function MarketNegotiations({career,players,contracts,payroll,region,draft,onClearDraft,onFinish,onUpdated,onSent,initialPending=false}:{
-  career:Career;players:Player[];contracts:Contract[];payroll?:number;region?:MobaRegion|null;draft:Player|null;onClearDraft:()=>void;onFinish:(id:string)=>Promise<void>;
+export function MarketNegotiations({career,players,contracts,payroll,region,registrations=[],draft,onClearDraft,onFinish,onUpdated,onSent,initialPending=false}:{
+  career:Career;players:Player[];contracts:Contract[];registrations?:ReturnType<typeof registrationWindows>;payroll?:number;region?:MobaRegion|null;draft:Player|null;onClearDraft:()=>void;onFinish:(id:string)=>Promise<void>;
   onUpdated:(career:Career)=>Promise<void>;onSent:()=>void;initialPending?:boolean;
 }){
   const [negotiations,setNegotiations]=useState<Negotiation[]>([]);
@@ -106,6 +108,11 @@ export function MarketNegotiations({career,players,contracts,payroll,region,draf
         <button disabled={busy} onClick={()=>void run(()=>declineRenewal(career.id,row),'Pedido de renovação recusado.')}>Recusar pedido</button>
       </details>)}
     </section>}
+    {formPlayer&&registrations.filter(row=>row.mode===formPlayer.mode).map(row=><p key={row.id}>
+      <strong>{competitionLabel(row.name)}</strong> · {row.registered?.includes(formPlayer.id)?'Atleta registrado nesta edição.':row.registered||row.closes<career.day?
+        'Inscrições encerradas em '+formatCareerDay(row.closes)+'. O reforço pode treinar, mas ficará fora desta edição.':
+        'Vínculo no elenco principal até '+formatCareerDay(row.closes)+' para entrar na lista.'}
+    </p>)}
     {formPlayer&&<OfferForm key={reply?.id??formPlayer.id} player={formPlayer} busy={busy} balance={career.balance} payroll={payroll??contracts.reduce((sum,row)=>sum+row.salary,0)} reply={reply} askingFee={sellerAskingPrice(formPlayer,players)}
       preview={offer=><ReinforcementPreview career={career} players={players} contracts={contracts} payroll={payroll} region={region} player={formPlayer} offer={offer}/>}
       cancel={closeForm} submit={offer=>run(async()=>{

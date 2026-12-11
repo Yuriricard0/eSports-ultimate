@@ -8,6 +8,13 @@ export function registrationDeadline(edition:Competition){
  return edition.entryWindow?.closes??edition.startDay-1;
 }
 
+export function registrationWindows(season?:Season){
+ if(!season?.rosterRegistration)return [];
+ return season.editions.filter(event=>!event.champion&&event.participants.some(team=>team.id==='career')).map(event=>({
+   id:event.id,name:event.name,mode:event.mode,closes:registrationDeadline(event),registered:event.registration?.players,
+ })).sort((a,b)=>a.closes-b.closes);
+}
+
 export function lockCompetitionRosters(season:Season,day:number,eligibleAt:(day:number,edition:Competition)=>number[],rivalsAt?:(day:number)=>Player[]){
  if(!season.rosterRegistration)return false;
  let changed=false;
@@ -32,7 +39,7 @@ export function lockCompetitionRosters(season:Season,day:number,eligibleAt:(day:
  return changed;
 }
 
-function hasRivalContract(player:Player,day:number){
+export function hasRivalContract(player:Player,day:number){
  return !player.status&&(player.aiContractEnd===undefined||player.aiContractEnd>=day);
 }
 
@@ -50,9 +57,13 @@ export function checkCompetitionStarters(edition:Competition,lineup:MatchStarter
  return {valid,overImport,missingRoles};
 }
 
+export function activeMainContracts(contracts:Contract[],day:number){
+ return contracts.filter(row=>!row.academy&&row.start_day<=day&&(!row.end_day||row.end_day>=day));
+}
+
 export function competitionLineup(edition:Competition,players:Player[],contracts:Contract[],day:number){
  const pool=players.filter(player=>player.mode===edition.mode);
- const active=contracts.filter(row=>!row.academy&&row.start_day<=day&&(!row.end_day||row.end_day>=day));
+ const active=activeMainContracts(contracts,day);
  const locked=edition.registration&&new Set(edition.registration.players);
  const allowed=active.filter(row=>!locked||locked.has(row.player_id));
  const lineup=careerLineup(pool.filter(player=>!player.status),allowed);

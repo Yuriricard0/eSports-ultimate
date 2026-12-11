@@ -38,6 +38,12 @@ export function RosterTools({career,players,contracts,roleNames,attributeLabels,
          {depth.map(row=><tr key={row.role}><th scope="row">{roleNames[row.role]}</th><td>{row.starters.length}</td><td>{row.reserves.length}</td><td>{row.reserves[0]?.player.nickname??'—'}</td><td>{row.label}</td></tr>)}
        </tbody></table></div>
        <label>Inscrição em competição<select value={edition?.id??''} onChange={e=>setEditionId(e.target.value)}><option value="">Elenco principal</option>{editions.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>{scheduleError&&<p role="status">Inscrições indisponíveis. Exibindo cobertura do elenco.</p>}<label>Consultar reservas por função<select value={selected.role} onChange={event=>setPosition(event.target.value)}>{depth.map(row=><option key={row.role} value={row.role}>{roleNames[row.role]}</option>)}</select></label>
+       {registration&&<>
+         <p>Elegíveis nesta edição · {eligible.map(player=>player.nickname).join(', ')||'Nenhum atleta'}</p>
+         {registration.overImport&&<p role="alert">A formação excede o limite de importados desta edição.</p>}
+         <ul>{registration.unavailable.map(({player,reason})=><li key={player.id}>{player.nickname} · {reason}</li>)}
+           {registration.reserve.filter(player=>!eligible.includes(player)).map(player=><li key={player.id}>{player.nickname} · A troca nesta função excede o limite de importados.</li>)}</ul>
+       </>}
        <p className="muted">Cobertura do elenco para esta função. A inscrição na competição é conferida na escalação oficial. Ranking por Overall da função. Em empate, menor fadiga e maior moral têm prioridade.</p>
        {!selected.reserves.length?<p>Nenhum reserva elegível.</p>:<ul>{selected.reserves.map(({player,rating,condition})=><li key={player.id}>
          <strong>{player.nickname}</strong> · OVR {rating.toFixed(1)} · moral {Math.round(condition.morale)} · fadiga {Math.round(condition.fatigue)}

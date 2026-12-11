@@ -277,6 +277,25 @@ html[data-contrast=high]{--muted:#c8d1e4}html[data-contrast=high] button:not(:di
 .competition-path ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;padding:0;list-style:none}
 .competition-path li{border-left:3px solid #b12e50;background:#182030;border-radius:6px;padding:9px}
 .competition-path small{display:block;color:#bac6d9;margin-top:4px}
+.competition-path ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px;margin:16px 0 0}
+.competition-path li{display:flex;flex-direction:column;padding:16px 18px;background:linear-gradient(130deg,#192338,#101624);border:1px solid #36455c;border-top:3px solid #7689a6;border-radius:10px}
+.competition-path li[data-entered=true]{background:linear-gradient(130deg,#38172b,#141927 75%);border-top-color:#ff3357}
+.competition-path li small{text-transform:uppercase;font-size:.78rem;letter-spacing:.09em;font-weight:700}
+.competition-path li[data-entered=true] small{color:#ff93a6}
+.competition-path li h3{margin:6px 0 0;font-size:1.28rem}
+.competition-path .path-title{font:inherit;text-align:left;padding:0;min-height:0;background:none;border:0}
+.competition-path .path-title:hover{text-decoration:underline}
+.competition-path li p{color:#c6d1e1;line-height:1.45;margin:8px 0 18px}
+.competition-path li>div{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px}
+.competition-path li>div button{padding:7px 11px;min-height:36px;font-size:.92rem}
+.entry-review{padding:16px;border:1px solid #804154;border-radius:10px;background:#151826}
+.entry-review h4{margin:0;font-size:1.15rem}
+.forecast-condition{display:block;color:#bdc9dd;margin-top:3px}
+.event-own-state{border-inline-start:4px solid var(--event-accent)}
+.event-own-state h2{margin:5px 0}
+.event-page .event-hero-qualifier{min-height:220px;background:linear-gradient(114deg,#090e1c 30%,#152740aa 70%,#16112999),url('/assets/backgrounds/arena-central.png') center 40%/cover}
+.event-page .event-hero-global{border-bottom:3px solid var(--event-accent)}
+.bracket-scroll:focus-visible{outline:2px solid #e8c274;outline-offset:2px}
 .bracket-scroll{overflow-x:auto;padding:12px;background:#090e18;border:1px solid #303b4f;border-radius:10px}
 .bracket-board{position:relative}
 .bracket-links{position:absolute;inset:0;pointer-events:none}
@@ -333,7 +352,15 @@ html[data-contrast=high]{--muted:#c8d1e4}html[data-contrast=high] button:not(:di
 .trophy-room-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(18px,4vw,38px);margin-bottom:0;border:1px solid #564535;border-radius:12px 12px 0 0;background:radial-gradient(ellipse at 93% 0%,#58412c,#16161be8 55%),#17151a}
 .trophy-room-hero h1{font-family:Georgia,serif;font-weight:500;font-size:clamp(28px,5vw,52px);color:#fff5e7;margin:0 0 7px}
 .trophy-room-hero p{margin:0;color:#dac7af}
-.trophy-room-hero .club-emblem{width:clamp(54px,10vw,88px);height:auto;aspect-ratio:1;flex:none}
+.trophy-room .trophy-room-hero{height:auto;padding-block:22px}
+.trophy-room-hero .club-emblem{width:clamp(62px,10vw,96px);height:auto;aspect-ratio:1;flex:none}
+.trophy-room-hero .club-emblem strong{white-space:nowrap;font-size:clamp(10px,1vw,15px);letter-spacing:0}
+.event-prize-art{position:absolute;inset:0 0 0 auto;width:46%;pointer-events:none;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 35%,#000 80%,transparent)}
+.event-prize-art .trophy-art{height:100%;width:100%;object-fit:contain;background:#100e0c}
+.event-hero:has(.event-prize-art)>div:first-child{max-width:60%}
+.event-winner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.event-winner h2{margin:0}
+@media(max-width:720px){.event-prize-art{opacity:.48}.event-hero:has(.event-prize-art)>div:first-child{max-width:100%}}
 .trophy-totals{display:flex;flex-wrap:wrap;gap:12px 28px;padding:13px clamp(18px,4vw,38px);border:1px solid #564535;border-top:0;border-radius:0 0 12px 12px;color:#dbcfbe;background:#1e1a1a}
 .trophy-totals strong{color:#f6d4a1;margin-right:4px;font-variant-numeric:tabular-nums}
 .trophy-filters{margin:22px 0 12px}

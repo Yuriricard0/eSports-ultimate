@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {enrollOptionalEvent,generateSeason,nextUserFixture,playCompetitionFixture,standings,progressBracket,simulateSeries,defaultCompetitionConfig,validateCompetitionConfig,type Competition,type Season} from '../src/game-core/competitions.ts';
 import {careerAgenda,competitionCalendar} from '../src/game-core/career-agenda.ts';
+import {competitionPath} from '../src/game-core/competition-path.ts';
+import {tripEstimates,travelOptions} from '../src/game-core/operations.ts';
 import * as registrationRules from '../src/game-core/competition-registration.ts';
 import {competitionLineup,lockCompetitionRosters} from '../src/game-core/competition-registration.ts';
 import {hashSeed,progressSeason} from '../src/game-core/competitions.ts';
@@ -236,6 +238,30 @@ test('eliminação dupla resolve byes e exige reset quando a chave inferior venc
  }
 });
 
+test('final única aceita vitória da chave inferior após folgas e recarga a cada série',()=>{
+ const f=fixture('FPS');
+ const source=generateSeason(f.career,catalog,f.players,f.contracts,1,1).editions[0];
+ const participants=source.participants.slice(0,5);
+ const doubleElimination=createDoubleElimination(participants.map(p=>p.id),{upper:1,lower:3,final:5,grandFinal:'single'});
+ let edition:Competition={...source,participants,fixtures:[],doubleElimination};
+ progressBracket(edition);
+ for(let i=0;i<8;i++){
+   const game=edition.fixtures.filter(game=>!game.result).sort((a,b)=>a.day-b.day)[0];
+   assert.ok(game);
+   assert.notEqual(game.home,game.away);
+   const final=game.phase==='final';
+   assert.equal(game.bestOf,final?5:game.id.includes(':upper-')?1:3);
+   game.result={winner:final?game.away:game.home,score:final?[0,3]:[Math.ceil(game.bestOf/2),0],maps:[],completedDay:game.day};
+   game.status='completed';
+   edition=JSON.parse(JSON.stringify(edition));
+   progressBracket(edition);
+   assert.equal(edition.champion,final?game.away:null);
+ }
+ assert.equal(edition.fixtures.length,8);
+ assert.equal(new Set(edition.finalOrder).size,5);
+ assert.equal(edition.champion,edition.finalOrder[0]);
+});
+
 test('grupos ímpares têm um bye por rodada e o suíço evita repetições quando há solução',()=>{
  const teams=['a','b','c','d','e'];
  const groupGames=teams.flatMap((_,index)=>groupRound([teams],index+1));
@@ -356,6 +382,36 @@ test('temporadas novas variam formatos regionais e anunciam a copa antes das ins
  assert.equal(league('br_cup').participants.some(team=>team.id==='career'),false);
  assert.ok(league('br_cup').entryWindow!.opens>season.startDay);
  validateCalendar(season);
+});
+
+for(const mode of ['MOBA','FPS'] as const)test('caminho e previsão usam as edições reais sem alterar a temporada · '+mode,()=>{
+ const f=fixture(mode);
+ f.career.createdVersion=careerCreationVersion;
+ f.career.entry=startingEntry(catalog,'BR',mode);
+ const season=generateSeason(f.career,catalog,f.players,f.contracts,1,1);
+ season.editions.reverse();
+ const before=JSON.stringify(season);
+ const path=competitionPath(season,f.career);
+ assert.equal(path.home?.key,mode==='FPS'?'cs_regional':f.career.entry.leagueId);
+ assert.equal(path.stages.at(-1)?.edition?.key,mode==='FPS'?'cs_major':'moba_world');
+ assert.equal(path.stages.at(-1)?.status,'Sem vaga nesta edição');
+ const forecast=competitionCalendar(f.career,season).filter(row=>row.id.endsWith(':projected'));
+ assert.ok(forecast.length>0&&forecast.every(row=>row.status==='forecast'&&row.day>season.endDay));
+ assert.equal(new Set(forecast.map(row=>row.id)).size,forecast.length);
+ assert.equal(JSON.stringify(season),before);
+ const missing=generateSeason(f.career,catalog,f.players,[],1,1);
+ assert.equal(competitionPath(missing,f.career).home,undefined);
+});
+
+test('prévia de viagem usa os mesmos valores e a mesma fadiga da reserva',()=>{
+ const f=fixture('FPS');
+ const season=generateSeason(f.career,catalog,f.players,f.contracts,1,1);
+ const event=season.editions.find(event=>event.key==='cs_cologne')!;
+ const estimate=tripEstimates(f.career,event,event.startDay);
+ assert.equal(estimate.length,3);
+ assert.deepEqual(travelOptions(f.career,season,1,[]).filter(row=>row.edition===event.name)
+   .map(({fixtureId,edition,...trip})=>trip),estimate);
+ assert.deepEqual(tripEstimates(f.career,{...event,key:'cs_regional'},event.startDay),[]);
 });
 
 test('janela opcional aparece na agenda e inscreve apenas uma vez sem criar conflitos',()=>{

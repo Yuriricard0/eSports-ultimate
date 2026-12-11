@@ -6,7 +6,7 @@ import {RankedHistory} from './RankedWatch';
 import {ScoutingReports,SoloQueueSeasons} from './SoloQueue';
 import type {RankedObservation} from '../game-core/talent-development';
 import {isMobaImport,regionalPolicies,type MobaRegion} from '../game-core/moba-eligibility';
-import {usageLabel,type MarketUsage} from '../game-core/market-overview';
+import {usageLabel} from '../game-core/market-overview';
 import {listContractAlerts,listImportRegion,listIncomingApproaches,listRankedWatch,loadMarketOverview,setMarketTarget,setRankedWatch} from '../persistence/repository';
 import {squadRoleNames,type ContractAlert} from '../game-core/contract-expectations';
 import type {Approach} from '../game-core/market-interest';
@@ -157,7 +157,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   return rankById;
   },[players,rankedView,mode,watchOnly,country]);
   const market=view==='market';
-  const [overview,setOverview]=useState<{region?:MobaRegion|null;payroll:number;targets:number[];usage:Array<[number,MarketUsage]>}|null>(null);
+  const [overview,setOverview]=useState<Awaited<ReturnType<typeof loadMarketOverview>>|null>(null);
   const [marketError,setMarketError]=useState('');
   const [targetsOnly,setTargetsOnly]=useState(false);
   const [showNegotiations,setShowNegotiations]=useState(initialNegotiations);
@@ -228,7 +228,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   if(market&&(showNegotiations||offer))return <div className="market-negotiations-page">
     <h1>Mercado de transferências</h1>
     {marketToolbar}
-    <MarketNegotiations initialPending={pendingOffers} career={career} players={players} contracts={contracts} payroll={overview?.payroll} region={overview?.region} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
+    <MarketNegotiations initialPending={pendingOffers} career={career} players={players} contracts={contracts} payroll={overview?.payroll} region={overview?.region} registrations={overview?.registrations} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
       onUpdated={onUpdated} onSent={()=>setShowNegotiations(true)}/>
   </div>;
   return <div className={market?'market-workspace':undefined}>

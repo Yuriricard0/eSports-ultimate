@@ -29,21 +29,28 @@ export function validateTravelPolicy(input:TravelPolicy,division:string):TravelP
  return {mode:input.mode,standard:input.standard,budget:input.budget,division,recommend};
 }
 
+export function tripEstimates(career:Pick<Career,'country'|'mode'>,edition:{key:string;mode:string},matchDay:number){
+ const destination=lanVenues[edition.key];
+ if(!destination||edition.mode!==career.mode)return [];
+ const travelDays=countryRegions[career.country]===destination?1:2,travelers=5;
+ return travelStandards.map((standard,index)=>{
+   const early=1+index,arrival=matchDay-early,departure=arrival-travelDays;
+   const transport=travelers*travelDays*[10500,16000,24000][index];
+   const lodging=travelers*(early+1)*[4500,7200,11000][index],meals=travelers*(travelDays+early+1)*[2000,3000,4500][index];
+   return {destination,mode:edition.mode,standard,departure,arrival,matchDay,travelers,transport,lodging,meals,total:transport+lodging+meals,fatigue:[7,4,2][index]};
+ });
+}
+
 export function travelOptions(career:Pick<Career,'country'|'mode'>,season:Season|undefined,day:number,bookings:Trip[]):Trip[]{
  const own=(season?.editions??[]).flatMap(edition=>edition.fixtures.filter(game=>isScheduledFixture(game)&&(game.home==='career'||game.away==='career'))
    .map(game=>({edition,game})));
  return own.flatMap(({edition,game})=>{
-   const destination=lanVenues[edition.key];
-   if(!destination||edition.mode!==career.mode||bookings.some(trip=>trip.fixtureId===game.id))return [];
-   const travelDays=countryRegions[career.country]===destination?1:2,travelers=5;
-   return travelStandards.flatMap((standard,index)=>{
-     const early=1+index,arrival=game.day-early,departure=arrival-travelDays;
-     if(departure<day||own.some(row=>row.game.id!==game.id&&row.game.day>=departure&&row.game.day<=game.day)||
-       bookings.some(trip=>departure<=trip.matchDay&&trip.departure<=game.day))return [];
-     const transport=travelers*travelDays*[10500,16000,24000][index];
-     const lodging=travelers*(early+1)*[4500,7200,11000][index],meals=travelers*(travelDays+early+1)*[2000,3000,4500][index];
-     return [{fixtureId:game.id,edition:edition.name,destination,mode:edition.mode,standard,departure,arrival,matchDay:game.day,
-       travelers,transport,lodging,meals,total:transport+lodging+meals,fatigue:[7,4,2][index]}];
+   if(bookings.some(trip=>trip.fixtureId===game.id))return [];
+   return tripEstimates(career,edition,game.day).flatMap(estimate=>{
+     const {departure}=estimate;
+     if(departure<day||own.some(row=>row.edition.mode===edition.mode&&row.game.id!==game.id&&row.game.day>=departure&&row.game.day<=game.day)||
+       bookings.some(trip=>trip.mode===edition.mode&&departure<=trip.matchDay&&trip.departure<=game.day))return [];
+     return [{fixtureId:game.id,edition:edition.name,...estimate}];
    });
  }).sort((a,b)=>a.matchDay-b.matchDay||a.total-b.total);
 }

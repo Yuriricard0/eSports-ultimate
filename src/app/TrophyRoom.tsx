@@ -20,12 +20,17 @@ function ChampionBadge({team}:{team:Championship['champion']}){
    <img src={team.logo.replace('res://','/')} alt={'Escudo de '+team.name}/>:<b>{team.code}</b>;
 }
 
-export function TitleLineup({title}:{title:Championship}){
+type AthleteLinks={onPlayer?:(id:number)=>void};
+export function TitleLineup({title,onPlayer}:{title:Championship}&AthleteLinks){
+ const name=(person:Championship['roster'][number])=>onPlayer?<button onClick={()=>onPlayer(person.id)}>{person.nickname}</button>:<strong>{person.nickname}</strong>;
  return <section className="panel"><h2>Elenco campeão</h2>
    {title.roster.length?<ul className="trophy-lineup">{title.roster.map(player=><li key={player.id}>
      {player.portraitIndex!==undefined&&<PlayerPortrait index={player.portraitIndex}/>}
-     <strong>{player.nickname}</strong><small>{roleNames[player.role]??player.role}</small>
-   </li>)}</ul>:<p>Esta edição não tem uma escalação de final registrada.</p>}
+     {name(player)}<small>{roleNames[player.role]??player.role}</small>
+   </li>)}</ul>:<p>Sem participações comprovadas nas súmulas disponíveis.</p>}
+   {title.rosterCoverage==='partial'&&<p className="muted">Campanha com súmulas incompletas. A lista reúne as participações registradas.</p>}
+   {!!title.reserves?.length&&<><h3>Inscritos sem atuação</h3><ul className="trophy-lineup">{title.reserves.map(player=><li key={player.id}>{name(player)}<small>{roleNames[player.role]??player.role}</small></li>)}</ul></>}
+   {!title.reserves&&<small>Lista de reservas indisponível nesta edição.</small>}
  </section>;
 }
 
@@ -54,7 +59,7 @@ export function TitleCelebration({title,edition,season,close}:{title:Championshi
  </section>;
 }
 
-function TitleDetails({win,openFixture}:{win:Title;openFixture:(id:string)=>void}){
+function TitleDetails({win,openFixture,onPlayer}:{win:Title;openFixture:(id:string)=>void}&AthleteLinks){
  const {edition,season,history}=win;
  const route=edition.fixtures.filter(game=>game.result&&(game.home===edition.champion||game.away===edition.champion))
    .sort((a,b)=>a.result!.completedDay-b.result!.completedDay||a.day-b.day);
@@ -67,7 +72,7 @@ function TitleDetails({win,openFixture}:{win:Title;openFixture:(id:string)=>void
      {history.runnerUp&&<p>Adversária da final · {history.runnerUp.name}</p>}
      {final?.result&&<button onClick={()=>openFixture(final.id)}>Ver decisão · {final.result.score.join(' × ')}</button>}
    </div></div>
-   <TitleLineup title={history}/>
+   <TitleLineup title={history} onPlayer={onPlayer}/>
    <section className="panel"><h2>Premiações individuais</h2><TitleHonors title={history} edition={edition}/></section>
    <section className="panel"><h2>Caminho até o título</h2>
      {route.length?<ol className="event-history">{route.map(game=>{
@@ -78,11 +83,15 @@ function TitleDetails({win,openFixture}:{win:Title;openFixture:(id:string)=>void
  </article>;
 }
 
-export function TrophyRoom({career,onOpenFixture}:{career:Career;onOpenFixture:(id:string)=>void}){
+export function TrophyRoom({career,onOpenFixture,onPlayer,onOpenEdition,onOpenPortal}:{career:Career;onOpenFixture:(id:string)=>void;onOpenEdition?:(id:string,season:number)=>void;onOpenPortal?:()=>void}&AthleteLinks){
  const [state,setState]=useState<CompetitionState|null>(null),[error,setError]=useState('');
  const [mode,setMode]=useState(''),[prestige,setPrestige]=useState(''),[season,setSeason]=useState(0),[selected,setSelected]=useState('');
  useEffect(()=>{let active=true;listCompetitions(career.id).then(data=>{if(active)setState(data);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false;};},[career.id]);
- const titles=useMemo(()=>competitionTitles(state?.seasons??[]).filter(win=>win.edition.champion==='career'),[state]);
+ const titles=useMemo(()=>competitionTitles(state?.seasons??[],undefined,'career'),[state]);
+ const latest=state?.seasons[0];
+ const opportunities=latest?.editions.filter(event=>event.key!==latest.pyramid?.playIn&&!event.champion&&
+   (event.fixtures.some(game=>!game.result&&(game.home==='career'||game.away==='career'))||
+    event.entryWindow?.eligible&&career.day<=event.entryWindow.closes&&!event.participants.some(team=>team.id==='career'))).slice(0,3)??[];
  const visible=titles.filter(win=>(!mode||win.edition.mode===mode)&&(!prestige||win.edition.prestige===prestige)&&(!season||win.season.number===season));
  const tier=(event:Competition)=>event.key==='moba_world'?3:event.prestige==='Major'?2:event.prestige==='Internacional'?1:0;
  const groups=new Map<string,Title[]>();
@@ -106,7 +115,7 @@ export function TrophyRoom({career,onOpenFixture}:{career:Career;onOpenFixture:(
        {(groups.get(focused.edition.key)?.length??0)>1&&<label>Conquista<select value={selected} onChange={event=>setSelected(event.target.value)}>
          {groups.get(focused.edition.key)!.map(win=><option key={win.edition.id} value={win.edition.id}>{win.season.year}</option>)}
        </select></label>}
-       <TitleDetails win={focused} openFixture={onOpenFixture}/>
+       <TitleDetails win={focused} openFixture={onOpenFixture} onPlayer={onPlayer}/>
      </>:<div className="trophy-gallery">{collection.map((wins,index)=>{
        const {edition,season}=wins[0];
        const spotlight=index===0;
@@ -117,7 +126,15 @@ export function TrophyRoom({career,onOpenFixture}:{career:Career;onOpenFixture:(
            {spotlight?<span className="trophy-open">Ver conquista <span aria-hidden="true">↗</span></span>:<b aria-hidden="true">↗</b>}</span>
        </button>;
      })}</div>}
-     {!visible.length&&<p className="panel">{titles.length?'Nenhuma conquista para os filtros selecionados.':'As conquistas oficiais da organização serão exibidas aqui.'}</p>}
+     {!visible.length&&(titles.length?<p className="panel">Nenhuma conquista para os filtros selecionados.</p>:<section className="panel">
+       <h2>Em busca do primeiro título oficial</h2>
+       {opportunities.length?<div className="trophy-gallery">{opportunities.map(event=><button key={event.id} className="trophy-card" onClick={()=>onOpenEdition?.(event.id,event.season)}>
+         <span className="trophy-card-stage"><TrophyArt event={event}/></span>
+         <span className="trophy-card-caption"><small>{event.participants.some(team=>team.id==='career')?'Participação confirmada':'Inscrição opcional'} · {latest?.year}</small>
+           <strong>{competitionLabel(event.name)}</strong><span>Consultar edição →</span></span>
+       </button>)}</div>:<p>Consulte as ligas e os prazos de inscrição da temporada.</p>}
+       {onOpenPortal&&<button onClick={onOpenPortal}>Ver competições →</button>}
+     </section>)}
    </>}
  </div>;
 }

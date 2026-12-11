@@ -1,7 +1,7 @@
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {isScheduledFixture,type Season} from '../game-core/competitions';
 import {championshipFromResults} from '../game-core/competition-history';
-import {competitionLineup,registrationDeadline} from '../game-core/competition-registration';
+import {competitionLineup,registrationDeadline,rivalCompetitionLineup} from '../game-core/competition-registration';
 import {useEffect,useMemo,useState} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -9,7 +9,7 @@ import type {WorldCatalog} from '../game-core/world';
 import type {Mode} from '../game-core/attributes';
 import {roles} from '../game-core/attributes';
 import {loanPlayers,type Loan} from '../game-core/loans';
-import {mobaImports,regionalPolicies,registeredMobaLineup} from '../game-core/moba-eligibility';
+
 import {careerLineup,rivalLineup,type MatchResult,type MatchTeam} from '../game-core/matches';
 import type {StoredMatch} from '../game-core/match-store';
 import {defaultIdentity} from '../game-core/identity';
@@ -130,12 +130,10 @@ function CompetitiveMatch({career,players,contracts,fixtureId,onUpdated,onCompet
  const game=edition?.fixtures.find(g=>g.id===fixtureId);
  const teams=game&&edition?[game.home,game.away].flatMap(id=>edition.participants.filter(p=>p.id===id)):[];
  const fixtureMode=edition?.mode??career.mode as Mode;
- const region=edition?.importRegion;
  const registration=edition?competitionLineup(edition,players,contracts,career.day):undefined;
  const lineups=teams.map(team=>team.id==='career'?(registration?.lineup??[]):
-   region?registeredMobaLineup(players,team.id,career.day,region):rivalLineup(players,team.id,fixtureMode,career.day));
- const valid=lineups.length===2&&lineups.every((lineup,index)=>teams[index].id!=='career'&&region||
-   (lineup.length===5&&(!region||mobaImports(lineup,region)<=regionalPolicies[region].limit)));
+   rivalCompetitionLineup(edition!,players,team.id,career.day));
+ const valid=teams.length===2&&registration?.valid;
  const own=game&&(game.home==='career'||game.away==='career');
  const opponent=teams.findIndex(team=>team.id!=='career');
  const submit=async(forfeit=false)=>{
@@ -179,8 +177,9 @@ function CompetitiveMatch({career,players,contracts,fixtureId,onUpdated,onCompet
          {!!registration.missingRoles.length&&<p>Funções sem titular elegível · {registration.missingRoles.map(role=>roleNames[role]).join(', ')}.</p>}
          {registration.overImport&&<p>Limite de importados excedido.</p>}
        </details>}
-       {!valid&&<p role="alert">Complete as cinco funções titulares do elenco principal. <button onClick={onRoster}>Abrir elenco →</button></p>}
-       {own&&opponent>=0&&<MatchPreparation mode={fixtureMode} opponent={teams[opponent].id} lineup={lineups[opponent]} ownLineup={lineups[1-opponent]} asOfDay={career.day}
+       {own&&!valid&&<p role="alert">Complete as cinco funções titulares do elenco principal. <button onClick={onRoster}>Abrir elenco →</button></p>}
+       {own&&opponent>=0&&lineups[opponent].length<5&&<p role="status">Adversário com escalação incompleta. A elegibilidade será conferida ao iniciar a série.</p>}
+       {own&&opponent>=0&&lineups[opponent].length===5&&<MatchPreparation mode={fixtureMode} opponent={teams[opponent].id} lineup={lineups[opponent]} ownLineup={lineups[1-opponent]} asOfDay={career.day}
          matches={state?.seasons.flatMap(season=>season.editions.filter(row=>row.mode===fixtureMode).flatMap(row=>row.fixtures.flatMap(fixture=>fixture.result?.maps??[])))??[]}
          strategy={strategy} onStrategy={setStrategy}/>}
        {own?<button className="primary" disabled={busy||career.day<game.day||!valid||!registration?.valid} onClick={()=>void submit()}>{busy?'Simulando série…':'Iniciar transmissão · MD'+game.bestOf}</button>:<p>Confronto da IA: simulação automática na data agendada.</p>}
