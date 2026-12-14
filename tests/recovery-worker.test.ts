@@ -44,6 +44,16 @@ test('ponto pré-migração e rotação persistem; restauração preserva o prin
    assert.deepEqual(points.map((point:{day:number})=>point.day),[47,46,45]);
    assert.equal(state.points.length,4);
    const [latest,older,damaged]=points;
+   const ids=()=>recovery.prepare('SELECT id FROM snapshots ORDER BY rowid').all();
+   const originalIds=ids();
+   recovery.exec("CREATE TRIGGER fail_write BEFORE INSERT ON snapshots BEGIN SELECT RAISE(ABORT,'write failed'); END");
+   await assert.rejects(request('create-point','older'));
+   recovery.exec('DROP TRIGGER fail_write');
+   assert.deepEqual(ids(),originalIds);
+   main.exec("INSERT INTO web_career_world(career_id,seed,version,players) VALUES('older',42,1,'{}')");
+   await assert.rejects(request('create-point','older'),/atletas/);
+   assert.deepEqual(ids(),originalIds);
+   main.exec("DELETE FROM web_career_world WHERE career_id='older'");
    assert.equal(await request('verify-point',older.id),true);
    assert.ok((await request('export-point',latest.id)).byteLength>100);
    const restored=await request('restore-point',older.id);
@@ -133,4 +143,26 @@ test('carreira acima de 128 MiB é exportada, importada, recuperada e reaberta c
    }
    assert.deepEqual(history('other'),other);
  }finally{main.close();recovery.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('a rotação preserva a última cópia das outras carreiras inclusive antes da migração',async()=>{
+ const {expiredRecoveryPoints}=await import('../src/game-core/recovery.ts');
+ const points=['a','a','a','b','b',''].map((career_id,id)=>({career_id,id:String(id),bytes:10}));
+ assert.deepEqual(expiredRecoveryPoints(points,'a',10,70),['2']);
+ assert.deepEqual(expiredRecoveryPoints(points,'a',10,40),['1','2','4']);
+ assert.throws(()=>expiredRecoveryPoints(points,'a',25,40),/outras carreiras/);
+});
+
+test('trocar a carreira cancela a restauração pendente sem ocultar cópias de saves excluídos',async()=>{
+ const {appHarness}=await import('./helpers/component-harness.ts');
+ const points=[{id:'1',careerId:'x',name:'Clube antigo',reason:'manual',created:'2026-11-01',bytes:100,day:33}];
+ const view=appHarness({listRecoveryPoints:async()=>({points,warning:''})},[],'RecoveryPoints',{
+   careers:[{id:'a',name:'Alpha'},{id:'b',name:'Beta'}],
+ });
+ view.render();await view.flush();
+ view.button('Restaurar').props.onClick();view.render();
+ assert.match(view.text(),/Confirmar restauração/);
+ view.control('Carreira para nova cópia').props.onChange({target:{value:'b'}});view.render();
+ assert.doesNotMatch(view.text(),/Confirmar restauração/);
+ assert.match(view.text(),/Clube antigo/);
 });

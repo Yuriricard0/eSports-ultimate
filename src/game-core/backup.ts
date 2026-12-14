@@ -168,6 +168,13 @@ export function validateWebBackup(read:Select,each:Each=(sql,bind,visit)=>read(s
   if(names.has('web_cash_events')&&read(`SELECT 1 FROM web_cash_events e LEFT JOIN careers c ON c.id=e.career_id
     WHERE c.id IS NULL OR typeof(e.amount)<>'integer' OR typeof(e.day)<>'integer' LIMIT 1`).length)
     throw Error('O backup contém lançamentos financeiros inválidos.');
+  if(names.has('web_career_world'))each('SELECT players FROM web_career_world',[],row=>{
+    let players:unknown;
+    try{players=JSON.parse(String(row.players));}
+    catch{throw Error('Não foi possível ler a lista de atletas do backup.');}
+    if(!Array.isArray(players)||players.some(player=>!player||!Number.isSafeInteger(player.id)||player.id===0))
+      throw Error('O backup contém uma lista de atletas inválida.');
+  });
   if(names.has('web_competition_seasons'))each('SELECT number,data FROM web_competition_seasons',[],row=>{
     const season=JSON.parse(String(row.data));
     if(!season||season.number!==row.number||!Number.isSafeInteger(season.startDay)||season.startDay<1||!Array.isArray(season.editions)||

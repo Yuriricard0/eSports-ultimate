@@ -6,16 +6,17 @@ import {competitionLabel,modalityLabel} from './modalities.ts';
 export type SearchHit={id:string;title:string;detail:string;target:string;article?:NewsItem};
 export type SearchGroups={players:SearchHit[];organizations:SearchHit[];staff:SearchHit[];competitions:SearchHit[];news:SearchHit[]};
 export const searchLimit=6;
-export const normalizeSearch=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().slice(0,80);
+const fold=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ');
+export const normalizeSearch=(value:string)=>fold(value).slice(0,80);
 const searchAliases:Record<string,string>={MOBA:'MOBA League of Legends',FPS:'FPS CS2 Counter-Strike 2'};
 
 export function searchableCareerDirectory(players:Pick<Player,'id'|'nickname'|'name'|'mode'|'status'>[],catalog:WorldCatalog|null,careerName:string,careerCode:string){
- const indexed=(results:SearchHit[])=>results.map(hit=>({hit,search:normalizeSearch(hit.title+' '+hit.detail)}));
+ const indexed=(results:SearchHit[])=>results.map(hit=>({hit,title:fold(hit.title),search:fold(hit.title+' '+hit.detail)}));
  return {
    players:players.filter(player=>player.status!=='ranked').map(player=>{
      const hit={id:String(player.id),title:player.nickname,detail:player.name+' · '+modalityLabel(player.mode),target:'player:'+player.id};
      const aliases=searchAliases[player.mode]??'';
-     return {hit,search:normalizeSearch(hit.title+' '+hit.detail)+' '+normalizeSearch(aliases)};
+     return {hit,title:fold(hit.title),search:fold(hit.title+' '+hit.detail)+' '+normalizeSearch(aliases)};
    }),
    organizations:indexed([{id:'career',title:careerName,detail:careerCode,target:'dashboard'},...(catalog?.organizations??[]).map(org=>({id:org.id,title:org.name,detail:org.code+' · '+org.country,target:'organization:'+org.id}))]),
  };
@@ -23,9 +24,14 @@ export function searchableCareerDirectory(players:Pick<Player,'id'|'nickname'|'n
 
 export function directoryMatches(index:ReturnType<typeof searchableCareerDirectory>,query:string){
  const find=(rows:typeof index.players)=>{
-   const hits:SearchHit[]=[];
-   for(const row of rows)if(row.search.includes(query)){hits.push(row.hit);if(hits.length===searchLimit)break;}
-   return hits;
+   const exact:SearchHit[]=[],prefix:SearchHit[]=[],other:SearchHit[]=[];
+   for(const row of rows){
+     if(row.title===query)exact.push(row.hit);
+     else if(prefix.length<searchLimit&&row.title.startsWith(query))prefix.push(row.hit);
+     else if(other.length<searchLimit&&row.search.includes(query))other.push(row.hit);
+     if(exact.length===searchLimit)break;
+   }
+   return [...exact,...prefix,...other].slice(0,searchLimit);
  };
  return {players:find(index.players),organizations:find(index.organizations)};
 }
@@ -48,7 +54,7 @@ export function indexCompetitionSearch(all:All,careerId:string){
    const detail=[row.year,row.region,mode].filter(Boolean).join(' · ');
    return {
      hit:{id:String(row.id),title,detail,target:`competition:${row.season}:${row.id}`},
-     search:normalizeSearch(row.title+' '+row.region+' '+row.year)+' '+normalizeSearch(title+' '+mode),
+     search:fold(row.title+' '+row.region+' '+row.year)+' '+fold(title+' '+mode),
    };
  });
 }

@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {modalityLabel} from '../game-core/modalities';
+import {isMode,modalities,modalityLabel} from '../game-core/modalities';
 import {tacticalMaps} from '../game-core/match-tactics';
 import type {MatchResult} from '../game-core/matches';
 import {TacticalBoard} from './MatchTactical';
@@ -13,7 +13,7 @@ export function MatchPlayback({maps,label,firstWatch=false,onPlayer,onTraining,o
  const saved=maps[index];
  const current=useMemo(()=>saved&&(!saved.events||!saved.stats)?{...saved,events:saved.events??[],stats:saved.stats??[]}:saved,[saved]);
  if(!current)return <p>Esta partida possui apenas o resultado administrativo.</p>;
- const noun=current.mode==='FPS'?'Mapa':'Jogo';
+ const noun=isMode(current.mode)&&modalities[current.mode].series==='maps'?'Mapa':'Jogo';
  const name=current.mapSnapshot?.name??tacticalMaps.find(map=>map.id===current.mapId)?.name;
  const replay=(i:number)=>{setIndex(i);setEnded(false);setView('broadcast');};
  const next=()=>{if(index+1<maps.length)replay(index+1);else setView('report');};

@@ -11,6 +11,8 @@ test('diagnóstico localiza falhas cruzadas sem reparar o save ou exportar conte
    await request('list');
    db.exec(`INSERT INTO careers VALUES('a','Nome privado','ORG','BR','FPS','Normal',25000000,'#ef123b','animals_wolf','2026',42);
      INSERT INTO web_save_versions VALUES('a','1.7.0');
+     INSERT INTO web_equipment_stock VALUES('a','fps-mouse-1',1);
+     INSERT INTO web_equipment_setup VALUES('a',42,'keyboard','fps-mouse-1',2);
      INSERT INTO web_finance_state VALUES('a',1,25000000);
      UPDATE careers SET balance=26000000 WHERE id='a';
      INSERT INTO web_contracts VALUES('a',42,'entry',0,10000,0,1,80),('a',42,'entry',0,11000,0,20,90);
@@ -25,7 +27,7 @@ test('diagnóstico localiza falhas cruzadas sem reparar o save ou exportar conte
    const report=await request('career-diagnostics','a');
    assert.equal(db.prepare('SELECT total_changes() n').get()?.n,before);
    const codes=new Set(report.issues.map((issue:{code:string})=>issue.code));
-   for(const code of ['overlapping-contracts','transfer-move','ledger-balance','overdue-fixture','invalid-registration','possible-competition-block','news-json'])
+   for(const code of ['equipment-unit','equipment-slot','overlapping-contracts','transfer-move','ledger-balance','overdue-fixture','invalid-registration','possible-competition-block','news-json'])
      assert.ok(codes.has(code),code);
    assert.equal(report.issues.find((issue:{code:string})=>issue.code==='overdue-fixture').severity,'Atenção');
    assert.equal(report.issues.find((issue:{code:string})=>issue.code==='ledger-balance').severity,'Erro');
@@ -66,4 +68,19 @@ test('tela de diagnóstico executa sob demanda e exporta somente o relatório t�
  assert.equal(file?.name,'uem-diagnostico-dia-42.json');
  assert.equal(file?.type,'application/json');
  assert.deepEqual(JSON.parse(new TextDecoder().decode(file?.bytes)),report);
+});
+
+test('filtro do diagnóstico separa avisos de erros sem alterar a exportação',async()=>{
+ const report={schemaVersion:11,day:42,checked:['Save'],totals:{errors:1,warnings:1},omitted:0,
+   issues:[{code:'a',system:'Save',severity:'Erro',references:[],detail:'Falha A'},
+     {code:'b',system:'Save',severity:'Atenção',references:[],detail:'Alerta B'}]};
+ let json='';
+ const view=appHarness({diagnoseCareer:async()=>report},[],'CareerDiagnostics',{
+   careerId:'a',download:(bytes:Uint8Array)=>{json=new TextDecoder().decode(bytes);},
+ });
+ view.render();view.button('Executar diagnóstico').props.onClick();await view.flush();
+ view.button('Avisos').props.onClick();view.render();
+ assert.match(view.text(),/Alerta B/);assert.doesNotMatch(view.text(),/Falha A/);
+ view.button('Exportar relatório JSON').props.onClick();
+ assert.deepEqual(JSON.parse(json),report);
 });

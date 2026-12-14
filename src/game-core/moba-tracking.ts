@@ -16,6 +16,8 @@ const links:Node[][]=[
  ['riverWest','midWest'],['baron','mid'],['mid','dragon','midEast'],['dragon','botEast'],
  ['mid','riverEast','bot'],['riverEast','dragon'],['botWest','midWest'],
 ];
+// Os três primeiros percursos são as rotas principais na ordem superior, central e inferior.
+export const mobaLanes=links.slice(0,3).map(path=>path.map(node=>[...nodes[node]] as Point));
 const edges=new Map<Node,Node[]>();
 for(const line of links)for(let i=1;i<line.length;i++){
  const a=line[i-1],b=line[i];

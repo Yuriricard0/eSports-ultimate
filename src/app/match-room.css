@@ -19,6 +19,8 @@
  .screen-broadcast .theater-bar{padding-block:6px;margin-bottom:5px}
  .screen-broadcast .theater-heading{margin-bottom:5px}
  .match-theater .broadcast-heading h3{font-size:1.55rem}
- .match-theater .broadcast-map{max-height:48vh}
+ .match-theater .broadcast .tactical-layout{grid-template-columns:minmax(0,1fr) minmax(0,2.8fr) minmax(0,1fr)}
+ .match-theater .broadcast.tactical-board{padding:10px}
+ .match-theater .broadcast-scoreboard{margin-block:6px}
 }
 @media(max-width:600px){.theater-bar{gap:6px}.theater-bar small{display:none}.theater-heading h1{font-size:1.5rem}}

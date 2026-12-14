@@ -430,3 +430,20 @@ test('títulos usam modelos editoriais variados, determinísticos e apenas dados
    assert.deepEqual(listNews(read,all,'a',{channel:'public'}),first);
  }finally{db.close();}
 });
+
+test('avanço em lote consulta a referência de evolução uma vez por atleta e atualiza o patamar após o aviso',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   const marks=new Map<number,number>(),owned=new Set([7]);
+   let queries=0;
+   const observed:typeof read=(sql,bind)=>{if(sql.includes('FROM web_news_marks'))queries++;return read(sql,bind);};
+   let previous=[player];
+   for(const [i,gain] of [0,0,1.2,1.3,2.3].entries()){
+     const current=[{...player,overall:player.overall+gain}];
+     recordDevelopmentNews(run,observed,career,previous,current,i+2,owned,marks);
+     previous=current;
+   }
+   assert.equal(queries,1);
+   assert.equal(listNews(read,all,'a',{category:'Jogadores'}).total,2);
+ }finally{db.close();}
+});

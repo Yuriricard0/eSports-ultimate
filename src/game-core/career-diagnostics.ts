@@ -1,3 +1,5 @@
+import {equipmentCatalog} from './equipment.ts';
+import {isMode} from './modalities.ts';
 import type {Career} from './career.ts';
 import {isScheduledFixture,type Season} from './competitions.ts';
 import type {Player} from './recruitment.ts';
@@ -5,7 +7,7 @@ import type {WorldCatalog} from './world.ts';
 
 type Row=Record<string,unknown>;
 type Query=(sql:string,bind:(string|number)[])=>Row[];
-type System='Save'|'Elenco'|'Contratos'|'Mercado'|'Calendário'|'Competições'|'Finanças'|'Histórico';
+type System='Inventário'|'Save'|'Elenco'|'Contratos'|'Mercado'|'Calendário'|'Competições'|'Finanças'|'Histórico';
 type Issue={code:string;severity:'Erro'|'Atenção';system:System;detail:string;references:string[]};
 export type CareerDiagnostic={format:1;gameVersion:string;schemaVersion:number;careerCreationVersion:string|null;careerId:string;
  day:number|null;mode:string|null;checked:string[];totals:{errors:number;warnings:number};issues:Issue[];omitted:number};
@@ -28,7 +30,7 @@ export function inspectCareer({career,schemaVersion,gameVersion,all,catalog,base
  const day=isInteger(career.day,1)?career.day:null;
  checked.add('Save');
  const required=[career.name,career.code,career.country,career.difficulty,career.color,career.symbol,career.created];
- if(!day||required.some(value=>typeof value!=='string'||!value.trim())||!['MOBA','FPS'].includes(career.mode))
+ if(!day||required.some(value=>typeof value!=='string'||!value.trim())||!isMode(career.mode))
    flag('Save','Erro','career-fields','Campos obrigatórios da carreira são inválidos.');
  if(all('PRAGMA quick_check(1)',[])[0]?.quick_check!=='ok')flag('Save','Erro','sqlite-integrity','O SQLite encontrou uma falha na estrutura do banco local.');
  const document=(value:unknown,system:System,code:string,reference:unknown)=>{
@@ -60,6 +62,25 @@ export function inspectCareer({career,schemaVersion,gameVersion,all,catalog,base
    athleteIds.set(player.id,player.mode);
    if((player.organization&&!organizations.has(player.organization))||(player.team&&!teams.has(player.team)))
      flag('Elenco','Atenção','athlete-club','Vínculo de atleta fora do catálogo atual. Verifique importações ou alterações no catálogo.',player.id,player.organization??player.team);
+ }
+
+ checked.add('Inventário');
+ const products=new Map(equipmentCatalog.map(product=>[product.id,product]));
+ const stock=new Map<string,number>();
+ for(const row of scope('SELECT sku,quantity FROM web_equipment_stock WHERE career_id=?')){
+   const sku=String(row.sku);
+   stock.set(sku,Number(row.quantity));
+   if(!isInteger(row.quantity,1))flag('Inventário','Erro','equipment-quantity','Quantidade em estoque inválida.',sku);
+   if(!products.has(sku))flag('Inventário','Atenção','equipment-legacy','Produto fora do catálogo atual. Confira a origem do save.',sku);
+ }
+ for(const row of scope('SELECT player_id,category,sku,unit FROM web_equipment_setup WHERE career_id=?')){
+   const sku=String(row.sku),product=products.get(sku),mode=athleteIds.get(Number(row.player_id));
+   if(!isInteger(row.unit,1)||Number(row.unit)>(stock.get(sku)??0))
+     flag('Inventário','Erro','equipment-unit','Unidade equipada indisponível no estoque.',row.player_id,sku,row.unit);
+   if(product&&!product.slots.some(slot=>slot===row.category))
+     flag('Inventário','Erro','equipment-slot','Produto incompatível com a categoria equipada.',row.player_id,sku);
+   if(!mode)flag('Inventário','Atenção','equipment-player','Equipamento vinculado a atleta ausente do universo.',row.player_id);
+   else if(product&&mode!==product.mode)flag('Inventário','Erro','equipment-mode','Produto de outra modalidade equipado no atleta.',row.player_id,sku);
  }
 
  checked.add('Contratos');
@@ -135,7 +156,7 @@ export function inspectCareer({career,schemaVersion,gameVersion,all,catalog,base
          }
        }
      }
-     if(!edition.champion&&day!==null&&day>edition.endDay&&!edition.fixtures.some(isScheduledFixture))
+     if(!edition.champion&&day!==null&&day>edition.endDay&&!edition.fixtures.some(fixture=>fixture&&isScheduledFixture(fixture)))
        flag('Competições','Atenção','possible-competition-block','Edição passou da data prevista sem campeão nem série pronta. Confira a fase e as classificatórias.',edition.id);
      const registered=edition.registration?.players;
      if(registered&&(!Array.isArray(registered)||new Set(registered).size!==registered.length||registered.some(id=>athleteIds.has(id)&&athleteIds.get(id)!==edition.mode)))
@@ -156,5 +177,5 @@ export function inspectCareer({career,schemaVersion,gameVersion,all,catalog,base
  const creationVersion=career.createdVersion&&/^v?\d+\.\d+\.\d+(?:-alpha\.\d+)?$/.test(career.createdVersion)?career.createdVersion:null;
  const issues=[...errors,...warnings].slice(0,maxIssues);
  return {format:1,gameVersion,schemaVersion,careerCreationVersion:creationVersion,careerId:safeId(career.id),day,
-   mode:['MOBA','FPS'].includes(career.mode)?career.mode:null,checked:[...checked],totals,issues,omitted:totals.errors+totals.warnings-issues.length};
+   mode:isMode(career.mode)?career.mode:null,checked:[...checked],totals,issues,omitted:totals.errors+totals.warnings-issues.length};
 }

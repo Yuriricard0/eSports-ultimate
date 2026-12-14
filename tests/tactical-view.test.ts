@@ -1,4 +1,6 @@
 import {test} from 'node:test';
+import {existsSync} from 'node:fs';
+import {projectArena} from '../src/app/arena-projection.ts';
 import assert from 'node:assert/strict';
 import {appHarness} from './helpers/component-harness.ts';
 import {tacticalMaps} from '../src/game-core/match-tactics.ts';
@@ -167,4 +169,62 @@ test('replay MOBA usa o relógio dos marcos para deslocamento, vida e pausa',t=>
  v.button('Próximo').props.onClick();v.render();assert.equal(actors()[1].hp,0);
  v.button('Anterior').props.onClick();v.render();assert.equal(actors()[1].hp,100);
  assert.equal(JSON.stringify(result),copy);
+});
+
+test('o seletor de arenas ilustra as cinco opções e conserva a escolha automática',()=>{
+ let choice='inferno';
+ const props={mode:'FPS',opponent:'two',lineup:[],matches:[],strategy:'balanced',mapId:choice,onMap:(id:string)=>{choice=id;},asOfDay:1};
+ const view=appHarness({},[],'MatchTactical',props,new Map(),'MatchPreparation');
+ view.render();
+ for(const map of tacticalMaps){
+   const option=view.button(map.name);
+   assert.equal(option.props['aria-pressed'],map.id===props.mapId);
+   option.props.onClick();assert.equal(choice,map.id);
+ }
+ view.button('Automática').props.onClick();assert.equal(choice,'');
+ const locked=appHarness({},[],'MatchTactical',{...props,onMap:undefined},new Map(),'MatchPreparation');
+ locked.render();assert.throws(()=>locked.button('Automática'));
+});
+
+test('alternar as rotas preserva o mapa histórico, o momento e o resultado',()=>{
+ const map={...tacticalMaps[0],paths:[[[10,25],[35,37]]]};
+ const result={mode:'FPS',mapId:map.id,mapSnapshot:map,teams,stats,roundFrames:[round],events:[]} as MatchResult;
+ const copy=JSON.stringify(result);
+ const view=appHarness({},[],'MatchTactical',{result},new Map(),'TacticalBoard');
+ view.render();
+ const props=()=>view.component('TacticalMap').props;
+ assert.equal(props().routes,false);
+ view.button('Rotas').props.onClick();view.render();
+ assert.equal(props().routes,true);
+ assert.equal(props().map,map);
+ assert.equal(props().moment,round.moments![0]);
+ assert.equal(JSON.stringify(result),copy);
+});
+
+test('o cenário segue a geometria gravada quando a edição tem uma planta diferente',()=>{
+ const map={...tacticalMaps[0],paths:[[[10,25],[35,37]]]};
+ const view=appHarness({},[],'ArenaScenery',{arena:map.id,map});
+ const tree=view.render();
+ assert.equal(tree.props['data-terrain'],'schematic');
+ const current=appHarness({},[],'ArenaScenery',{arena:map.id,map:tacticalMaps[0]});
+ assert.equal(current.render().props['data-terrain'],'illustrated');
+});
+
+test('cada arte tem rotas conectadas aos pontos e preserva o desenho de versões antigas',()=>{
+ assert.ok(existsSync('public/arenas/atlas/eternity.webp'));
+ assert.equal(projectArena().paths.length,3);
+ for(const map of tacticalMaps){
+   assert.ok(existsSync('public/arenas/atlas/'+map.id+'.webp'));
+   const current=projectArena(structuredClone(map));
+   assert.ok(current.illustrated);
+   for(const [x,y] of current.sites){
+     assert.ok(current.paths.some(path=>path.some(([a,b])=>x===a&&y===b)));
+     assert.ok(y>35&&y<340&&x>46&&x<594);
+   }
+   const archived=structuredClone(map);
+   archived.sites[0]=[35,50];
+   const fallback=projectArena(archived);
+   assert.equal(fallback.illustrated,false);
+   assert.deepEqual(fallback.sites[0],[224,200]);
+ }
 });

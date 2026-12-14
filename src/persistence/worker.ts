@@ -21,6 +21,7 @@ import {defaultTravelPolicy,isTripScheduled,operationsSchema,recordTravel,travel
 import {equipmentCatalog,equipmentCategories,setupTraining,sponsorCashOnlyValue,type EquipmentAssignment} from '../game-core/equipment';
 import {defaultIdentity,phaseOneSchema,validateIdentity} from '../game-core/identity';
 import {validateUniform,uniformVariants,type Uniforms} from '../game-core/uniform';
+import {expiredRecoveryPoints,recoveryBudget,recoveryLimits} from '../game-core/recovery';
 import {assertBackupFile,copyCareerTables,maxBackupBytes,readGodotCareer,readGodotRoster,restoreWebBackup,validateWebBackup} from '../game-core/backup';
 import {gameVersion} from '../version';
 import {indexCompetitionSearch,normalizeSearch,searchSavedCareer} from '../game-core/career-search';
@@ -201,28 +202,20 @@ const initialized=(async()=>{
    }catch(error){store.close();throw error;}
  };
  const savePoint=async(careerId:string,reason:'season'|'migration'|'manual')=>{
-   const budget=96*1024*1024;
    const original=careerId?await exportCareer(careerId):await pool.exportFile('/careers.sqlite');
    const source=await openBackup(original);
    let validated:ReturnType<typeof validateWebBackup>;
    try{validated=validateWebBackup((sql,bind)=>source.selectObjects(sql,bind),(sql,bind,visit)=>each(source,sql,bind,visit));}
    finally{closeBackup(source);}
    const bytes=new Uint8Array(await new Response(byteStream(original).pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-   if(bytes.byteLength>budget)throw Error('Esta cópia compactada excede os 96 MiB reservados aos pontos locais. Exporte a carreira para um arquivo externo.');
+   if(bytes.byteLength>recoveryBudget)throw Error('Esta cópia compactada excede os '+recoveryLimits.storageMiB+' MiB reservados aos pontos locais. Exporte a carreira para um arquivo externo.');
    const career=validated.careers.find(row=>row.id===careerId);
    if(careerId&&!career)throw Error('Carreira não encontrada.');
    const store=recoveryDb();
    store.transaction(()=>{
      const retained=store.selectObjects('SELECT id,career_id,length(data) bytes FROM snapshots ORDER BY created DESC,rowid DESC');
-     let total=bytes.byteLength, sameCareer=1;
-     for(const row of retained){
-       if(total+Number(row.bytes)>budget||(row.career_id===careerId&&sameCareer>=3)){
-         store.exec({sql:'DELETE FROM snapshots WHERE id=?',bind:[String(row.id)]});
-       }else{
-         total+=Number(row.bytes);
-         if(row.career_id===careerId)sameCareer++;
-       }
-     }
+     const expired=expiredRecoveryPoints(retained,careerId,bytes.byteLength);
+     for(const id of expired)store.exec({sql:'DELETE FROM snapshots WHERE id=?',bind:[id]});
      store.exec({sql:'INSERT INTO snapshots VALUES(?,?,?,?,?,?,?,?,?)',bind:[crypto.randomUUID(),careerId,String(career?.name??'Todas as carreiras'),
        Number(career?.day??0),new Date().toISOString(),gameVersion,validated.version,reason,bytes]});
    });
@@ -1350,6 +1343,8 @@ async function handleRequest(event:MessageEvent){
    const annual=seasonBoundaries(from,to);
    const anniversary=nextAnniversary(advancingCareer.foundedDay,from+1);
    if(anniversary&&anniversary.day<=to)recordNews(run,read,input.careerId,{id:'anniversary:'+anniversary.day,day:anniversary.day,category:'Organizações',kind:'confirmed',channel:'public',organizationId:'career',origin:'anniversary',title:advancingCareer.name+' celebra '+anniversary.age+(anniversary.age===1?' ano':' anos'),summary:'Aniversário de fundação da organização.'});
+   // Cada tentativa tem sua própria referência. Uma reversão descarta também o cache.
+   const growthMarks=new Map<number,number>();
    checkpoint('preparação');
    for(let day=from+1;day<=to;day++){
      if(competition&&lockCompetitionRosters(competition,day,(cutoff,event)=>registrationIds(input.careerId,cutoff,seasonLoans,players,event.mode),cutoff=>loanPlayers(players,seasonLoans,cutoff)))
@@ -1383,7 +1378,7 @@ async function handleRequest(event:MessageEvent){
      const loaned=new Set(currentLoans.map(row=>row.player_id));
      if(annual.includes(day))players=renewWorld(players,seed,day,[...contracts,...currentLoans],aiHiring(input.careerId,day),managementPriority);
      const protectedIds=new Set([...legacy,...contracts.filter(c=>c.start_day<=day&&c.end_day>=day).map(c=>c.player_id)]);
-     recordDevelopmentNews(run,read,{...advancingCareer,day},beforeDevelopment,players,day,protectedIds);
+     recordDevelopmentNews(run,read,{...advancingCareer,day},beforeDevelopment,players,day,protectedIds,growthMarks);
      players=processMoodEvent(run,read,input.careerId,players,protectedIds,day,seed);
      checkpoint('desenvolvimento e rotinas diárias');
      if(competition?.editions.some(e=>e.fixtures.some(g=>isScheduledFixture(g)&&g.day<=day&&g.home!=='career'&&g.away!=='career'))){

@@ -419,18 +419,23 @@ export function processMoodEvent(run:Run,read:Read,careerId:string,players:Playe
  return players.map(p=>p.id===player.id?{...p,condition:{...before,morale,day}}:p);
 }
 
-export function recordDevelopmentNews(run:Run,read:Read,career:Career,before:Player[],after:Player[],day:number,owned:Set<number>){
+export function recordDevelopmentNews(run:Run,read:Read,career:Career,before:Player[],after:Player[],day:number,owned:Set<number>,growthMarks=new Map<number,number>()){
  const old=before===after?undefined:new Map(before.map(p=>[p.id,p]));
  for(const player of after){
    if(!owned.has(player.id)||player.status==='retired')continue;
    const previous=old?old.get(player.id):player;if(!previous)continue;
-   const mark=read("SELECT day,value FROM web_news_marks WHERE career_id=? AND kind='growth' AND entity_id=?",[career.id,String(player.id)]);
-   const baseline=Number(mark?.value??previous.overall);
-   if(!mark)run("INSERT INTO web_news_marks VALUES(?,'growth',?,?,?)",[career.id,String(player.id),Math.max(1,day-1),baseline]);
+   let baseline=growthMarks.get(player.id);
+   if(baseline===undefined){
+     const mark=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='growth' AND entity_id=?",[career.id,String(player.id)]);
+     baseline=Number(mark?.value??previous.overall);
+     if(!mark)run("INSERT INTO web_news_marks VALUES(?,'growth',?,?,?)",[career.id,String(player.id),Math.max(1,day-1),baseline]);
+     growthMarks.set(player.id,baseline);
+   }
    if(player.overall<baseline+1)continue;
    recordNews(run,read,career.id,{id:'growth:'+player.id+':'+day,day,category:'Jogadores',channel:'messages',mode:player.mode,title:player.nickname+' registra evolução no treinamento',
      summary:'Overall passou de '+baseline.toLocaleString('pt-BR',{maximumFractionDigits:2})+' para '+player.overall.toLocaleString('pt-BR',{maximumFractionDigits:2})+' nos ciclos de desenvolvimento.',playerId:player.id,organizationId:'career'});
    run("UPDATE web_news_marks SET day=?,value=? WHERE career_id=? AND kind='growth' AND entity_id=?",[day,player.overall,career.id,String(player.id)]);
+   growthMarks.set(player.id,player.overall);
  }
  if(!old)return;
  const newcomers=after.filter(p=>!old.has(p.id)&&p.status==='ranked'&&(p.estimateLow??0)>=85&&athleteAge(p.birthDay,day)<=21)

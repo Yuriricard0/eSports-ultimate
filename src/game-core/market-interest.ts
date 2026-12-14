@@ -16,6 +16,11 @@ type MarketLimits={
  expires:number; // Dias para expirar uma proposta.
 };
 export const marketLimits:Readonly<MarketLimits>={interval:7,club:2,athlete:2,window:30,repeat:35,refused:60,expires:14};
+// Dias de contrato, idade em anos e multiplicadores sobre interesse ou valor de transferência.
+export const marketTuning={
+ shortContractDays:90,developmentAge:23,academyInterest:1.25,shortContractInterest:1.25,
+ shortContractPrice:.82,pressurePrice:.88,careerOffer:.8,rivalOfferCeiling:1.15,
+} as const;
 export type Evidence={games:number;impact:number;priorGames?:number};
 type ObservedPlayer=Pick<Player,'id'|'mode'|'role'|'overall'|'birthDay'|'estimateLow'|'organization'> & Pick<Partial<Player>,'rankedPerformance'>;
 export function marketInterest(player:ObservedPlayer,buyer:{reputation:number;academy:boolean},incumbent:number|undefined,day:number,evidence:Evidence={games:0,impact:0},listed=false,remaining?:number){
@@ -27,8 +32,8 @@ export function marketInterest(player:ObservedPlayer,buyer:{reputation:number;ac
  const age=athleteAge(player.birthDay,day);
  const known=evidence.games>0?Math.min(0.48,0.14+evidence.games*0.035+Math.max(-2,Math.min(2,evidence.impact))*0.035):recognized?0.15:player.estimateLow!==null?0.10:0.015;
  const fit=incumbent===undefined?1:0.65;
- const development=buyer.academy&&age<=23?1.25:1;
- const contract=remaining!==undefined&&remaining<=90?1.25:1;
+ const development=buyer.academy&&age<=marketTuning.developmentAge?marketTuning.academyInterest:1;
+ const contract=remaining!==undefined&&remaining<=marketTuning.shortContractDays?marketTuning.shortContractInterest:1;
  return Math.min(.85,(known+(listed?.24:0))*fit*development*contract);
 }
 
@@ -88,8 +93,8 @@ export function rivalAskingPrice(player:Player,cover:Player[],day:number,plan?:M
  const surplus=replacement>=player.overall;
  const pressure=plan?.profile==='reconstrucao'||(seller?.arrears??0)>0;
  const scarcity=surplus?.56:player.overall-replacement<=4?.79:1.10;
- const term=remaining!==undefined&&remaining<=90?.82:1;
- return Math.max(100,Math.round(transferValue(player)*scarcity*term*(pressure?.88:1)/100)*100);
+ const term=remaining!==undefined&&remaining<=marketTuning.shortContractDays?marketTuning.shortContractPrice:1;
+ return Math.max(100,Math.round(transferValue(player)*scarcity*term*(pressure?marketTuning.pressurePrice:1)/100)*100);
 }
 export const approachSchema=`
 CREATE TABLE IF NOT EXISTS web_ai_market_days(career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,day INTEGER NOT NULL,PRIMARY KEY(career_id,day));
@@ -127,6 +132,8 @@ export function marketApproaches(players:Player[],catalog:WorldCatalog,owners:Re
    const athlete=historyByPlayer.get(previous.playerId)??[];athlete.push(previous);historyByPlayer.set(previous.playerId,athlete);
  }
  const count=(list:Approach[])=>list.filter(row=>row.day>day-limits.window).length;
+ // Todas as propostas deste ciclo usam o mesmo elenco. A efetivação revalida o vendedor após cada venda.
+ const valuations=new Map<number,{asking:number|undefined;surplus:boolean}>();
  const clubs=new Set<string>();
  const athletes=new Set<number>();
  for(const team of catalog.teams){
@@ -168,22 +175,28 @@ export function marketApproaches(players:Player[],catalog:WorldCatalog,owners:Re
        if(count(prior)>=limits.athlete||prior.some(row=>row.state==='open'&&row.expires>=day))continue;
        if(prior.some(row=>row.organization===buyer.id&&day-row.day<(row.state==='declined'?limits.refused:limits.repeat)))continue;
        const rival=rivals&&seller!=='career';
-       const cover=rival?(teamPlayers.get(player.team??'')??[]).filter(other=>other.id!==player.id&&!blocked.has(other.id)):[];
-       const asking=rival?rivalAskingPrice(player,cover,day,rivals.plans.get(seller),rivals.accounts.get(seller)):undefined;
+       let valuation=valuations.get(player.id);
+       if(rival&&!valuation){
+         const cover=(teamPlayers.get(player.team??'')??[]).filter(other=>other.id!==player.id&&!blocked.has(other.id));
+         valuation={asking:rivalAskingPrice(player,cover,day,rivals.plans.get(seller),rivals.accounts.get(seller)),
+           surplus:cover.some(other=>other.role===player.role&&other.overall>=player.overall)};
+         valuations.set(player.id,valuation);
+       }
+       const asking=valuation?.asking;
        if(rival&&(!rivals.accounts.has(seller)||asking===undefined))continue;
        const age=athleteAge(player.birthDay,day),observed=evidence.get(player.id);
-       const succession=rival&&incumbent!==undefined&&need(role)>=5&&age<=23&&
+       const succession=rival&&incumbent!==undefined&&need(role)>=5&&age<=marketTuning.developmentAge&&
          (plan?.profile==='formadora'||plan?.profile==='reconstrucao');
        const thin=(depth.get(team.id+':'+role)??0)===1;
        const floor=rival&&incumbent!==undefined&&(succession||thin)?incumbent-6:incumbent;
        const interest=marketInterest(player,{reputation:buyer.reputation,academy:team.academy||plan?.profile==='formadora'},floor,day,observed,
-         !!rival&&cover.some(other=>other.role===role&&other.overall>=player.overall),owners.get(player.id)??(player.aiContractEnd===undefined?undefined:player.aiContractEnd-day));
+         valuation?.surplus??false,owners.get(player.id)??(player.aiContractEnd===undefined?undefined:player.aiContractEnd-day));
        if(!interest)continue;
-       const fee=rival?Math.min(Math.round(transferValue(player)*1.15/100)*100,asking!):Math.round(transferValue(player)*.8/100)*100;
-       const fit=!rival?0:plan?.profile==='formadora'?Math.max(0,24-age)*.035:
+       const fee=rival?Math.min(Math.round(transferValue(player)*marketTuning.rivalOfferCeiling/100)*100,asking!):Math.round(transferValue(player)*marketTuning.careerOffer/100)*100;
+       const fit=!rival?0:plan?.profile==='formadora'?Math.max(0,marketTuning.developmentAge+1-age)*.035:
          plan?.profile==='competitiva'?Math.max(0,(observed?.games??0))*.007:
          plan?.profile==='investidora'?Math.max(0,player.overall-(incumbent??buyer.reputation))*.012:
-         plan?.profile==='reconstrucao'?Math.max(0,24-age)*.02-terms(player.overall).salary/100_000_000:0;
+         plan?.profile==='reconstrucao'?Math.max(0,marketTuning.developmentAge+1-age)*.02-terms(player.overall).salary/100_000_000:0;
        const value=interest+fit-(rival?fee/Math.max(rivals.accounts.get(buyer.id)?.balance??1,1)*.15:0);
        if(value>(best?.value??0)&&affordable(buyer.id,player,fee))best={player,interest,seller,fee,value};
      }

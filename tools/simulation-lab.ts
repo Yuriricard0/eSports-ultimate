@@ -5,7 +5,7 @@ import {createInterface} from 'node:readline';
 import {setImmediate} from 'node:timers/promises';
 import {workerHarness} from '../tests/helpers/worker-harness.ts';
 import {maximumTrainingEfficiency,athleteAge} from '../src/game-core/development.ts';
-import {marketLimits} from '../src/game-core/market-interest.ts';
+import {marketLimits,marketTuning} from '../src/game-core/market-interest.ts';
 import {gameVersion} from '../src/version.ts';
 import {nextUserFixture,type Season} from '../src/game-core/competitions.ts';
 import {roles,type Mode} from '../src/game-core/attributes.ts';
@@ -20,7 +20,8 @@ import {simulateAiEconomy} from './simulation-economy.ts';
 const allowed=[1,5,10,25,50,100];
 type Config={seasons:number;mode:Mode;seed:number;country:'BR';difficulty:'Fácil'};
 type Report={configuration:Config;gameVersion:string;parameterRevision:string;status:'running'|'complete'|'cancelled'|'failed';
- seasonsExecuted:number;results:SeasonMetrics[];timing:{season:number;elapsedMs:number;advanceMs:number;advancedDays:number}[];
+ seasonsExecuted:number;results:SeasonMetrics[];timing:{season:number;elapsedMs:number;advanceMs:number;advancedDays:number;stagesMs:Record<string,number>}[];
+ partial?:{season:number;day:number;stage:string};
  errors:{season:number;day:number;stage:string;message:string}[]};
 
 async function simulate(configuration:Config,report:Report,catalog:WorldCatalog,base:Player[]){
@@ -31,7 +32,9 @@ async function simulate(configuration:Config,report:Report,catalog:WorldCatalog,
  const terminal=process.stdin.isTTY?createInterface({input:process.stdin,terminal:false}):undefined;
  terminal?.on('line',line=>{if(line.trim().toLowerCase()==='q')cancel();});
  if(terminal)console.error('Para cancelar e guardar o relatório parcial, digite Q e pressione Enter.');
+ let stagesMs:Record<string,number>={};
  const request=workerHarness(db,catalog,{players:base,seed:configuration.seed,
+   observeCalendarStage:(stage,ms)=>{stagesMs[stage]=(stagesMs[stage]??0)+ms;},
    randomUUID:()=>`00000000-0000-4000-8000-${String(++sequence).padStart(12,'0')}`});
  let before:Player[]=[],from=0,previousDebt=new Set<string>();
  let stage='criação da carreira';
@@ -75,6 +78,7 @@ async function simulate(configuration:Config,report:Report,catalog:WorldCatalog,
    };
    for(number=1;number<=configuration.seasons&&!cancelled;number++){
      const started=performance.now();
+     stagesMs={};
      let advanceMs=0,advancedDays=0;
      season=undefined;
      from=report.results.at(-1)?.day??(current.day-1);
@@ -134,9 +138,10 @@ async function simulate(configuration:Config,report:Report,catalog:WorldCatalog,
      const previous=report.results.at(-1);
      report.results.push(previous?{...metrics,...compareSeasons(metrics,previous)}:metrics);
      report.seasonsExecuted++;
-     report.timing.push({season:number,elapsedMs:Math.round(performance.now()-started),advanceMs:Math.round(advanceMs),advancedDays});
+     report.timing.push({season:number,elapsedMs:Math.round(performance.now()-started),advanceMs:Math.round(advanceMs),advancedDays,stagesMs});
      console.error(`Temporada ${number}/${configuration.seasons} concluída · dia ${current.day}`);
    }
+   if(cancelled)report.partial={season:number,day:career?.day??0,stage};
    report.status=cancelled?'cancelled':'complete';
  }catch(error){
    report.status='failed';
@@ -188,7 +193,7 @@ try{
    if(!['MOBA','FPS'].includes(mode)||!allowed.includes(seasons)||!/^\d+$/.test(seedText??'')||!Number.isSafeInteger(seed)||seed>0xffffffff||args.length>4)
      throw Error('Cenário inválido. Use --help para ver os argumentos.');
    const configuration:Config={mode:mode as Mode,seasons,seed,country:'BR',difficulty:'Fácil'};
-   const parameters={marketLimits,maximumTrainingEfficiency,thresholds,managementPolicy:mode==='MOBA'?'laboratório-4':'laboratório-3'};
+   const parameters={marketLimits,marketTuning,maximumTrainingEfficiency,thresholds,managementPolicy:mode==='MOBA'?'laboratório-4':'laboratório-3'};
    const worldFile=readFileSync('public/data/real_teams_2026.json'),playersFile=readFileSync('public/data/players-v1.json');
    const revision=createHash('sha256').update(JSON.stringify(parameters)).update(worldFile).update(playersFile);
    for(const file of readdirSync('src/game-core').filter(name=>name.endsWith('.ts')).sort())revision.update(file).update(readFileSync('src/game-core/'+file));

@@ -1,3 +1,4 @@
+import {gameVersion} from '../src/version.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -31,7 +32,7 @@ test('abre e restaura um backup web V1.0 sem metadados de versão',async()=>{
    assert.equal(copy.balance,21500000);
    assert.equal(copy.day,38);assert.equal(copy.lastGameVersion,null);
    await request('rename',{careerId:copy.id,name:'Cópia'});
-   const saved=await request('list');assert.equal(saved.find((c:any)=>c.id===copy.id).lastGameVersion,'v1.8.0');assert.equal(saved.find((c:any)=>c.id==='legacy').lastGameVersion,null);
+   const saved=await request('list');assert.equal(saved.find((c:any)=>c.id===copy.id).lastGameVersion,gameVersion);assert.equal(saved.find((c:any)=>c.id==='legacy').lastGameVersion,null);
    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{db.close();rmSync(directory,{recursive:true,force:true});}
 });

@@ -30,9 +30,18 @@ export function MatchPreparation({mode,opponent,ownLineup=[],matches,strategy,on
      <label>Estratégia<select value={strategy} onChange={event=>onStrategy(event.target.value as Strategy)}>
        {Object.entries(strategyNames[mode]).map(([id,name])=><option key={id} value={id}>{name}</option>)}
      </select></label>
-     {mode==='FPS'&&onMap&&<label>Mapa<select aria-label="Mapa" value={mapId??''} onChange={event=>onMap(event.target.value)}><option value="">Seleção automática</option>
-       {tacticalMaps.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
    </div>
+   {mode==='FPS'&&onMap&&<div className="arena-picker" role="group" aria-label="Mapa">
+     <button type="button" aria-pressed={!mapId} onClick={()=>onMap('')}>
+       <svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.5">
+         <path d="M3 8h4c7 0 10 16 17 16h5m-5-5 5 5-5 5M3 24h4q3 0 6-4m6-8q3-4 5-4h5m-5-5 5 5-5 5"/>
+       </svg><span>Automática</span>
+     </button>
+     {tacticalMaps.map(row=><button key={row.id} type="button" aria-pressed={mapId===row.id} onClick={()=>onMap(row.id)}>
+       <img src={import.meta.env.BASE_URL+'arenas/atlas/'+row.id+'.webp'} loading="lazy" alt=""/>
+       <span>{row.name}</span>
+     </button>)}
+   </div>}
    <p>{strategyDescription[strategy]}</p>
    {full&&<p>Encaixe do plano ativo no elenco · {point(fit)} ponto(s) de força na preparação.</p>}
    {suggestion&&suggestion!==strategy&&<p><strong>Leitura do treinador</strong> · Considere {strategyLabel(mode,suggestion)} pelos atributos dos cinco titulares. {strategyDescription[suggestion]} A leitura considera o elenco atual e pode ser revista antes de simular.</p>}
@@ -81,6 +90,8 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  const frames=result.roundFrames??[];
  const count=mobaReplay?playback.timeline.length:frames.length;
  const [step,setStep]=useState(0);
+ const [routes,setRoutes]=useState(false),[expanded,setExpanded]=useState(false);
+ const viewer=useRef<HTMLDialogElement>(null);
  const [elapsed,setElapsed]=useState(0);
  const [selectedMoment,setSelectedMoment]=useState<{round:number;index:number}|null>(null);
  const [playing,setPlaying]=useState(autoPlay);
@@ -158,11 +169,14 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
    return [{event,order,target,substep}];
  }).sort((a,b)=>a.event.at-b.event.at||a.order-b.order);
 
- return <section className="tactical-board broadcast" aria-label="Transmissão tática 2D" data-light={light} data-discipline={result.mode}>
-   <div className="broadcast-heading">
-     <div><span className="broadcast-kicker">{modalityLabel(result.mode)}</span>
-       <h3>{mobaReplay?'Arena de Eternity':map?.name??'Mapa'}</h3>
-     </div>
+ const arenaName=mobaReplay?'Arena de Eternity':map?.name??'Mapa';
+ const field=<TacticalMap mode={result.mode} moba={elapsed?undefined:moba} positions={positions} round={fps} moment={moment} map={map} teams={result.teams} routes={routes}/>;
+ const routeToggle=<button type="button" aria-pressed={routes} onClick={()=>setRoutes(value=>!value)}>
+   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+     <circle cx="4" cy="15" r="2"/><circle cx="16" cy="5" r="2"/><path d="M6 15h7a2.5 2.5 0 0 0 0-5H7a2.5 2.5 0 0 1 0-5h7"/>
+   </svg>Rotas
+ </button>;
+ const controls=(
        <div className="broadcast-actions" role="group" aria-label="Navegação do replay">
          <button disabled={index===0&&momentIndex===0} onClick={()=>momentIndex>0?move(index,false,momentIndex-1):move(index-1,true)}>Anterior</button>
          <button className="primary" onClick={()=>{if(finished){setStep(0);setSelectedMoment(null);}setPlaying(!playing||finished);}}>
@@ -170,6 +184,13 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
          </button>
          <button disabled={finished} onClick={()=>playNext?move(index,false,momentIndex+1):move(index+1)}>Próximo</button>
        </div>
+ );
+ return <section className="tactical-board broadcast" aria-label="Transmissão tática 2D" data-light={light} data-discipline={result.mode}>
+   <div className="broadcast-heading">
+     <div><span className="broadcast-kicker">{modalityLabel(result.mode)}</span>
+       <h3>{arenaName}</h3>
+     </div>
+     {controls}
      <div className="broadcast-clock"><strong>{caption}</strong><span>{stage}{moba?' · '+(tracked?mobaPhaseAt(clock/60):moba.phase):''}</span></div>
    </div>
    <div className="broadcast-scoreboard" aria-label={mobaReplay?'Abates acumulados':'Placar do mapa'}>
@@ -184,7 +205,15 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
    </div>
    <div className="tactical-layout">
      <figure className="broadcast-figure">
-       <TacticalMap mode={result.mode} moba={elapsed?undefined:moba} positions={positions} round={fps} moment={moment} map={map} teams={result.teams}/>
+       {field}
+       {(mobaReplay||map)&&<div className="arena-tools">
+         {routeToggle}
+         <button type="button" aria-label="Ampliar mapa" title="Ampliar mapa" aria-haspopup="dialog" onClick={()=>{viewer.current?.showModal();setExpanded(true);}}>
+           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2">
+             <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/>
+           </svg>
+         </button>
+       </div>}
        <figcaption><strong>{caption}</strong>{moba?.objective&&!elapsed?' · Objetivo: '+objectiveNames[moba.objective]:''}
          {fps?' · Bomba '+(moment?.bomb??fps.bomb):''}
          <small>{tracked?'Vida e posições registradas pelo motor.':mobaReplay?'Destaques por zona registrada.':'Local das eliminações indisponível.'}</small>
@@ -207,6 +236,15 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
        })}</ul>
      </section>)}
    </div>
+   <dialog className="arena-viewer" aria-label={'Mapa ampliado · '+arenaName} ref={viewer} onClose={()=>setExpanded(false)}>
+     <div className="arena-topline">
+       <strong>{arenaName}</strong>
+       {boardScore&&<span>{result.teams[0].code||result.teams[0].name} <b>{boardScore[0]} × {boardScore[1]}</b> {result.teams[1].code||result.teams[1].name}</span>}
+       <div className="arena-tools">{routeToggle}<button type="button" onClick={()=>viewer.current?.close()}>Fechar</button></div>
+     </div>
+     {expanded&&field}
+     <div className="arena-topline"><span>{caption} · {stage}</span>{controls}</div>
+   </dialog>
    {mobaReplay?<dl className="broadcast-objectives" aria-label="Objetivos acumulados">
      {objectiveTotals.map(([key,label])=><div key={key}>
        <dt>{label}</dt><dd><span>{completedObjectives.filter(item=>item.objective===key&&item.team===0).length}</span>

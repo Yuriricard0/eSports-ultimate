@@ -36,7 +36,7 @@ test('busca salva limita resultados, abre campeonatos antigos e protege notícia
      {id:'s1:liga',name:'Liga São Paulo',region:'Brasil'},
      {id:'s1:cs_regional',name:'Circuito Regional CS2',mode:'FPS',region:'Brasil'},
    ]}));
-   const result=await request('career-search',{careerId:'a',query:'SAO PAULO'});
+   const result=await request('career-search',{careerId:'a',query:' SAO   PAULO '});
    assert.equal(result.competitions[0].target,'competition:1:s1:liga');
    const branded=await request('career-search',{careerId:'a',query:'strike division'});
    assert.equal(branded.competitions[0].title,'Circuito Regional de Strike Division');
@@ -47,4 +47,15 @@ test('busca salva limita resultados, abre campeonatos antigos e protege notícia
    assert.equal((await request('career-search',{careerId:'a',query:'treinador academy'})).staff[0].target,'academy:staff');
    assert.equal((await request('career-search',{careerId:'a',query:'x'})).news.length,0);
  }finally{db.close();}
+});
+
+test('a busca prioriza o apelido exato e encontra termos além dos 80 caracteres do índice',()=>{
+ const players=Array.from({length:8},(_,id)=>({id,nickname:'Orion '+id,name:'João',mode:'FPS'}));
+ players.push({id:42,nickname:'Órion',name:'A'.repeat(75)+' Silva',mode:'FPS'});
+ const index=searchableCareerDirectory(players,null,'São Paulo','SP');
+ const hits=directoryMatches(index,'orion').players;
+ assert.equal(hits.length,6);
+ assert.equal(hits[0].target,'player:42');
+ assert.equal(directoryMatches(index,'silva').players[0]?.id,'42');
+ assert.equal(normalizeSearch(' São    Paulo  '),'sao paulo');
 });

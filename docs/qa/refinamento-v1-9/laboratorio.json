@@ -1,0 +1,478 @@
+{
+  "sameMetrics": true,
+  "runs": [
+    {
+      "gameVersion": "v1.8.0",
+      "configuration": {
+        "mode": "FPS",
+        "seasons": 1,
+        "seed": 20261123,
+        "country": "BR",
+        "difficulty": "Fácil"
+      },
+      "parameterRevision": "a2bb92313e8decc5ce1469c1906c623b118c79a465c627aacb81ef8f11e57559",
+      "status": "complete",
+      "seasonsExecuted": 1,
+      "errors": [],
+      "results": [
+        {
+          "season": 1,
+          "day": 218,
+          "storage": {
+            "bytes": 22347776,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 216
+          },
+          "completedEvents": 5,
+          "events": 5,
+          "advanceMs": 6104,
+          "advancedDays": 217
+        }
+      ]
+    },
+    {
+      "gameVersion": "v1.9.0",
+      "configuration": {
+        "mode": "FPS",
+        "seasons": 1,
+        "seed": 20261123,
+        "country": "BR",
+        "difficulty": "Fácil"
+      },
+      "parameterRevision": "8d1236c0541191ddfaa7e853bf7001a89c584e43eac108d99fdc052ceb56f77f",
+      "status": "complete",
+      "seasonsExecuted": 1,
+      "errors": [],
+      "results": [
+        {
+          "season": 1,
+          "day": 218,
+          "storage": {
+            "bytes": 22347776,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 216
+          },
+          "completedEvents": 5,
+          "events": 5,
+          "advanceMs": 5889,
+          "advancedDays": 217,
+          "stagesMs": {
+            "preparação": 675,
+            "desenvolvimento e rotinas diárias": 1482,
+            "contratos": 16,
+            "mercado": 2167,
+            "inscrições, Academy e Solo Queue": 85,
+            "competições": 666,
+            "gravação de atletas": 787,
+            "finanças e finalização": 6
+          }
+        }
+      ]
+    },
+    {
+      "gameVersion": "v1.9.0",
+      "configuration": {
+        "mode": "FPS",
+        "seasons": 50,
+        "seed": 20261123,
+        "country": "BR",
+        "difficulty": "Fácil"
+      },
+      "parameterRevision": "a31a5d96cfd6a97bfbfc49565d1e3af74f88323a8e84466a1b0c25269fc4fbfa",
+      "status": "cancelled",
+      "seasonsExecuted": 9,
+      "partial": {
+        "season": 10,
+        "day": 3296,
+        "stage": "avanço do calendário"
+      },
+      "errors": [],
+      "results": [
+        {
+          "season": 1,
+          "day": 218,
+          "storage": {
+            "bytes": 22347776,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 216
+          },
+          "completedEvents": 5,
+          "events": 5,
+          "advanceMs": 4595,
+          "advancedDays": 217,
+          "stagesMs": {
+            "preparação": 544,
+            "desenvolvimento e rotinas diárias": 1224,
+            "contratos": 9,
+            "mercado": 1650,
+            "inscrições, Academy e Solo Queue": 51,
+            "competições": 494,
+            "gravação de atletas": 613,
+            "finanças e finalização": 5
+          }
+        },
+        {
+          "season": 2,
+          "day": 704,
+          "storage": {
+            "bytes": 44724224,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 622
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 11114,
+          "advancedDays": 486,
+          "stagesMs": {
+            "preparação": 1727,
+            "desenvolvimento e rotinas diárias": 2741,
+            "contratos": 35,
+            "mercado": 3544,
+            "inscrições, Academy e Solo Queue": 126,
+            "gravação de atletas": 1974,
+            "finanças e finalização": 21,
+            "competições": 938
+          }
+        },
+        {
+          "season": 3,
+          "day": 1067,
+          "storage": {
+            "bytes": 58183680,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 1000
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 9846,
+          "advancedDays": 363,
+          "stagesMs": {
+            "preparação": 1880,
+            "desenvolvimento e rotinas diárias": 2211,
+            "contratos": 24,
+            "mercado": 2746,
+            "inscrições, Academy e Solo Queue": 87,
+            "gravação de atletas": 1935,
+            "finanças e finalização": 25,
+            "competições": 931
+          }
+        },
+        {
+          "season": 4,
+          "day": 1430,
+          "storage": {
+            "bytes": 70406144,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 1395
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 11172,
+          "advancedDays": 363,
+          "stagesMs": {
+            "preparação": 2470,
+            "desenvolvimento e rotinas diárias": 2517,
+            "contratos": 26,
+            "mercado": 2556,
+            "inscrições, Academy e Solo Queue": 113,
+            "gravação de atletas": 2686,
+            "finanças e finalização": 38,
+            "competições": 757
+          }
+        },
+        {
+          "season": 5,
+          "day": 1795,
+          "storage": {
+            "bytes": 82616320,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 2079
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 11594,
+          "advancedDays": 365,
+          "stagesMs": {
+            "preparação": 2560,
+            "desenvolvimento e rotinas diárias": 3029,
+            "contratos": 16,
+            "mercado": 2437,
+            "inscrições, Academy e Solo Queue": 81,
+            "gravação de atletas": 2561,
+            "finanças e finalização": 46,
+            "competições": 853
+          }
+        },
+        {
+          "season": 6,
+          "day": 2165,
+          "storage": {
+            "bytes": 96043008,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 2702
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 13533,
+          "advancedDays": 370,
+          "stagesMs": {
+            "preparação": 2717,
+            "desenvolvimento e rotinas diárias": 3619,
+            "contratos": 15,
+            "mercado": 3096,
+            "inscrições, Academy e Solo Queue": 155,
+            "gravação de atletas": 2859,
+            "finanças e finalização": 46,
+            "competições": 1017
+          }
+        },
+        {
+          "season": 7,
+          "day": 2530,
+          "storage": {
+            "bytes": 108605440,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 3386
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 18403,
+          "advancedDays": 365,
+          "stagesMs": {
+            "preparação": 3144,
+            "desenvolvimento e rotinas diárias": 4802,
+            "contratos": 35,
+            "mercado": 4797,
+            "inscrições, Academy e Solo Queue": 267,
+            "gravação de atletas": 3631,
+            "finanças e finalização": 64,
+            "competições": 1653
+          }
+        },
+        {
+          "season": 8,
+          "day": 2893,
+          "storage": {
+            "bytes": 121217024,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 4043
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 59375,
+          "advancedDays": 363,
+          "stagesMs": {
+            "preparação": 7851,
+            "desenvolvimento e rotinas diárias": 14557,
+            "contratos": 261,
+            "mercado": 17611,
+            "inscrições, Academy e Solo Queue": 1015,
+            "gravação de atletas": 12182,
+            "finanças e finalização": 181,
+            "competições": 5651
+          }
+        },
+        {
+          "season": 9,
+          "day": 3256,
+          "storage": {
+            "bytes": 133390336,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 4712
+          },
+          "completedEvents": 6,
+          "events": 6,
+          "advanceMs": 50529,
+          "advancedDays": 363,
+          "stagesMs": {
+            "preparação": 8960,
+            "desenvolvimento e rotinas diárias": 13652,
+            "contratos": 128,
+            "mercado": 11436,
+            "inscrições, Academy e Solo Queue": 763,
+            "gravação de atletas": 11341,
+            "finanças e finalização": 278,
+            "competições": 3919
+          }
+        }
+      ]
+    },
+    {
+      "gameVersion": "v1.9.0",
+      "configuration": {
+        "mode": "MOBA",
+        "seasons": 100,
+        "seed": 20261123,
+        "country": "BR",
+        "difficulty": "Fácil"
+      },
+      "parameterRevision": "9f528c70eaf90e1eca234dd75df34b55a4bbecec40794554ea84bed0511bbdcf",
+      "status": "cancelled",
+      "seasonsExecuted": 6,
+      "partial": {
+        "season": 7,
+        "day": 2522,
+        "stage": "avanço do calendário"
+      },
+      "errors": [],
+      "results": [
+        {
+          "season": 1,
+          "day": 330,
+          "storage": {
+            "bytes": 31088640,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 331
+          },
+          "completedEvents": 10,
+          "events": 10,
+          "advanceMs": 10664,
+          "advancedDays": 329,
+          "stagesMs": {
+            "preparação": 1820,
+            "desenvolvimento e rotinas diárias": 2012,
+            "contratos": 70,
+            "mercado": 2252,
+            "inscrições, Academy e Solo Queue": 700,
+            "competições": 2434,
+            "gravação de atletas": 1349,
+            "finanças e finalização": 20
+          }
+        },
+        {
+          "season": 2,
+          "day": 687,
+          "storage": {
+            "bytes": 51736576,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 735
+          },
+          "completedEvents": 10,
+          "events": 10,
+          "advanceMs": 12115,
+          "advancedDays": 357,
+          "stagesMs": {
+            "preparação": 2402,
+            "desenvolvimento e rotinas diárias": 2319,
+            "contratos": 30,
+            "mercado": 2390,
+            "inscrições, Academy e Solo Queue": 641,
+            "gravação de atletas": 2045,
+            "finanças e finalização": 28,
+            "competições": 2091,
+            "recarga após reversão": 161
+          }
+        },
+        {
+          "season": 3,
+          "day": 1061,
+          "storage": {
+            "bytes": 69664768,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 1152
+          },
+          "completedEvents": 10,
+          "events": 10,
+          "advanceMs": 14440,
+          "advancedDays": 374,
+          "stagesMs": {
+            "preparação": 3141,
+            "desenvolvimento e rotinas diárias": 2655,
+            "contratos": 37,
+            "mercado": 2777,
+            "inscrições, Academy e Solo Queue": 780,
+            "gravação de atletas": 2593,
+            "finanças e finalização": 48,
+            "competições": 2399
+          }
+        },
+        {
+          "season": 4,
+          "day": 1426,
+          "storage": {
+            "bytes": 84905984,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 1561
+          },
+          "completedEvents": 10,
+          "events": 10,
+          "advanceMs": 13430,
+          "advancedDays": 365,
+          "stagesMs": {
+            "preparação": 3179,
+            "desenvolvimento e rotinas diárias": 2341,
+            "contratos": 33,
+            "mercado": 2427,
+            "inscrições, Academy e Solo Queue": 628,
+            "gravação de atletas": 2542,
+            "finanças e finalização": 47,
+            "competições": 2223
+          }
+        },
+        {
+          "season": 5,
+          "day": 1791,
+          "storage": {
+            "bytes": 100446208,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 2301
+          },
+          "completedEvents": 10,
+          "events": 10,
+          "advanceMs": 16358,
+          "advancedDays": 365,
+          "stagesMs": {
+            "preparação": 3488,
+            "desenvolvimento e rotinas diárias": 3677,
+            "contratos": 46,
+            "mercado": 2934,
+            "inscrições, Academy e Solo Queue": 557,
+            "gravação de atletas": 3072,
+            "finanças e finalização": 44,
+            "competições": 2530
+          }
+        },
+        {
+          "season": 6,
+          "day": 2157,
+          "storage": {
+            "bytes": 116285440,
+            "dbIntegrity": true,
+            "foreignKeyErrors": 0,
+            "news": 2974
+          },
+          "completedEvents": 10,
+          "events": 10,
+          "advanceMs": 56385,
+          "advancedDays": 366,
+          "stagesMs": {
+            "preparação": 8678,
+            "desenvolvimento e rotinas diárias": 11263,
+            "contratos": 160,
+            "mercado": 12198,
+            "inscrições, Academy e Solo Queue": 3690,
+            "gravação de atletas": 10029,
+            "finanças e finalização": 314,
+            "competições": 10012
+          }
+        }
+      ]
+    }
+  ]
+}
