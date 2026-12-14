@@ -119,11 +119,18 @@ export function equipmentArtPaths(product:EquipmentProduct){
 
 export type EquipmentStock={sku:string;quantity:number};
 export type EquipmentAssignment={player_id:number;category:EquipmentCategory;sku:string;unit:number};
+export const setupTrainingLimit=.03;
 export function setupTraining(mode:string,rows:EquipmentAssignment[],playerId:number){
- return Math.min(.03,rows.filter(row=>row.player_id===playerId).reduce((sum,row)=>{
+ const occupied=new Set<EquipmentCategory>();
+ let total=0;
+ for(const row of rows){
+   if(row.player_id!==playerId||occupied.has(row.category)||!Number.isSafeInteger(row.unit)||row.unit<1)continue;
    const item=equipmentCatalog.find(item=>item.id===row.sku&&item.mode===mode);
-   return sum+(item?.training??0)/6;
- },0));
+   if(!item?.slots.includes(row.category))continue;
+   occupied.add(row.category);
+   total+=item.training/6;
+ }
+ return Math.min(setupTrainingLimit,total);
 }
 export function sponsorKit(id:string){
  const key=id.split(':').at(-1);

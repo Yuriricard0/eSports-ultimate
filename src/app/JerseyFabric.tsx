@@ -14,7 +14,7 @@ const motifs:Partial<Record<Uniform['pattern'],string>>={
 };
 export function JerseyFabric({uniform,back}:{uniform:Uniform;back:boolean}){
  const id=useId().replace(/[^a-zA-Z0-9_-]/g,'');
- const texture='/assets/uniforms/'+(back?'back':'front')+'.webp';
+ const texture=import.meta.env.BASE_URL+'assets/uniforms/'+(back?'back':'front')+'.webp';
  const {pattern,primary,secondary,detail}=uniform;
  const photo=<image href={texture} width="100" height="120" preserveAspectRatio="none"/>;
  return <svg className="kit-fabric" viewBox="0 0 100 120" aria-hidden="true">

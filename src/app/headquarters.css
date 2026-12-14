@@ -1,0 +1,8 @@
+.headquarters .headquarters-scene{aspect-ratio:auto;height:clamp(220px,32vh,370px)}
+.headquarters .headquarters-scene>div{right:16px;overflow-wrap:anywhere;text-shadow:0 1px 5px #000}
+.headquarters .headquarters-stages small{display:block;margin-bottom:4px;font-size:12px;letter-spacing:.025em}
+.headquarters .headquarters-summary ul,.headquarters .headquarters-summary p{margin:5px 0}
+.headquarters .hq-next{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.hq-next img{width:clamp(96px,9vw,160px);aspect-ratio:1.5;object-fit:cover;border-radius:5px}
+.hq-next>div{flex:1 1 150px}
+.hq-next small{color:#c3dece}

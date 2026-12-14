@@ -20,6 +20,26 @@ import {currentPlayerSituation} from '../src/game-core/news.ts';
 import {groupInboxDecisions,groupInboxMessages,interviewCandidates} from '../src/game-core/news-communications.ts';
 import type {Fixture,Season} from '../src/game-core/competitions.ts';
 import type {NewsItem} from '../src/game-core/news.ts';
+import {seasonRetrospective} from '../src/game-core/news-retrospective.ts';
+import {resolveRumor} from '../src/game-core/news-stories.ts';
+
+test('arquivo parcial conserva participantes da época e separa elenco de rumores e relatórios privados',()=>{
+ const season={number:1,year:2027,startDay:1,editions:[{id:'liga',key:'liga',name:'Liga',mode:'MOBA',endDay:60,champion:'r',
+   participants:[{id:'career',name:'Aurora'},{id:'r',name:'Rival'}],fixtures:[],finalOrder:['r','career']}]} as Season;
+ const arrival:NewsItem={id:'contract:7:2',day:2,category:'Mercado',title:'Nyx assina com Aurora',summary:'',kind:'confirmed',origin:'contract',playerId:7,organizationId:'career'};
+ const rumor:NewsItem={...arrival,id:'rumor:7',kind:'rumor',title:'Especulação',day:3};
+ const internal:NewsItem={...arrival,id:'interno',channel:'messages',title:'Oferta privada',day:4};
+ const stories=[arrival,rumor,internal];
+ const archive=seasonRetrospective(season,undefined,60,'Aurora',stories,new Map())!;
+ assert.match(archive.content,/Campanha de Aurora\n0 títulos\.\nLiga — 2º lugar/);
+ assert.match(archive.content,/Movimentações do elenco\nNyx assina com Aurora/);
+ assert.match(archive.summary,/Arquivo parcial/);
+ assert.doesNotMatch(archive.content,/Especulação|Oferta privada/);
+ assert.deepEqual(archive,seasonRetrospective(season,undefined,100,'Nova marca',[...stories,{...arrival,day:90,title:'Nyx se aposenta',origin:'retirement'}],new Map()));
+ const transfer={...arrival,id:'ai-transfer:r:7:6',day:6,origin:'ai-transfer',organizationId:'r'};
+ assert.equal(resolveRumor(rumor,[internal,{...transfer,kind:'opinion'},{...transfer,playerId:8}],35).status,'stale');
+ assert.equal(resolveRumor(rumor,[internal,transfer],6).evidence?.id,transfer.id);
+});
 
 test('convites respeitam resultados reais e agrupamentos preservam todos os avisos',()=>{
  const match=(id:string,day:number,phase:Fixture['phase'],winner?:string):Fixture=>({
@@ -57,6 +77,13 @@ test('notícias reais após compra/dispensa, perfil atual, recarga, backup e eve
    assert.ok(inbox.decisions.some((item:any)=>item.id==='offer:'+offered.id&&item.target==='market:negotiations'));
    assert.deepEqual(inbox.decisions.map((item:any)=>item.deadline),inbox.decisions.map((item:any)=>item.deadline).sort((a:number,b:number)=>a-b));
    await request('confirm-offer',{careerId:'a',id:offered.id});
+   const bid={day:1,expires:3,playerId:7,organization:'rival',team:'team',seller:'career',state:'open'};
+   db.prepare('INSERT INTO web_ai_approaches VALUES(?,?,?,?,?)').run('a',1,'rival',7,JSON.stringify(bid));
+   const pending=async()=> (await request('news-inbox',{careerId:'a'})).decisions;
+   assert.ok((await pending()).some((item:any)=>item.id==='incoming:1:rival:7'&&item.target==='roster'&&item.deadline===3));
+   assert.ok(!(await pending()).some((item:any)=>item.id==='offer:'+offered.id));
+   await request('decline-approach',{careerId:'a',playerId:7,team:'team',offerDay:1});
+   assert.ok(!(await pending()).some((item:any)=>item.id==='incoming:1:rival:7'));
    const bought=await list();assert.ok(bought.items.some((n:any)=>n.playerId===7&&n.title.includes('transferido')));
    assert.ok(bought.items.some((n:any)=>n.summary.includes('Rival')));
    const daily=await request('news-day',{careerId:'a',day:1});
@@ -89,6 +116,16 @@ test('notícias reais após compra/dispensa, perfil atual, recarga, backup e eve
    assert.equal(Number(db.prepare('SELECT COUNT(*) n FROM web_world_events').get()!.n),count);
    restoreWebBackup((sql,bind=[])=>db.prepare(sql).all(...bind),(sql,bind=[])=>{db.prepare(sql).run(...bind);},()=>'copy');
    const restored=await request('news',{careerId:'copy',filter:{}});assert.deepEqual(JSON.parse(JSON.stringify(restored)),JSON.parse(JSON.stringify(afterInterview)));
+   const contract=db.prepare("SELECT salary FROM web_current_contracts WHERE career_id='copy' AND player_id=7").get()!;
+   await request('renew-contract',{careerId:'copy',playerId:7,salary:Number(contract.salary),days:180});
+   await request('news',{careerId:'copy',filter:{}});
+   db.exec("UPDATE careers SET day=(SELECT end_day+1 FROM web_current_contracts WHERE career_id='copy' AND player_id=7) WHERE id='copy'");
+   const rumors=await request('news',{careerId:'copy',filter:{kind:'rumor'}});
+   const report=rumors.items.find((item:NewsItem)=>item.playerId===7);
+   assert.equal(report.credibility,'média');
+   assert.deepEqual([...report.relatedStoryIds],['renewal:7:'+day]);
+   assert.equal(report.sourceNewsId,'expiry:7:2');
+   assert.deepEqual(await request('news',{careerId:'copy',filter:{kind:'rumor'}}),rumors);
    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{db.close();if(!resolve(dir).startsWith(resolve(tmpdir(),'uem-news-')))throw Error('Diretório temporário inesperado.');rmSync(dir,{recursive:true,force:true});}
 });

@@ -34,3 +34,27 @@ test('gráfico distingue realizado e projetado e consulta valores mensais',()=>{
  assert.match(app.text(),/Despesas no período\s+111/);
  assert.doesNotMatch(app.text(),/Despesas no período\s+156/);
 });
+
+test('contrato híbrido mostra a entrega e a próxima parcela',async()=>{
+ const sponsors=[{id:'s0:lumera-hybrid',company:'Lumera Monitores',state:'accepted',accepted_day:2,duration:180,payment:900000}];
+ const app=appHarness({listFinances:async()=>({...data,sponsors})},[],'Finances',{career:{id:'a',day:60,mode:'FPS'},players:[]});
+ app.render();await app.flush();app.button('Patrocínios').props.onClick();app.render();
+ assert.match(app.text(),/entregues na assinatura/i);
+ assert.match(app.text(),/Próximo vencimento/);
+});
+
+test('atalhos do gráfico selecionam o fluxo mensal sem alterar a projeção',()=>{
+ const before=JSON.stringify(data);
+ const app=appHarness({},[],'FinanceCashChart',{data,horizon:3,setHorizon:()=>{}});
+ app.render();app.button('+2 meses').props.onClick();app.render();
+ assert.equal(app.control('Período do gráfico').props.value,'forecast-2');
+ assert.match(app.text(),/Despesas no período\s+111/);
+ assert.equal(JSON.stringify(data),before);
+});
+test('proposta só em produtos não soma caixa ao valor contratado',async()=>{
+ const sponsors=[{id:'s0:arcgear',state:'pending',expires_day:90,duration:180,payment:1,company:'ArcForge'}];
+ const app=appHarness({listFinances:async()=>({...data,sponsors})},[],'Finances',{career:{id:'a',day:60,mode:'FPS'},players:[]});
+ app.render();await app.flush();app.button('Patrocínios').props.onClick();app.render();
+ assert.match(app.text(),/Somente produtos/);
+ assert.match(app.text(),/Sem pagamento em dinheiro/);
+});

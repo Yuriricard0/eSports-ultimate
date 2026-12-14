@@ -44,3 +44,24 @@ test('patrocinadores especialistas respeitam modalidade e região',()=>{
  assert.ok(offers('FPS','Europa').includes('Lumera Monitores'));
  assert.ok(!offers('FPS','Europa',60).includes('Ório Mobilidade'));
 });
+
+test('expansão reserva o menor caixa diário, desconta atrasos uma vez e reaproveita kits livres',()=>{
+ const base=expansionStudy('FPS',0,1);
+ const balance=base.initial+base.reserve+100;
+ const projection=cashProjection(1,balance,20,[{day:10,expense:120},{day:20,income:120},{day:100,expense:balance}]);
+ const before=JSON.stringify(projection);
+ const study=expansionStudy('FPS',balance,1,projection);
+ assert.equal(study.remaining,-40);
+ assert.equal(study.viable,false);
+ assert.equal(study.projected90,80);
+ const stock=[{sku:'fps-2',quantity:3},{sku:'moba-2',quantity:4}];
+ const used=[{sku:'fps-2',category:'mouse' as const,unit:1,player_id:1},{sku:'fps-2',category:'keyboard' as const,unit:2,player_id:2}];
+ assert.equal(expansionStudy('FPS',balance,1,projection,stock,used).equipment,base.equipment*4/5);
+ assert.equal(JSON.stringify(projection),before);
+});
+test('agenda consolidada concilia parcelas e ignora valores fora do horizonte',()=>{
+ const p=cashProjection(1,100,5,[{day:1,income:40},{day:361,expense:5},{day:361,income:10},{day:362,expense:9}]);
+ assert.deepEqual(p.due,[{day:361,income:10,expense:5}]);
+ assert.equal(p.months[11].balance,100);
+ assert.equal(payrollHealth(cashProjection(1,0,0,[]),0).level,'Sustentável');
+});

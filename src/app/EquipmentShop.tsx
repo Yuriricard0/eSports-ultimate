@@ -1,6 +1,7 @@
 import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useRef,useState} from 'react';
-import {equipmentCatalog,equipmentCategories,equipmentCollections,equipmentQuality,setupTraining,type EquipmentCategory,type EquipmentProduct} from '../game-core/equipment';
+import {equipmentCatalog,equipmentCategories,equipmentCollections,equipmentQuality,setupTraining,setupTrainingLimit,type EquipmentCategory,type EquipmentProduct} from '../game-core/equipment';
+import './equipment-shop.css';
 import type {Career} from '../game-core/career';
 import type {Player} from '../game-core/recruitment';
 import {assignEquipment,buyEquipment,listFinances,type FinanceState} from '../persistence/repository';
@@ -41,21 +42,25 @@ function displayOrder(item:EquipmentProduct){
 }
 
 export function EquipmentStore({career,players,onUpdated}:{career:Career;players:Player[];onUpdated:(career:Career)=>Promise<void>}){
+ const inFlight=useRef(false);
  const [data,setData]=useState<FinanceState|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  useEffect(()=>{let active=true;listFinances(career.id).then(value=>{if(active)setData(value);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false;};},[career]);
  const perform=async(action:()=>Promise<Career>,success:string)=>{
-   if(busy)return;
+   if(inFlight.current)return;
+   inFlight.current=true;
    setBusy(true);setError('');setMessage('');
    try{await onUpdated(await action());setData(await listFinances(career.id));setMessage(success);}
    catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
-   finally{setBusy(false);}
+   finally{inFlight.current=false;setBusy(false);}
  };
  return <>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
    {data?<EquipmentShop data={data} career={career} players={players} busy={busy}
-     buy={sku=>{
+     buy={(sku,quantity)=>{
        const product=equipmentCatalog.find(item=>item.id===sku);
-       if(product&&window.confirm(`Comprar ${product.name} por ${equipmentMoney(product.price)}?`))
-         void perform(()=>buyEquipment(career.id,sku,1),'Equipamento adicionado ao inventário.');
+       if(!product||inFlight.current)return;
+       const cost=product.price*quantity;
+       if(window.confirm(`Comprar ${quantity} × ${product.name} por ${equipmentMoney(cost)}?\nSaldo após a compra: ${equipmentMoney(data.balance-cost)}`))
+         void perform(()=>buyEquipment(career.id,sku,quantity,product.price),`${quantity} × ${product.name} no inventário. Atribua as peças em Setups.`);
      }}
      assign={(player,category,sku)=>void perform(()=>assignEquipment(career.id,player,category,sku),'Setup atualizado.')}/>
    :!error&&<p role="status">Carregando loja…</p>}
@@ -63,13 +68,14 @@ export function EquipmentStore({career,players,onUpdated}:{career:Career;players
 }
 
 export function EquipmentShop({data,career,players,busy,buy,assign}:{data:FinanceState;career:Career;players:Player[];busy:boolean;
- buy:(sku:string)=>void;assign:(player:number,category:EquipmentCategory,sku:string)=>void}){
+ buy:(sku:string,quantity:number)=>void;assign:(player:number,category:EquipmentCategory,sku:string)=>void}){
  const [view,setView]=useState<typeof sections[number]>('Loja');
  const [category,setCategory]=useState<EquipmentCategory|'kits'|''>(''),[tier,setTier]=useState(''),[selected,setSelected]=useState(0);
  const [mode,setMode]=useState(career.mode),[productId,setProduct]=useState(()=>career.mode.toLowerCase()+'-mouse-3');
  const [price,setPrice]=useState(''),[order,setOrder]=useState(''),[comparison,setComparison]=useState('');
  const [collection,setCollection]=useState('');
  const [page,setPage]=useState(0);
+ const [quantity,setQuantity]=useState(1);
  const [equippedAthlete,setEquippedAthlete]=useState<number|null>(null);
  const detailRef=useRef<HTMLElement>(null);
  const owned=new Set(data.equipmentPlayers??[]);
@@ -91,6 +97,7 @@ export function EquipmentShop({data,career,players,busy,buy,assign}:{data:Financ
  const pageCount=Math.ceil(visible.length/pageSize),activePage=Math.min(page,Math.max(0,pageCount-1));
  const shelf=visible.slice(activePage*pageSize,(activePage+1)*pageSize);
  const selectedProduct=shelf.find(item=>item.id===productId)??shelf[0];
+ useEffect(()=>{setQuantity(1);},[selectedProduct?.id,view,data.equipment]);
  useEffect(()=>{setPage(0);},[view,category,mode,collection,tier,price,order]);
  const comparables=equipmentCatalog.filter(product=>selectedProduct&&product.id!==selectedProduct.id&&product.mode===selectedProduct.mode&&
    product.slots.join(',')===selectedProduct.slots.join(','));
@@ -112,8 +119,10 @@ export function EquipmentShop({data,career,players,busy,buy,assign}:{data:Financ
    setCollection(brand);setProduct('');setTier('');setPrice('');setCategory('');setView('Loja');
  };
  const detail=(item:EquipmentProduct)=>{
+   const capacity=Math.max(0,10-count(item.id));
+   const units=Math.min(quantity,capacity||1),cost=units*item.price;
    const reason=item.mode!==career.mode?'Compra restrita à divisão de '+modalityLabel(career.mode)+'.':
-     count(item.id)>=10?'Limite de dez unidades atingido.':data.balance<item.price?'Caixa insuficiente.':'';
+     !capacity?'Limite de dez unidades atingido.':data.balance<cost?'Caixa insuficiente.':'';
    return <article ref={detailRef} className="shop-detail" aria-label="Detalhes do produto" data-tier={item.tier}>
      <div className="shop-detail-art" data-slot={item.slots.length===1?item.slots[0]:'kit'}>
        <EquipmentArt item={item} priority/><span className="shop-quality" data-tier={item.tier}>{item.label}</span>
@@ -122,12 +131,17 @@ export function EquipmentShop({data,career,players,busy,buy,assign}:{data:Financ
        <span className="shop-maker">{item.manufacturer}</span><h3>{item.name}</h3><p className="shop-product-meta">{productType(item)} · {modalityLabel(item.mode)}</p>
        <p>{item.description}</p>
        <dl><div><dt>Eficiência de treino por peça atribuída</dt><dd>{benefit(item)}</dd></div>
-         <div><dt>No inventário</dt><dd>{count(item.id)} {count(item.id)===1?'unidade':'unidades'}</dd></div>
-         {count(item.id)>0&&item.slots.map(slot=><div key={slot}><dt>{equipmentCategories[slot]} para atribuir</dt><dd>{available(item.id,slot)}</dd></div>)}
+         <div><dt>Total da organização</dt><dd>{count(item.id)} {count(item.id)===1?'unidade':'unidades'}</dd></div>
+         {item.slots.map(slot=><div key={slot}><dt>{equipmentCategories[slot]} para atribuir</dt><dd>{available(item.id,slot)}</dd></div>)}
        </dl>
        <div className="shop-buy">
-         <strong>{priceLabel(item)}</strong>
-         {item.price>0?<button className="primary" disabled={busy||!!reason} onClick={()=>buy(item.id)}>{busy?'Processando…':'Comprar equipamento'}</button>:
+         {item.price>0&&capacity>0&&item.mode===career.mode&&<label className="shop-quantity">Quantidade
+           <select disabled={busy} value={units} onChange={event=>setQuantity(Number(event.target.value))}>
+             {Array.from({length:capacity},(_,index)=><option key={index} value={index+1}>{index+1}</option>)}
+           </select><small>{priceLabel(item)} por unidade</small>
+         </label>}
+         <strong>{item.price?equipmentMoney(cost):priceLabel(item)}</strong>
+         {item.price>0?<button className="primary" disabled={busy||!!reason} onClick={event=>{if((event?.detail??0)<2)buy(item.id,units);}}>{busy?'Processando…':'Comprar equipamento'}</button>:
            <span>Entregue por patrocinadores.</span>}
          {!!item.price&&reason&&<span>{reason}</span>}
        </div>
@@ -164,20 +178,39 @@ export function EquipmentShop({data,career,players,busy,buy,assign}:{data:Financ
  return <section className="panel equipment-shop">
    <div className="equipment-heading">
      <div><p>Divisão ativa · {modalityLabel(career.mode)}</p><h1>Loja de Equipamentos</h1></div>
-
+     <div className="shop-wallet"><small>Saldo em caixa</small><strong>{equipmentMoney(data.balance)}</strong></div>
    </div>
    <nav className="event-tabs" aria-label="Seções de equipamentos">{sections.map(item=><button key={item} aria-pressed={item===view} onClick={()=>setView(item)}>{item}</button>)}</nav>
    {view==='Setups'?athlete?<div className="setup-board">
      <div className="setup-player"><PlayerPortrait index={athlete.portraitIndex}/><label>Atleta<select value={athlete.id} onChange={event=>setSelected(Number(event.target.value))}>
        {roster.map(player=><option key={player.id} value={player.id}>{player.nickname}</option>)}
-     </select></label><strong>+{percent(setupTraining(athlete.mode,taken,athlete.id))} de eficiência de treino</strong></div>
+     </select></label><small>{modalityLabel(athlete.mode)} · {categories.filter(([slot])=>taken.some(row=>row.player_id===athlete.id&&row.category===slot)).length}/{categories.length} peças equipadas</small>
+       <strong>+{percent(setupTraining(athlete.mode,taken,athlete.id))} de eficiência de treino</strong>
+       <progress aria-label="Eficiência do setup em relação ao limite de treino" value={setupTraining(athlete.mode,taken,athlete.id)} max={setupTrainingLimit}/>
+       <small>Limite de {percent(setupTrainingLimit)} por atleta, sem aumento direto de Overall. Para transferir uma peça, selecione “Padrão do clube” e depois equipe o outro atleta.</small>
+     </div>
      <div className="setup-slots">{categories.map(([slot,label])=>{
        const assigned=taken.find(row=>row.player_id===athlete.id&&row.category===slot);
-       const product=items.find(item=>item.id===assigned?.sku);
-       const choices=items.filter(item=>item.slots.includes(slot)&&(available(item.id,slot)>0||item.id===assigned?.sku));
-       return <label key={slot}>{label}<select disabled={busy} value={assigned?.sku??''} onChange={event=>assign(athlete.id,slot,event.target.value)}>
-         <option value="">Padrão do clube</option>{choices.map(item=><option key={item.id} value={item.id}>{item.name} · {item.label} ({available(item.id,slot)} livre)</option>)}
-       </select><small>{product?product.manufacturer+' · '+product.label+' · +'+percent(product.training/6):'Nenhum bônus de equipamento'}</small></label>;
+       const product=equipmentCatalog.find(item=>item.id===assigned?.sku);
+       const choices=equipmentCatalog.filter(item=>item.mode===athlete.mode&&item.slots.includes(slot)&&(available(item.id,slot)>0||item.id===assigned?.sku));
+       const change=(sku:string)=>{
+         const next=choices.find(item=>item.id===sku);
+         const preview=taken.filter(row=>row.player_id!==athlete.id||row.category!==slot);
+         if(next)preview.push({player_id:athlete.id,category:slot,sku,unit:1});
+         const before=percent(setupTraining(athlete.mode,taken,athlete.id)),after=percent(setupTraining(athlete.mode,preview,athlete.id));
+         if(window.confirm(`${athlete.nickname} · ${label}\n${product?.name??'Padrão do clube'} → ${next?.name??'Padrão do clube'}\nEficiência de treino do setup: +${before} → +${after}${product?'\nA peça atual volta ao estoque.':''}`))assign(athlete.id,slot,sku);
+       };
+       return <div key={slot} className="setup-piece">
+         <div className="setup-visual">{product?<EquipmentArt item={product}/>:<EquipmentCategoryIcon category={slot}/>}</div>
+         <span><EquipmentCategoryIcon category={slot}/>{label}</span>
+         <strong>{product?product.name+' · nº '+assigned?.unit:'Padrão do clube'}</strong>
+         <select aria-label={label} disabled={busy||(!choices.length&&!assigned)} value={assigned?.sku??''} onChange={event=>change(event.target.value)}>
+         <option value="">Padrão do clube</option>{choices.map(item=><option key={item.id} value={item.id}>{item.name} · {item.id===assigned?.sku?'Em uso':benefit(item)+' · '+available(item.id,slot)+' livres'}</option>)}
+       </select><small>{product?product.manufacturer+' · '+product.label+' · '+benefit(product):choices.length?'Peças disponíveis para equipar':'Sem peça livre para esta modalidade'}</small>
+       <button type="button" aria-label={'Buscar '+label+' na loja'} onClick={()=>{
+         setMode(athlete.mode);setCategory(slot);setPrice('');setTier('');setCollection('');setOrder('');setPage(0);
+         setEquippedAthlete(athlete.id);setProduct(product?.id??'');setComparison('');setView('Loja');
+       }}>{product?'Comparar na loja':'Buscar na loja'} →</button></div>;
      })}</div>
    </div>:<p>Contrate um atleta para montar o primeiro setup.</p>:view==='Fornecedores'?<section className="shop-suppliers">
      <h2>Fornecedores</h2>
@@ -224,7 +257,7 @@ export function EquipmentShop({data,career,players,busy,buy,assign}:{data:Financ
          <span className="shop-card-visual">
            <EquipmentArt item={item} priority={index<4}/>
            <span className="shop-card-badges"><span className="shop-quality" data-tier={item.tier}>{item.label}</span>
-             {count(item.id)>0&&<span className="shop-owned">{count(item.id)} em estoque</span>}</span>
+             {count(item.id)>0&&<span className="shop-owned">{count(item.id)} no clube</span>}</span>
          </span>
          <span className="shop-card-copy">
            <span className="shop-maker">{item.manufacturer}</span><strong>{item.name}</strong><small>{productType(item)} · {modalityLabel(item.mode)}</small>
@@ -236,8 +269,8 @@ export function EquipmentShop({data,career,players,busy,buy,assign}:{data:Financ
        <span className="equipment-tag">{item.slots.map(slot=>equipmentCategories[slot]).join(' · ')}</span>
        <h3>{item.name}</h3><p>{item.manufacturer} · {item.label}</p>
        <p>{item.description} {item.training?benefit(item)+' de treino por peça atribuída.':' Sem bônus de treino.'}</p>
-       <p>{count(item.id)} em estoque{view==='Inventário'?' · '+(item.tier===5?'Patrocínio':'Compra'):''}</p>
-       <p>{item.slots.map(slot=>equipmentCategories[slot]+': '+available(item.id,slot)+' livres').join(' · ')}</p>
+       <p>{count(item.id)} no clube · {item.price?'Compra':'Patrocínio'}</p>
+       {item.slots.map(slot=><p key={slot}>{equipmentCategories[slot]} · Em estoque: {available(item.id,slot)} · Em uso: {count(item.id)-available(item.id,slot)}</p>)}
      </article>)}</div>}
      {pageCount>1&&<nav className="shop-pagination" aria-label="Páginas de equipamentos">
        <button onClick={()=>setPage(activePage-1)} disabled={!activePage}>Anterior</button>

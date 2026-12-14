@@ -1,4 +1,15 @@
 import {modalities} from './modalities.ts';
+import {hashSeed} from './competitions.ts';
+
+export function seriesHeadline(id:string,winner:string,loser:string,event:string,stage:string,upset:boolean){
+ const location=(stage.startsWith('desempate')?'no ':'na ')+stage;
+ if(upset)return `${event} · ${winner} surpreende ${loser} ${location}`;
+ return [
+   `${winner} supera ${loser} ${location} · ${event}`,
+   `${event} · ${stage}: ${winner} vence ${loser}`,
+   `${event} · ${location}, ${winner} bate ${loser}`,
+ ][hashSeed(id)%3];
+}
 
 export const newsKinds={confirmed:'Confirmado',rumor:'Rumor',opinion:'Opinião'} as const;
 export type NewsKind=keyof typeof newsKinds;

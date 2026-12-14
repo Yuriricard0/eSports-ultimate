@@ -25,6 +25,13 @@ test('viagem só aparece para LAN, tem três padrões e evita choque de agenda',
  assert.equal(travelOptions(career,season('cs_major',[fixture('lan',11),fixture('other',10)]),1,[]).some(row=>row.fixtureId==='lan'),false);
 });
 
+test('reserva sem partida vigente deixa a agenda livre sem gerar nova cobrança para a mesma série',()=>{
+ const trip=travelOptions(career,season(),1,[])[0];
+ const changed=season('cs_major',[fixture('lan',25),fixture('other',11)]);
+ assert.deepEqual(travelOptions(career,changed,1,[trip]).map(option=>option.fixtureId),['other','other','other']);
+ assert.equal(travelOptions({...career,country:'??'},season(),1,[]).length,0);
+});
+
 test('limite de 30 dias considera somente reservas automáticas da modalidade',()=>{
  const trip=travelOptions(career,season(),1,[])[0];
  const record={...trip,bookedDay:8,automatic:true,applied:false} satisfies TravelRecord;
@@ -45,18 +52,23 @@ test('Worker valida cotação, persiste permissões e impede duplicar o débito'
    await assert.rejects(()=>request('travel-policy',{careerId:'a',policy:{mode:'automatic',standard:trip.standard,budget:trip.total,division:'FPS'}}),/centro/);
    await request('travel-policy',{careerId:'a',policy:{mode:'recommend',standard:trip.standard,budget:0,division:'FPS'}});
    await assert.rejects(()=>request('travel-book',{careerId:'a',fixtureId:trip.fixtureId,standard:trip.standard,total:1}),/custo mudou/);
-   const input={careerId:'a',fixtureId:trip.fixtureId,standard:trip.standard,total:trip.total};
+   const input={careerId:'a',fixtureId:trip.fixtureId,standard:trip.standard,total:trip.total,matchDay:trip.matchDay};
+   await assert.rejects(()=>request('travel-book',{...input,matchDay:trip.matchDay+1}),/data mudou/);
    await request('travel-book',input);
    await assert.rejects(()=>request('travel-book',input),/já reservada/);
    const saved=await workerHarness(db,{organizations:[],teams:[],leagues:[]})('travel-state',{careerId:'a'});
    assert.equal(saved.bookings.length,1);
    assert.equal(saved.policy.mode,'recommend');
+   assert.equal(saved.bookings[0].scheduled,true);
+   db.prepare('UPDATE web_competition_seasons SET data=?').run(JSON.stringify(season('cs_major',[])));
+   assert.equal((await request('travel-state',{careerId:'a'})).bookings[0].scheduled,false);
    assert.equal(db.prepare("SELECT balance FROM careers WHERE id='a'").get()!.balance,25000000-trip.total);
    assert.equal(db.prepare("SELECT COUNT(*) n FROM web_cash_events WHERE category='travel'").get()!.n,1);
  }finally{db.close();}
 });
 
-test('avanço respeita limite, reserva automática reabre sem repetir o débito',async()=>{
+for(const scenario of ['automatic','manual','recommend','unavailable','budget'] as const)
+test('avanço revalida autorização e limite de viagem · '+scenario,async()=>{
  const db=new DatabaseSync(':memory:');
  try{
    const request=workerHarness(db,{organizations:[],teams:[],leagues:[]});
@@ -72,8 +84,16 @@ test('avanço respeita limite, reserva automática reabre sem repetir o débito'
    db.prepare('INSERT INTO web_competition_seasons VALUES(?,?,?)').run('a',1,JSON.stringify(season()));
    const {options:[trip],balance}=await request('travel-state',{careerId:'a'});
    await request('travel-policy',{careerId:'a',policy:{mode:'automatic',standard:trip.standard,budget:trip.total,division:'FPS'}});
+   if(scenario==='manual'||scenario==='recommend')await request('travel-policy',{careerId:'a',policy:{mode:scenario,standard:trip.standard,budget:trip.total,division:'FPS'}});
+   if(scenario==='unavailable')db.exec("DELETE FROM web_facilities WHERE career_id='a'");
+   if(scenario==='budget')await request('travel-policy',{careerId:'a',policy:{mode:'automatic',standard:trip.standard,budget:trip.total-1,division:'FPS'}});
    await request('advance',{careerId:'a',expectedDay:1,days:7});
    const saved=await workerHarness(db,{organizations:[],teams:[],leagues:[]})('travel-state',{careerId:'a'});
+   if(scenario!=='automatic'){
+     assert.equal(saved.bookings.length,0);
+     assert.equal(saved.balance,balance);
+     return;
+   }
    assert.equal(saved.bookings.length,1);
    assert.equal(saved.bookings[0].automatic,true);
    assert.equal(saved.balance,balance-trip.total);

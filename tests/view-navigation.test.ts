@@ -342,3 +342,12 @@ test('portal restaura os filtros combinados e a ordem ao retornar e permite limp
  app.button('Limpar filtros').props.onClick();app.render();await settle();
  assert.equal(calls.at(-1).organizationId,'');assert.doesNotMatch(app.text(),/Filtros ativos/);
 });
+
+test('setup abre a categoria da peça ausente sem efetuar compra',()=>{
+ const app=appHarness({},[],'EquipmentShop',{career:{mode:'FPS'},players:[{id:7,nickname:'Nyx',mode:'FPS'}],busy:false,
+ data:{balance:900000,equipmentPlayers:[7],equipment:[],setups:[]},buy:()=>assert.fail(),assign:()=>assert.fail()});
+ app.render();app.button('Setups').props.onClick();app.render();
+ app.control('Buscar Monitor na loja').props.onClick();app.render();
+ assert.match(app.text(),/Lumera Pivot/);
+ assert.doesNotMatch(app.text(),/Vector One/);
+});

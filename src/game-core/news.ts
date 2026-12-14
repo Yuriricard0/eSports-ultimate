@@ -5,10 +5,11 @@ import type {Season} from './competitions.ts';
 import {fixtureStageName,hashSeed} from './competitions.ts';
 import {athleteAge,playerCondition} from './development.ts';
 import {commercialRecognition,facilityDefinitions,type FacilityKind} from './finance.ts';
-import {editorialOutlet,editorialQuota,newsKinds,type NewsKind,type NewsOutlet} from './news-editorial.ts';
+import {editorialOutlet,editorialQuota,seriesHeadline,newsKinds,type NewsKind,type NewsOutlet} from './news-editorial.ts';
 import {countryRegions} from './countries.ts';
-import {fanExpectation,socialFromNews,type FanExpectation,type SocialAuthor} from './news-social.ts';
-import {recordedRivalries,resolveRumor} from './news-stories.ts';
+import {fanExpectation,fanProgress,socialFromNews,type FanExpectation,type SocialAuthor} from './news-social.ts';
+import {competitionLabel,modalityLabel} from './modalities.ts';
+import {recordedRivalries,rivalryHistory,resolveRumor,rumorWindow} from './news-stories.ts';
 import {academyChampions,retrospectiveDay,seasonRetrospective} from './news-retrospective.ts';
 
 type Bind=(string|number)[];
@@ -22,9 +23,9 @@ export type NewsVisual={kind:'match'|'transfer'|'trophy'|'player'|'organization'
 export type NewsItem={id:string;day:number;category:NewsCategory;title:string;summary:string;playerId?:number;organizationId?:string;fixtureId?:string;target?:'finances';
  content?:string;mode?:string;origin?:string;relevance?:number;channel?:'public'|'messages'|'social';competitionId?:string;season?:number;socialAuthor?:SocialAuthor;
  relatedOrganizationIds?:string[];visual?:NewsVisual;kind?:NewsKind;outlet?:NewsOutlet;
- sourceNewsId?:string;relatedFixtureIds?:string[];relatedStoryIds?:string[];credibility?:'baixa'};
+ sourceNewsId?:string;relatedFixtureIds?:string[];relatedStoryIds?:string[];credibility?:'baixa'|'média'};
 export type NewsFilter={category?:string;query?:string;mode?:string;organizationId?:string;page?:number;pageSize?:number;channel?:'public'|'messages'|'social';scope?:'world';order?:'relevance';kind?:NewsKind;includeHighlights?:boolean;retrospectives?:boolean};
-export type NewsPage={items:NewsItem[];total:number;available:{categories:string[];modes:string[];organizations:string[]};highlights?:NewsItem[];social?:{limit:number;expectation:FanExpectation}};
+export type NewsPage={items:NewsItem[];total:number;available:{categories:string[];modes:string[];organizations:string[]};highlights?:NewsItem[];social?:{limit:number;expectation:FanExpectation;progress?:string}};
 // Legacy private reports remain private when old rows omit the channel.
 export const newsChannelSql="COALESCE(json_extract(data,'$.channel'),CASE WHEN news_key LIKE 'mood:%' OR news_key LIKE 'growth:%' OR news_key LIKE 'prospect:%' THEN 'messages' ELSE 'public' END)";
 
@@ -111,7 +112,8 @@ export function listNews(read:Read,all:All,careerId:string,filter:NewsFilter,pla
  const items=all('SELECT data FROM web_news WHERE '+clause+' ORDER BY '+order+' LIMIT ? OFFSET ?',[...bind,...(filter.order==='relevance'?[careerId]:[]),pageSize,page*pageSize])
    .map(row=>JSON.parse(String(row.data)) as NewsItem);
  const highlights=filter.includeHighlights?all('SELECT data FROM web_news WHERE '+clause+' ORDER BY '+relevanceOrder+' LIMIT 3',[...bind,careerId]).map(row=>JSON.parse(String(row.data)) as NewsItem):undefined;
- return {items,total,available,...(highlights?{highlights}:{}),...(filter.channel==='social'?{social:socialSettings(read,careerId)}:{})};
+ const social=filter.channel==='social'?socialSettings(read,careerId,true):undefined;
+ return {items,total,available,...(highlights?{highlights}:{}),...(social?{social}:{})};
 }
 
 export function currentPlayerSituation(player:Player,contracts:Contract[],organizations:Record<string,string>,careerName:string){
@@ -121,27 +123,40 @@ export function currentPlayerSituation(player:Player,contracts:Contract[],organi
  if(player.status==='retired')return 'Aposentado';if(player.status==='ranked')return 'Ranked · amador';return 'Livre no mercado';
 }
 
-export function socialSettings(read:Read,careerId:string){
+export function socialSettings(read:Read,careerId:string,showProgress=false){
  const row=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='social-limit' AND entity_id='feed'",[careerId]);
- const expectation=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='fan-expectation' ORDER BY day DESC,CAST(entity_id AS INTEGER) DESC LIMIT 1",[careerId]);
- return {limit:Number(row?.value??2),expectation:Number(expectation?.value??0) as FanExpectation};
+ const mark=read("SELECT value,day,entity_id FROM web_news_marks WHERE career_id=? AND kind='fan-expectation' ORDER BY day DESC,CAST(entity_id AS INTEGER) DESC LIMIT 1",[careerId]);
+ const expectation=Number(mark?.value??0) as FanExpectation;
+ const season=showProgress&&mark?read('SELECT s.data,c.mode,c.day FROM web_competition_seasons s JOIN careers c ON c.id=s.career_id WHERE s.career_id=? AND s.number=?',[careerId,Number(mark.entity_id)]):undefined;
+ const progress=season?fanProgress(JSON.parse(String(season.data)),String(season.mode),Number(season.day),expectation,Number(mark!.day)):undefined;
+ return {limit:Number(row?.value??2),expectation,progress};
 }
 
 export function recordFanExpectation(run:Run,read:Read,career:Career,season:Season,prior:Season[]){
  const existing=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='fan-expectation' AND entity_id=?",[career.id,String(season.number)]);
  if(existing)return Number(existing.value) as FanExpectation;
- const editions=prior.flatMap(previous=>previous.editions);
+ const editions=prior.flatMap(previous=>previous.editions).filter(e=>e.mode===career.mode);
+ const entered=season.editions.filter(e=>e.mode===career.mode&&e.participants.some(team=>team.id==='career'));
  const exposure=editions.reduce((total,event)=>total+event.fixtures.filter(game=>game.result&&(game.home==='career'||game.away==='career')).length,0);
  const partners=Number(read("SELECT COUNT(*) n FROM web_sponsors WHERE career_id=? AND state='accepted'",[career.id])?.n??0);
  const starters=Number(read("SELECT COUNT(*) n FROM web_current_contracts WHERE career_id=? AND starter=1",[career.id])?.n??0);
  const expectation=fanExpectation({reputation:career.reputation??40,recognition:commercialRecognition(career.day,exposure,partners),
    titles:editions.filter(edition=>edition.champion==='career').length,
-   international:season.editions.some(event=>event.prestige!=='Regional'&&event.participants.some(team=>team.id==='career')),starters});
+   access:!!season.pyramid&&entered.some(event=>event.key===season.pyramid!.access),
+   international:entered.some(event=>event.prestige!=='Regional'),starters});
  run("INSERT INTO web_news_marks VALUES(?,'fan-expectation',?,?,?)",[career.id,String(season.number),career.day,expectation]);
  return expectation;
 }
 
 export function relatedNews(read:Read,all:All,career:Career,newsId:string){
+ if(newsId.startsWith('social:')){
+   const source=read(`SELECT p.data FROM web_news s JOIN web_news p ON p.career_id=s.career_id
+     AND p.news_key=COALESCE(json_extract(s.data,'$.sourceNewsId'),substr(s.news_key,8))
+     WHERE s.career_id=? AND s.news_key=? AND json_extract(s.data,'$.channel')='social'
+     AND COALESCE(json_extract(p.data,'$.channel'),'public')='public' AND p.day<=?
+     AND p.news_key NOT LIKE 'mood:%' AND p.news_key NOT LIKE 'growth:%' AND p.news_key NOT LIKE 'prospect:%'`,[career.id,newsId,career.day]);
+   return {items:source?[JSON.parse(String(source.data)) as NewsItem]:[],rumor:undefined};
+ }
  const row=read("SELECT data FROM web_news WHERE career_id=? AND news_key=? AND COALESCE(json_extract(data,'$.channel'),'public')='public' AND news_key NOT LIKE 'mood:%' AND news_key NOT LIKE 'growth:%' AND news_key NOT LIKE 'prospect:%'",[career.id,newsId]);
  if(!row)return {items:[]};
  const item=JSON.parse(String(row.data)) as NewsItem;
@@ -158,16 +173,31 @@ export function relatedNews(read:Read,all:All,career:Career,newsId:string){
    .map(record=>JSON.parse(String(record.data)) as NewsItem).reverse();
  const rumor=item.kind==='rumor'?resolveRumor(item,item.playerId===undefined?[]:all(`
    SELECT data FROM web_news WHERE career_id=? AND day>? AND day<=? AND json_extract(data,'$.playerId')=?
-   AND json_extract(data,'$.origin') IN ('contract','ai','retirement') ORDER BY day,sequence`,
-   [career.id,item.day,Math.min(career.day,item.day+30),item.playerId]).map(record=>JSON.parse(String(record.data)) as NewsItem),career.day):undefined;
+   AND ${newsChannelSql}='public' AND json_extract(data,'$.origin') IN ('contract','ai','ai-transfer','retirement') ORDER BY day,sequence`,
+   [career.id,item.day,Math.min(career.day,item.day+rumorWindow),item.playerId]).map(record=>JSON.parse(String(record.data)) as NewsItem),career.day):undefined;
+ // Keep the original report and outcome accessible even after a long career.
+ if(rumor){
+   const source=item.sourceNewsId&&read(`SELECT data FROM web_news WHERE career_id=? AND news_key=? AND day<=? AND ${newsChannelSql}='public'`,
+     [career.id,item.sourceNewsId,item.day]);
+   for(const entry of [source?JSON.parse(String(source.data)) as NewsItem:undefined,rumor.evidence]){
+     if(entry&&!matches.some(row=>row.id===entry.id))matches.push(entry);
+   }
+   matches.sort((a,b)=>a.day-b.day);
+ }
  return {items:matches,rumor};
 }
 
-export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:Player[],catalog:WorldCatalog){
+// One worker-local index of completed series. Never retain player stats, maps or full seasons.
+export type EditorialHistory={careerId:string;season:number;day:number;pairs:ReturnType<typeof rivalryHistory>};
+export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:Player[],catalog:WorldCatalog,history?:EditorialHistory){
  const byId=new Map(players.map(p=>[p.id,p])),organizations=new Map(catalog.organizations.map(org=>[org.id,org.name]));
  const nickname=(id:number)=>byId.get(id)?.nickname??'Atleta '+id;
  const allowed=editorialQuota();
- const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=? ORDER BY number',[career.id]).map(row=>JSON.parse(String(row.data)) as Season);
+ const latest=Number(read('SELECT MAX(number) n FROM web_competition_seasons WHERE career_id=?',[career.id])?.n??0);
+ const cached=history?.careerId===career.id&&history.season===latest&&history.day<=career.day?history:undefined;
+ const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=? AND number>=? ORDER BY number',[career.id,cached?latest:0]).map(row=>JSON.parse(String(row.data)) as Season);
+ // Revisit the last synchronized day for same-day actions. Stable keys prevent repeat publication.
+ const since=cached?.day??1;
  const archived=new Set(all("SELECT news_key FROM web_news WHERE career_id=? AND news_key LIKE 'retrospective:%'",[career.id]).map(row=>Number(String(row.news_key).slice(14))));
  const currentSeason=seasons.at(-1),social=socialSettings(read,career.id);
  const academy=new Map(all('SELECT player_id,MIN(day) day FROM web_academy_snapshots WHERE career_id=? AND day<=? GROUP BY player_id',
@@ -196,7 +226,7 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
    }
    return added;
  };
- for(const contract of all('SELECT * FROM web_contracts WHERE career_id=? AND start_day<=? ORDER BY start_day,player_id',[career.id,career.day])){
+ for(const contract of all('SELECT * FROM web_contracts WHERE career_id=? AND start_day BETWEEN ? AND ? ORDER BY start_day,player_id',[career.id,since,career.day])){
    const id=Number(contract.player_id),day=Number(contract.start_day);
    const transfer=read(`SELECT q.organization FROM web_negotiations n JOIN web_transfer_quotes q ON q.negotiation_id=n.id
      JOIN web_ai_cash_events a ON a.career_id=n.career_id AND a.organization=q.organization AND a.amount=q.fee
@@ -213,7 +243,7 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
      visual:{kind:'transfer',source:source?organizations.get(source)??source:undefined,destination:career.name},relatedOrganizationIds:source?[source,'career']:['career'],playerId:id,organizationId:'career'});
  }
  if(read("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_loans'",[])){
-   for(const loan of all('SELECT player_id,start_day,end_day,origin,club FROM web_loans WHERE career_id=? AND start_day<=? ORDER BY start_day,player_id',[career.id,career.day])){
+   for(const loan of all('SELECT player_id,start_day,end_day,origin,club FROM web_loans WHERE career_id=? AND start_day BETWEEN ? AND ? ORDER BY start_day,player_id',[career.id,since,career.day])){
      const id=Number(loan.player_id),day=Number(loan.start_day);
      const source=loan.origin==='career'?career.name:String(loan.club),destination=loan.origin==='career'?String(loan.club):career.name;
      post({id:'loan:'+id+':'+day,day,category:'Mercado',title:nickname(id)+' chega por empréstimo a '+destination,
@@ -221,26 +251,26 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
        visual:{kind:'transfer',source,destination},playerId:id,organizationId:'career'});
    }
  }
- const closures=all('SELECT * FROM web_contract_closures WHERE career_id=? AND day<=? ORDER BY day,player_id,start_day',[career.id,career.day]);
+ const closures=all('SELECT * FROM web_contract_closures WHERE career_id=? AND day BETWEEN ? AND ? ORDER BY day,player_id,start_day',[career.id,since,career.day]);
  const departure=(id:number,day:number,start:number,reason:string)=>post({id:'departure:'+id+':'+day+':'+start,day,category:'Mercado',
    title:nickname(id)+(reason==='sold'?' é vendido por ':' é dispensado por ')+career.name,
    summary:reason==='sold'?career.name+' confirma a saída de '+nickname(id)+' por transferência.':nickname(id)+' deixa o elenco de '+career.name+' após o encerramento do vínculo.',visual:{kind:'transfer',source:career.name},playerId:id,organizationId:'career'});
  for(const closure of closures)departure(Number(closure.player_id),Number(closure.day),Number(closure.start_day),String(closure.reason));
- for(const row of all("SELECT player_id,day,kind,COUNT(*) total FROM web_market_moves WHERE career_id=? AND kind IN ('sold','released') GROUP BY player_id,day,kind ORDER BY day",[career.id])){
+ for(const row of all("SELECT player_id,day,kind,COUNT(*) total FROM web_market_moves WHERE career_id=? AND day>=? AND kind IN ('sold','released') GROUP BY player_id,day,kind ORDER BY day",[career.id,since])){
    const known=closures.filter(c=>c.player_id===row.player_id&&c.day===row.day&&c.reason===row.kind).length;
    if(Number(row.total)>known)departure(Number(row.player_id),Number(row.day),0,String(row.kind));
  }
- for(const row of all("SELECT player_id,day FROM web_market_moves WHERE career_id=? AND kind='renewed' ORDER BY day,player_id",[career.id])){
+ for(const row of all("SELECT player_id,day FROM web_market_moves WHERE career_id=? AND day>=? AND kind='renewed' ORDER BY day,player_id",[career.id,since])){
    const id=Number(row.player_id),day=Number(row.day);
    post({id:'renewal:'+id+':'+day,day,category:'Mercado',title:nickname(id)+' renova com '+career.name,summary:'A renovação do contrato foi confirmada pela organização.',playerId:id,organizationId:'career'});
  }
- for(const row of all(`SELECT c.player_id,c.start_day,c.end_day FROM web_contracts c WHERE career_id=? AND end_day<?
-   AND NOT EXISTS(SELECT 1 FROM web_contract_closures x WHERE x.career_id=c.career_id AND x.player_id=c.player_id AND x.start_day=c.start_day) ORDER BY end_day`,[career.id,career.day])){
+ for(const row of all(`SELECT c.player_id,c.start_day,c.end_day FROM web_contracts c WHERE career_id=? AND end_day>=? AND end_day<?
+   AND NOT EXISTS(SELECT 1 FROM web_contract_closures x WHERE x.career_id=c.career_id AND x.player_id=c.player_id AND x.start_day=c.start_day) ORDER BY end_day`,[career.id,since-1,career.day])){
    const id=Number(row.player_id);
    post({id:'expiry:'+id+':'+row.start_day,day:Number(row.end_day)+1,category:'Mercado',title:nickname(id)+' encerra vínculo com '+career.name,
      summary:'Chega ao fim o contrato de '+nickname(id)+' com '+career.name+'.',visual:{kind:'transfer',source:career.name},playerId:id,organizationId:'career'});
  }
- for(const row of all("SELECT * FROM web_ai_cash_events WHERE career_id=? AND event_key LIKE 'hire:%' ORDER BY day,event_key",[career.id])){
+ for(const row of all("SELECT * FROM web_ai_cash_events WHERE career_id=? AND day>=? AND event_key LIKE 'hire:%' ORDER BY day,event_key",[career.id,since])){
    const id=Number(String(row.event_key).split(':').at(-2)),org=String(row.organization);
    post({id:'ai:'+row.event_key,day:Number(row.day),category:'Mercado',title:nickname(id)+' assina com '+(organizations.get(org)??org),
      summary:[(organizations.get(org)??org)+' reforça o elenco com '+nickname(id)+'.',nickname(id)+' tem chegada confirmada ao elenco de '+(organizations.get(org)??org)+'.'][hashSeed(String(row.event_key))%2],
@@ -258,34 +288,35 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
      relevance:move.fee>=8000000?82:57});
  }
  for(const season of seasons.filter(season=>!archived.has(season.number)))for(const edition of season.editions){
+   const event=competitionLabel(edition.name);
    const meetings=new Map<string,number>();
    for(const game of [...edition.fixtures].sort((a,b)=>(a.result?.completedDay??Infinity)-(b.result?.completedDay??Infinity)||a.id.localeCompare(b.id))){
      if(!game.result||game.result.completedDay>career.day)continue;
      const pair=[game.home,game.away].sort().join(':');
      const prior=meetings.get(pair)??0;
-     meetings.set(pair,prior+1);
+     if(!game.result.administrative)meetings.set(pair,prior+1);
      if(!game.result||(game.phase==='regular'&&game.home!=='career'&&game.away!=='career'))continue;
      const home=edition.participants.find(p=>p.id===game.home),away=edition.participants.find(p=>p.id===game.away),winner=edition.participants.find(p=>p.id===game.result!.winner);if(!home||!away||!winner)continue;
      const loser=winner.id===home.id?away:home,phase=fixtureStageName(edition,game).toLowerCase();
      const upset=winner.reputation+15<loser.reputation;
      if(game.result.administrative){
        post({id:'series:'+game.id,day:game.result.completedDay,category:'Campeonatos',title:'Decisão administrativa dá resultado a '+winner.name,
-         summary:'Resultado oficial atribuído em '+edition.name+' por escalação inelegível.',mode:edition.mode,competitionId:edition.id,season:season.number,
+         summary:'Resultado oficial atribuído em '+event+' por escalação inelegível.',mode:edition.mode,competitionId:edition.id,season:season.number,
          relevance:game.phase==='final'?90:60,relatedOrganizationIds:[home.organization,away.organization],organizationId:winner.organization,fixtureId:game.id});
        continue;
      }
      const impact=game.phase==='final'?90:upset?80:game.phase==='regular'?45:65;
      const prestige=edition.prestige==='Major'?8:edition.prestige==='Internacional'?5:0;
      const local=edition.region===countryRegions[career.country]||edition.region==='Brasil'&&career.country==='BR';
-     post({id:'series:'+game.id,day:game.result.completedDay,category:'Campeonatos',title:upset?winner.name+' surpreende '+loser.name+' em '+edition.name:[winner.name+' supera '+loser.name+' em '+edition.name,winner.name+' vence '+loser.name+' pela '+phase][hashSeed(game.id)%2],
+     post({id:'series:'+game.id,day:game.result.completedDay,category:'Campeonatos',title:seriesHeadline(game.id,winner.name,loser.name,event,phase,upset),
        summary:home.name+' '+game.result.score[0]+' × '+game.result.score[1]+' '+away.name+' · MD'+game.bestOf+'.',
-       content:winner.name+' venceu '+loser.name+' pela '+phase+' de '+edition.name+'.\n\n'+home.name+' '+game.result.score[0]+' × '+game.result.score[1]+' '+away.name+'. Série melhor de '+game.bestOf+'.',
+       content:event+' · '+phase+'. '+winner.name+' venceu '+loser.name+'.\n\n'+home.name+' '+game.result.score[0]+' × '+game.result.score[1]+' '+away.name+'. Série melhor de '+game.bestOf+'.',
        mode:edition.mode,competitionId:edition.id,season:season.number,relevance:Math.min(99,impact+prestige+Math.min(prior,3)+Number(local)*3),
-       visual:{kind:'match',label:edition.name,home:home.name,away:away.name,homeOrganizationId:home.organization,awayOrganizationId:away.organization,score:game.result.score},relatedOrganizationIds:[home.organization,away.organization],organizationId:winner.organization,fixtureId:game.id});
+       visual:{kind:'match',label:event,home:home.name,away:away.name,homeOrganizationId:home.organization,awayOrganizationId:away.organization,score:game.result.score},relatedOrganizationIds:[home.organization,away.organization],organizationId:winner.organization,fixtureId:game.id});
      if(upset&&game.phase==='final')post({
-       id:'analysis:'+game.id,day:game.result.completedDay,kind:'opinion',category:'Campeonatos',title:'A leitura da Mesa de Jogo: a final de '+edition.name,
+       id:'analysis:'+game.id,day:game.result.completedDay,kind:'opinion',category:'Campeonatos',title:'A leitura da Mesa de Jogo: a final de '+event,
        summary:'Na nossa leitura, a final mostra por que a reputação de entrada não decide uma série.',
-       content:`${winner.name} venceu ${loser.name}, que tinha maior reputação registrada entre os participantes. ${prior?`As equipes já haviam se enfrentado ${prior} vez(es) nesta edição. `:''}Para a Mesa de Jogo, o contraste torna o desfecho uma surpresa esportiva.`,
+       content:`${winner.name} venceu ${loser.name}, que tinha maior reputação registrada entre os participantes. ${prior?`As equipes já haviam se enfrentado ${prior} ${prior===1?'vez':'vezes'} nesta edição. `:''}Para a Mesa de Jogo, o contraste torna o desfecho uma surpresa esportiva.`,
        mode:edition.mode,competitionId:edition.id,season:season.number,relevance:77,fixtureId:game.id,relatedOrganizationIds:[home.organization,away.organization],
      });
    }
@@ -300,27 +331,28 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
        const home=edition.participants.find(p=>p.id===game.home),away=edition.participants.find(p=>p.id===game.away);
        return home&&away?[game.result!.administrative?`${home.name} × ${away.name} · Resultado administrativo (${game.result!.winner===home.id?home.name:away.name})`:home.name+' '+game.result!.score[0]+' × '+game.result!.score[1]+' '+away.name]:[];
      });if(!lines.length)continue;
-     post({id:'round:'+edition.id+':'+key,day:games[0].result!.completedDay,category:'Campeonatos',title:edition.name+': os resultados da rodada '+games[0].round,
+     post({id:'round:'+edition.id+':'+key,day:games[0].result!.completedDay,category:'Campeonatos',title:event+': os resultados da rodada '+games[0].round,
        summary:lines.length+' '+(lines.length===1?'confronto concluído':'confrontos concluídos')+' na temporada regular.',content:lines.join('\n\n'),
-       mode:edition.mode,competitionId:edition.id,season:season.number,relevance:30,visual:{kind:'match',label:edition.name},
+       mode:edition.mode,competitionId:edition.id,season:season.number,relevance:30,visual:{kind:'match',label:event},
        relatedFixtureIds:games.map(game=>game.id),
        relatedOrganizationIds:[...new Set(games.flatMap(g=>edition.participants.filter(p=>p.id===g.home||p.id===g.away).map(p=>p.organization)))]});
    }
  }
  for(const award of all('SELECT * FROM web_competition_awards WHERE career_id=? ORDER BY day,competition_id',[career.id])){
-   if(archived.has(Number(award.season)))continue;
-   const edition=seasons.flatMap(s=>s.editions).find(e=>e.id===award.competition_id),champion=edition?.participants.find(p=>p.id===award.team_id);
+   if(archived.has(Number(award.season))||(cached&&Number(award.season)<latest))continue;
+   const edition=seasons.find(s=>s.number===award.season)?.editions.find(e=>e.id===award.competition_id),champion=edition?.participants.find(p=>p.id===award.team_id);
    const name=champion?.name??(award.organization==='career'?career.name:organizations.get(String(award.organization))??String(award.organization));
-   const key='champion:'+award.season+':'+award.competition_id,final=edition?.fixtures.filter(g=>g.phase==='final'&&g.result).at(-1);
+   const eventName=competitionLabel(String(award.name));
+   const key='champion:'+award.season+':'+award.competition_id,final=edition?.fixtures.filter(g=>g.phase==='final'&&g.result&&g.result.completedDay<=Number(award.day)&&g.result.winner===award.team_id).sort((a,b)=>a.result!.completedDay-b.result!.completedDay).at(-1);
    const home=edition?.participants.find(p=>p.id===final?.home),away=edition?.participants.find(p=>p.id===final?.away);
-   const finalText=final?.result&&home&&away?'\n\nNa decisão: '+home.name+' '+final.result.score[0]+' × '+final.result.score[1]+' '+away.name+'. Série melhor de '+final.bestOf+'.':'';
-   post({id:key,day:Number(award.day),category:'Campeonatos',title:[name+' é campeão de '+award.name,name+' conquista o título de '+award.name,'A taça de '+award.name+' fica com '+name][hashSeed(key)%3],
-     content:name+' conquista '+award.name+', competição de prestígio '+String(award.prestige).toLowerCase()+'.'+finalText,
-     summary:name+' conquista '+award.name+' e leva o título '+String(award.prestige).toLowerCase()+'.',mode:String(award.mode),competitionId:String(award.competition_id),season:Number(award.season),relevance:100,
-     visual:{kind:'trophy',label:String(award.name),destination:name},organizationId:String(award.organization),fixtureId:final?.id});
+   const finalText=final?.result?.administrative?' A decisão foi administrativa.':final?.result&&home&&away?'\n\nNa decisão: '+home.name+' '+final.result.score[0]+' × '+final.result.score[1]+' '+away.name+'. Série melhor de '+final.bestOf+'.':'';
+   post({id:key,day:Number(award.day),category:'Campeonatos',title:[name+' vence '+eventName,name+' conquista o título de '+eventName,'A taça de '+eventName+' fica com '+name][hashSeed(key)%3],
+     content:name+' conquista '+eventName+', competição de prestígio '+String(award.prestige).toLowerCase()+'.'+finalText,
+     summary:name+' conquista '+eventName+' e leva o título '+String(award.prestige).toLowerCase()+'.',mode:String(award.mode),competitionId:String(award.competition_id),season:Number(award.season),relevance:100,
+     visual:{kind:'trophy',label:String(eventName),destination:name},organizationId:String(award.organization),fixtureId:final?.id});
    if(edition)for(const story of academyChampions(edition,String(award.organization),career.name,academy))post(story);
  }
- for(const row of all("SELECT event_key,day,description FROM web_cash_events WHERE career_id=? AND category='facility' ORDER BY day,event_key",[career.id])){
+ for(const row of all("SELECT event_key,day,description FROM web_cash_events WHERE career_id=? AND day>=? AND category='facility' ORDER BY day,event_key",[career.id,since])){
    const [,kind,level]=String(row.event_key).split(':'),definition=facilityDefinitions[kind as FacilityKind];if(!definition)continue;
    post({id:'organization:'+row.event_key,day:Number(row.day),category:'Organizações',title:career.name+' melhora '+definition.name,
      summary:'A instalação chegou ao nível '+level+'. '+definition.description,organizationId:'career',target:'finances'});
@@ -331,15 +363,21 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
    const source=JSON.parse(String(row.data)) as NewsItem;
    const player=source.playerId===undefined?undefined:byId.get(source.playerId);
    if(!player||player.status||player.organization||read('SELECT 1 FROM web_current_contracts WHERE career_id=? AND player_id=?',[career.id,player.id]))continue;
-   post({id:'rumor:'+source.id,day:source.day,kind:'rumor',outlet:'market',credibility:'baixa',category:'Mercado',title:`Futuro de ${player.nickname} segue em aberto`,
-     summary:'O fim do contrato é público. Uma nova assinatura é uma possibilidade, sem destino ou interesse confirmado.',
+   if(source.kind!=='confirmed')continue;
+   const renewal=read(`SELECT news_key FROM web_news WHERE career_id=? AND news_key LIKE 'renewal:%' AND day>=? AND day<?
+     AND ${newsChannelSql}='public' AND json_extract(data,'$.kind')='confirmed' AND json_extract(data,'$.playerId')=? ORDER BY day DESC LIMIT 1`,
+     [career.id,Number(source.id.split(':').at(-1))||source.day,source.day,player.id]);
+   post({id:'rumor:'+source.id,day:source.day,kind:'rumor',outlet:'market',credibility:renewal?'média':'baixa',category:'Mercado',title:`Futuro de ${player.nickname} segue em aberto`,
+     relatedStoryIds:renewal?[String(renewal.news_key)]:undefined,
+     summary:(renewal?'O atleta já havia renovado o vínculo que agora chegou ao fim. ':'O fim do contrato é público. ')+'Uma nova assinatura é uma possibilidade, sem destino ou interesse confirmado.',
      sourceNewsId:source.id,playerId:player.id,mode:source.mode??player.mode,organizationId:source.organizationId,relevance:48});
  }
- for(const rivalry of recordedRivalries(seasons,career.day)){
+ for(const rivalry of recordedRivalries(seasons,career.day,cached?.pairs)){
    const recent=rivalry.milestone.at(-1)!;
-   const facts=rivalry.milestone.map(game=>`${game.names[0]} ${game.score[0]} × ${game.score[1]} ${game.names[1]}${game.decisive?' · eliminatória':''}`);
+   if(recent.day<socialStart||recent.day<since)continue;
+   const facts=rivalry.milestone.map(game=>`Dia ${game.day} · ${game.names[0]} ${game.score[0]} × ${game.score[1]} ${game.names[1]}${game.decisive?' · eliminatória':''}`);
    post({id:'rivalry:'+rivalry.id,day:recent.day,kind:'confirmed',category:'Campeonatos',title:`Confronto recorrente: ${recent.names[0]} × ${recent.names[1]}`,
-     summary:'Uma sequência de confrontos oficiais, incluindo ao menos uma eliminatória, marca o retrospecto das equipes.',
+     summary:'Três séries oficiais, com pelo menos uma disputa de playoffs, sustentam a rivalidade nesta modalidade.',
      content:facts.join('\n\n'),mode:rivalry.mode,relatedOrganizationIds:rivalry.organizations,fixtureId:recent.id,
      relatedFixtureIds:rivalry.milestone.map(game=>game.id),relevance:80});
  }
@@ -347,13 +385,14 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
    const season=seasons[index];
    if(archived.has(season.number))continue;
    const finished=retrospectiveDay(season);
-   if(finished===undefined||finished>career.day)continue;
+   if(finished===undefined||finished>career.day||(season!==currentSeason&&finished<socialStart))continue;
    const stories=all(`SELECT data FROM web_news WHERE career_id=? AND day BETWEEN ? AND ?
      AND COALESCE(json_extract(data,'$.channel'),'public')='public' AND json_extract(data,'$.kind')='confirmed'
-     AND json_extract(data,'$.origin') IN ('contract','ai','departure','rivalry','academy-champion','foundation','retirement','organization')
+     AND json_extract(data,'$.origin') IN ('contract','ai','ai-transfer','departure','expiry','renewal','loan','rivalry','academy-champion','foundation','retirement','organization')
      ORDER BY json_extract(data,'$.relevance') DESC,day DESC,sequence DESC`,
      [career.id,season.startDay,finished]).map(row=>JSON.parse(String(row.data)) as NewsItem);
-   const archive=seasonRetrospective(season,seasons[index-1],career.day,career.name,stories,academy);
+   const prior=cached&&latest>1?read('SELECT data FROM web_competition_seasons WHERE career_id=? AND number<? ORDER BY number DESC LIMIT 1',[career.id,latest]):undefined;
+   const archive=seasonRetrospective(season,prior?JSON.parse(String(prior.data)):seasons[index-1],career.day,career.name,stories,academy);
    if(archive)recordNews(run,read,career.id,{...archive,relatedStoryIds:archive.relatedStoryIds.filter(id=>
      !!read('SELECT 1 FROM web_news WHERE career_id=? AND news_key=?',[career.id,id]))});
  }
@@ -364,6 +403,7 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
    const added=recordNews(run,read,career.id,entry);
    daily.set(entry.day,count+Number(added));
  }
+ return {careerId:career.id,season:latest,day:career.day,pairs:cached?.pairs??rivalryHistory(seasons.slice(0,-1),career.day)};
 }
 
 export function processMoodEvent(run:Run,read:Read,careerId:string,players:Player[],owned:Set<number>,day:number,seed:number){
@@ -397,6 +437,6 @@ export function recordDevelopmentNews(run:Run,read:Read,career:Career,before:Pla
    .sort((a,b)=>(b.estimateLow??0)-(a.estimateLow??0)||a.id-b.id).slice(0,3);
  for(const player of newcomers)recordNews(run,read,career.id,{id:'prospect:'+player.id,day,category:'Jogadores',channel:'messages',mode:player.mode,title:player.nickname+' aparece entre as promessas da ranked',
    summary:'Relatório de observação: atleta de '+athleteAge(player.birthDay,day)+' anos disponível na ranked. Consulte o perfil para as informações de scouting.',playerId:player.id});
- for(const player of after.filter(p=>p.status==='retired'&&old.get(p.id)?.status!=='retired'&&p.retiredDay===day))recordNews(run,read,career.id,{id:'retired:'+player.id,day,category:'Jogadores',
-   title:player.nickname+' encerra a carreira',summary:player.nickname+' se despede da carreira de atleta no cenário '+(player.mode==='FPS'?'de Counter-Strike 2':'MOBA')+'.',mode:player.mode,origin:'retirement',relevance:60,visual:{kind:'player'},playerId:player.id});
+ for(const player of after.filter(p=>p.status==='retired'&&old.get(p.id)?.status!=='retired'&&p.retiredDay===day))recordNews(run,read,career.id,{id:'retired:'+player.id,day,category:'Jogadores',kind:'confirmed',channel:'public',
+   title:player.nickname+' encerra a carreira',summary:player.nickname+' se despede da carreira de atleta em '+modalityLabel(player.mode)+'.',mode:player.mode,origin:'retirement',relevance:60,visual:{kind:'player'},playerId:player.id});
 }

@@ -755,3 +755,51 @@ summary:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #
 .career-workspace .market-toolbar,.career-workspace .finance-tabs,.career-workspace .world-filters{gap:8px;flex-wrap:wrap}
 .career-workspace .content>button:first-child{margin-bottom:10px}
 .workspace-head button:focus-visible,.public-masthead button:focus-visible{outline:2px solid #ff7596;outline-offset:2px}
+
+/* Gestão • fluxo de caixa e oportunidades comerciais */
+.cash-overview .players-heading h2,.cash-overview .players-heading{margin:0}
+.cash-overview .finance-metrics>div:first-child{background:linear-gradient(110deg,#10342e,#101d29);border-color:#316256}
+.cash-overview .finance-metrics>div:first-child strong{color:#89efbe}
+.cash-overview>button{margin:3px 8px 3px 0}
+.payroll-band,.brand-scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px;padding:16px 0;border-block:1px solid #344054}
+.payroll-band>div,.brand-scores>div{display:grid;gap:4px;align-content:start;overflow-wrap:anywhere}
+.payroll-band span,.brand-scores span{color:var(--muted);font-size:.92rem}
+.payroll-band strong,.cash-due{font-variant-numeric:tabular-nums}
+.brand-scores>div{grid-template-columns:auto 1fr;column-gap:16px;align-items:center}
+.brand-scores strong{grid-row:span 2;font-size:1.65rem;color:#8fdefd}
+.brand-scores>div+div strong{color:#ffd88c}
+.sponsor-offers{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+.sponsor-offers article{background:linear-gradient(145deg,#1a2334,#101520);display:flex;flex-wrap:wrap;align-content:flex-start;overflow-wrap:anywhere}
+.sponsor-offers article :is(p,h3){width:100%;margin:5px 0 9px}
+.sponsor-offers article strong{color:#98efce}
+.sponsor-name span{flex:none}
+.ledger-tools,.cash-due>div{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cash-due>div{padding:7px 0;border-bottom:1px solid #30384b}
+.cash-due>div span+span{flex:1;text-align:right}
+.cash-due summary{cursor:pointer;color:#e0e8f5}
+.finance-projection .finance-chart-svg{background:repeating-linear-gradient(0deg,#151e2e 0 1px,transparent 1px 25%),linear-gradient(#101827,#0c111d)}
+
+.finance-command{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);gap:16px;align-items:start}
+.finance-command>.panel{margin:0;min-width:0}
+.finance-command .cash-overview{grid-column:1/-1;padding-block:14px;background:linear-gradient(112deg,#151f30,#10141f 75%,#251320)}
+.cash-overview .finance-metrics{margin:10px 0 0}
+.cash-overview .finance-metrics strong{font-size:clamp(1.3rem,1.8vw,2rem);font-variant-numeric:tabular-nums}
+.cash-overview p,.finance-command .finance-projection p{margin:7px 0}
+.finance-command .finance-chart-svg{height:clamp(118px,18vh,200px)}
+.finance-command .finance-projection h2,.payroll-summary h2{margin:0}
+.payroll-summary .payroll-band{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
+.payroll-summary .payroll-band strong{font-size:1.15rem}
+.payroll-summary button{margin:3px 6px 3px 0}
+.cash-months{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.cash-months button{font-size:.83rem;padding:6px 10px;min-height:32px}
+.cash-months button[aria-pressed=true]{background:#85203b;border-color:#ff607e;color:white}
+.finance-cards.sponsor-offers article{display:flex;flex-direction:column;flex-wrap:nowrap;border-top:3px solid #379d89;gap:6px;padding:16px}
+.finance-cards.sponsor-offers article.product-contract{border-top-color:#ac88ee;background:linear-gradient(145deg,#211e35,#101520)}
+.offer-terms{display:grid;gap:4px;padding:12px 0;border-block:1px solid #384056}
+.offer-terms span,.offer-terms small{color:#c3cddd}
+.offer-terms strong{font-size:1.35rem}
+.offer-buttons{margin-top:auto}
+.offer-kit{display:flex;align-items:center;gap:10px}
+.offer-kit img{width:32%;height:auto;border-radius:6px}
+@media(max-width:1000px){.finance-command{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.brand-scores>div,.payroll-summary .payroll-band{grid-template-columns:1fr}}

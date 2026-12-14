@@ -4,7 +4,7 @@ import type {NewsItem} from './news.ts';
 export type RivalMatch={id:string;day:number;names:[string,string];winner:0|1;score:[number,number];decisive:boolean};
 export type Rivalry={id:string;mode:string;organizations:[string,string];wins:[number,number];score:number;milestone:RivalMatch[];recent:RivalMatch[]};
 
-export function recordedRivalries(seasons:Season[],day:number):Rivalry[]{
+export function rivalryHistory(seasons:Season[],day:number){
  const pairs=new Map<string,{mode:string;organizations:[string,string];matches:RivalMatch[]}>();
  const seen=new Set<string>();
  for(const season of seasons)for(const edition of season.editions){
@@ -23,7 +23,14 @@ export function recordedRivalries(seasons:Season[],day:number):Rivalry[]{
        score:reverse?[result.score[1],result.score[0]]:result.score,decisive:match.phase!=='regular'});
    }
  }
- return [...pairs].flatMap(([id,{mode,organizations,matches}])=>{
+ return pairs;
+}
+
+export function recordedRivalries(seasons:Season[],day:number,prior?:ReturnType<typeof rivalryHistory>):Rivalry[]{
+ const pairs=rivalryHistory(seasons,day);
+ return [...pairs].flatMap(([id,{mode,organizations,matches:current}])=>{
+   const before=prior?.get(id);
+   const matches=before?[...before.matches,...current]:current;
    if(matches.length<3||!matches.some(match=>match.decisive))return [];
    matches.sort((a,b)=>a.day-b.day||a.id.localeCompare(b.id));
    const decisive=matches.findIndex(match=>match.decisive);
@@ -35,12 +42,15 @@ export function recordedRivalries(seasons:Season[],day:number):Rivalry[]{
  }).sort((a,b)=>b.score-a.score||b.recent[0].day-a.recent[0].day||a.id.localeCompare(b.id));
 }
 
-export const rumorLabels={open:'Indefinido',confirmed:'Confirmado',denied:'Desmentido',stale:'Perdeu relevância'} as const;
+export const rumorLabels={open:'Sem confirmação',confirmed:'Assinatura confirmada',denied:'Desmentido por aposentadoria',stale:'Encerrado sem confirmação'} as const;
+export const rumorWindow=30;
 export function resolveRumor(rumor:NewsItem,publicFacts:NewsItem[],day:number){
- const deadline=rumor.day+30;
- const evidence=publicFacts.filter(item=>item.playerId===rumor.playerId&&item.day>rumor.day&&item.day<=Math.min(day,deadline)&&
-   (item.channel===undefined||item.channel==='public')&&(item.kind===undefined||item.kind==='confirmed'))
-   .sort((a,b)=>a.day-b.day).find(item=>['contract','ai','retirement'].includes(item.origin??''));
+ const deadline=rumor.day+rumorWindow;
+ const evidence=publicFacts.filter(item=>rumor.kind==='rumor'&&rumor.playerId!==undefined&&item.playerId===rumor.playerId&&
+   item.day>rumor.day&&item.day<=Math.min(day,deadline)&&(!item.mode||!rumor.mode||item.mode===rumor.mode)&&
+   (item.channel??'public')==='public'&&(item.kind??'confirmed')==='confirmed'&&
+   ['contract','ai','ai-transfer','retirement'].includes(item.origin??''))
+   .sort((a,b)=>a.day-b.day)[0];
  if(evidence)return {status:evidence.origin==='retirement'?'denied' as const:'confirmed' as const,evidence};
  return {status:day>deadline?'stale' as const:'open' as const};
 }

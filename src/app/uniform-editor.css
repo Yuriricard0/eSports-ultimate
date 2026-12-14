@@ -11,12 +11,12 @@
 .kit-stage::after{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(126deg,transparent 83%,#4c102580 83% 88%,transparent 88%)}
 .kit-poster{position:relative;min-width:0;display:grid;justify-items:center;padding:12px clamp(65px,5.5vw,100px) 12px 12px}
 .kit-poster::before{content:'';position:absolute;bottom:50px;width:48%;height:18px;background:radial-gradient(ellipse,#000a,transparent 70%)}
-.kit-editor .jersey{background:transparent;clip-path:none;aspect-ratio:5/6}
-.kit-editor .jersey::before{display:none}
+.jersey.jersey-fabric{background:transparent;clip-path:none;aspect-ratio:5/6}
+.jersey.jersey-fabric::before{display:none}
 .kit-fabric{position:absolute;inset:0;width:100%;height:100%}
-.kit-editor .jersey-crest{left:58%;top:25%;width:12%}
-.kit-editor .jersey>strong{font:italic 800 6cqw/1 Arial,sans-serif;left:29%;top:27%}
-.kit-editor .jersey-back>strong{top:20%;left:10%;right:10%;text-align:center;font-size:9cqw}
+.jersey-fabric .jersey-crest{left:58%;top:25%;width:12%}
+.jersey.jersey-fabric>strong{font:italic 800 6cqw/1 Arial,sans-serif;left:29%;top:27%}
+.jersey.jersey-back>strong{top:20%;left:10%;right:10%;text-align:center;font-size:9cqw}
 .kit-poster>.jersey{height:clamp(244px,37vh,452px);width:auto;max-width:100%}
 .kit-poster>h2{font-size:clamp(17px,1.6vw,26px);margin:4px 0 1px;font-style:italic;overflow-wrap:anywhere;text-align:center}
 .kit-poster>small{letter-spacing:.09em;color:#c6ceda;text-transform:uppercase}
@@ -39,24 +39,22 @@
 .kit-toggles input::after{content:'';position:absolute;left:3px;top:2px;width:14px;height:14px;background:white;border-radius:50%}
 .kit-toggles input:checked{background:#e81946}
 .kit-toggles input:checked::after{left:16px}
-.kit-actions{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:8px;padding-top:16px;margin-top:auto}
+.kit-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:16px;margin-top:0}
 .kit-actions button{text-align:center;padding:9px 5px}
 @media(max-width:900px){.kit-grid{grid-template-columns:1fr}.kit-actions{margin-top:8px}}
 @media(max-width:520px){.kit-patterns,.kit-presets{grid-auto-columns:calc((100% - 24px)/4)}.kit-toggles{grid-template-columns:1fr}.kit-colors{gap:6px}.kit-actions{grid-template-columns:1fr 1fr}.kit-actions .primary{grid-column:1/-1;grid-row:1}}
-.kit-editor .jersey-crest .club-emblem{padding:0;gap:0}
+.jersey-fabric .jersey-crest .club-emblem{padding:0;gap:0}
 .kit-editor .command-team .club-emblem{padding:4px}
 .kit-editor .command-team .club-emblem strong{font-size:.6rem;white-space:nowrap;padding:0 2px}
 .kit-section-heading{display:flex;align-items:center;justify-content:space-between}
 .kit-section-heading button{font-size:1.15rem;padding:0 9px;margin-left:5px}
 @media(min-width:901px) and (max-height:820px){.kit-editor .command-hero{min-height:94px;padding-block:6px}.kit-editor .kit-poster>.jersey{height:33vh}}
-/* Compact shirts on match and trophy screens use the same model identifiers. */
-.jersey-chevron{background:conic-gradient(from 315deg at 50% 63%,var(--jersey-main) 0 90deg,var(--jersey-secondary) 90deg 103deg,var(--jersey-main) 103deg 347deg,var(--jersey-secondary) 347deg)}
-.jersey-degrade{background:linear-gradient(var(--jersey-main),var(--jersey-secondary))}
-.jersey-ombros{background:linear-gradient(var(--jersey-secondary) 0 22%,var(--jersey-main) 22%)}
-.jersey-painel{background:linear-gradient(90deg,var(--jersey-secondary) 0 32%,var(--jersey-main) 32% 68%,var(--jersey-secondary) 68%)}
-.jersey-ondas{background:radial-gradient(ellipse at 11% 97%,var(--jersey-secondary) 0 32%,var(--jersey-detail) 32% 34%,var(--jersey-main) 34%)}
-.jersey-quadriculado{background:conic-gradient(var(--jersey-main) 25%,var(--jersey-secondary) 0 50%,var(--jersey-main) 0 75%,var(--jersey-secondary) 0) 0 0/34% 31%}
-.jersey-raio{background:linear-gradient(135deg,transparent 42%,var(--jersey-detail) 42% 44%,var(--jersey-secondary) 44% 56%,transparent 56%),var(--jersey-main)}
-.jersey-gola{background:radial-gradient(ellipse at center top,var(--jersey-secondary) 0 25%,var(--jersey-detail) 25% 27%,var(--jersey-main) 27%)}
-
 .kit-presets span{font-weight:600;line-height:1.2}.kit-presets button{align-content:center;padding:8px 4px}.kit-editor>h1{margin-top:0}.kit-control-body{display:grid;align-content:start;gap:1rem}
+.kit-status{margin:auto 0 0;padding-top:16px;color:#b9c7d8}
+.kit-status[data-dirty=true]{color:#f6d28b}
+.kit-editor .kit-controls select{min-width:0;width:100%;text-overflow:ellipsis}
+.kit-editor .kit-control-body,.kit-editor .kit-control-body label{min-width:0}
+.kit-editor .kit-presets button{overflow-wrap:anywhere}
+.jersey.jersey-fabric>strong,.jersey.jersey-fabric>span{text-shadow:0 .5px 2px #000,0 0 1px #fff;line-height:1.1}
+.jersey.jersey-fabric>span{top:46%;width:50%;left:25%;text-wrap:balance}
+.kit-editor .kit-angles .jersey{width:100%}

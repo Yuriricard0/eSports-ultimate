@@ -31,7 +31,7 @@ export function validateTravelPolicy(input:TravelPolicy,division:string):TravelP
 
 export function tripEstimates(career:Pick<Career,'country'|'mode'>,edition:{key:string;mode:string},matchDay:number){
  const destination=lanVenues[edition.key];
- if(!destination||edition.mode!==career.mode)return [];
+ if(!destination||!countryRegions[career.country]||edition.mode!==career.mode)return [];
  const travelDays=countryRegions[career.country]===destination?1:2,travelers=5;
  return travelStandards.map((standard,index)=>{
    const early=1+index,arrival=matchDay-early,departure=arrival-travelDays;
@@ -41,7 +41,15 @@ export function tripEstimates(career:Pick<Career,'country'|'mode'>,edition:{key:
  });
 }
 
+export function isTripScheduled(trip:Trip,season:Season|undefined){
+ return !!season?.editions.some(edition=>edition.mode===trip.mode&&lanVenues[edition.key]===trip.destination&&
+   edition.fixtures.some(game=>game.id===trip.fixtureId&&game.day===trip.matchDay&&isScheduledFixture(game)&&
+     (game.home==='career'||game.away==='career')));
+}
+
 export function travelOptions(career:Pick<Career,'country'|'mode'>,season:Season|undefined,day:number,bookings:Trip[]):Trip[]{
+ // Preserve the original expense and fixture key even when an itinerary leaves the calendar.
+ const active=bookings.filter(trip=>trip.matchDay>=day&&isTripScheduled(trip,season));
  const own=(season?.editions??[]).flatMap(edition=>edition.fixtures.filter(game=>isScheduledFixture(game)&&(game.home==='career'||game.away==='career'))
    .map(game=>({edition,game})));
  return own.flatMap(({edition,game})=>{
@@ -49,7 +57,7 @@ export function travelOptions(career:Pick<Career,'country'|'mode'>,season:Season
    return tripEstimates(career,edition,game.day).flatMap(estimate=>{
      const {departure}=estimate;
      if(departure<day||own.some(row=>row.edition.mode===edition.mode&&row.game.id!==game.id&&row.game.day>=departure&&row.game.day<=game.day)||
-       bookings.some(trip=>trip.mode===edition.mode&&departure<=trip.matchDay&&trip.departure<=game.day))return [];
+       active.some(trip=>trip.mode===edition.mode&&departure<=trip.matchDay&&trip.departure<=game.day))return [];
      return [{fixtureId:game.id,edition:edition.name,...estimate}];
    });
  }).sort((a,b)=>a.matchDay-b.matchDay||a.total-b.total);

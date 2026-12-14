@@ -1,0 +1,40 @@
+.equipment-shop .shop-quantity {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: .85rem;
+}
+.equipment-shop .shop-quantity select { width: auto; padding: 5px 9px; }
+.shop-quantity small, .setup-player small { color: #c1d3e4; line-height: 1.45; }
+.setup-board .setup-player, .setup-board label, .setup-board select { min-width: 0; max-width: 100%; }
+.equipment-shop .setup-slots {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.setup-slots .setup-piece { align-content: start; overflow-wrap: anywhere; }
+.setup-piece > span { display: flex; align-items: center; gap: 8px; color: #d6e6fa; }
+.setup-piece > strong, .setup-player > strong { color: #a4ecc5; }
+.setup-piece select { width: 100%; text-overflow: ellipsis; }
+@container (max-width: 950px) {
+  .equipment-shop .setup-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 570px) {
+  .equipment-shop .setup-slots, .equipment-shop .setup-board { grid-template-columns: minmax(0, 1fr); }
+}
+
+.equipment-shop .setup-piece{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:12px;border:1px solid #33455b;border-radius:10px;background:linear-gradient(145deg,#1a2637,#0b111d);overflow:hidden}
+.setup-piece .setup-visual{margin:-12px -12px 3px;height:clamp(94px,14vh,154px);display:grid;place-items:center;background:radial-gradient(ellipse at bottom,#24354e,#0b101a);overflow:hidden}
+.setup-visual>svg{width:52px;height:52px;color:#8a9db9}
+.setup-visual img,.setup-visual .equipment-packshot{display:block;width:100%;height:100%;min-height:0;object-fit:contain;background:transparent}
+.setup-visual{grid-template-rows:minmax(0,1fr)}
+.setup-piece button{padding:6px 10px;font-size:.88rem;background:#192639;color:#c1ddff;border-color:#394e67}
+.setup-piece button:hover{background:#263b56}
+.setup-piece select{min-width:0;padding:7px}
+.setup-player{background:radial-gradient(ellipse at top,#253952,transparent 62%),#101a28}
+
+.setup-board .setup-player .player-portrait{width:clamp(80px,7vw,118px);justify-self:center;border:1px solid #49617c;box-shadow:0 8px 24px #03091366;border-radius:14px}
+.setup-player progress{width:100%;height:9px;accent-color:#60daba}
+.setup-player label{display:grid;gap:5px}
+.setup-player select{width:100%}
+.setup-visual .equipment-packshot img{height:100%;width:100%}

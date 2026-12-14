@@ -74,10 +74,10 @@ export function initializeFinance(run:Run,read:Read,all:All,careerId:string){
 }
 
 const brands=[
- {key:'pulse',name:'PulseByte',minimum:0,base:1000000,rate:15000,duration:180},
- {key:'hexa',name:'HexaFuel',minimum:0,base:1200000,rate:16000,duration:180},
- {key:'vertex',name:'Vértice Gear',minimum:50,base:1500000,rate:22000,duration:365},
- {key:'nova',name:'NovaLink',minimum:70,base:2000000,rate:30000,duration:365},
+ {key:'pulse',name:'PulseByte',sector:'Tecnologia',minimum:0,base:1000000,rate:15000,duration:180},
+ {key:'hexa',name:'HexaFuel',sector:'Bebidas',minimum:0,base:1200000,rate:16000,duration:180},
+ {key:'vertex',name:'Vértice Gear',sector:'Equipamentos',minimum:50,base:1500000,rate:22000,duration:365},
+ {key:'nova',name:'NovaLink',sector:'Conectividade',minimum:70,base:2000000,rate:30000,duration:365},
 ];
 const specialistBrands=[
  {key:'nexo',name:'Nexo Fibra',minimum:0,base:650000,rate:9000,duration:180,sector:'Internet regional',region:'América do Sul'},
@@ -91,7 +91,7 @@ const specialistBrands=[
  ];
 export function sponsorSpecialty(id:string){
  const key=id.split(':').at(-1);
- return specialistBrands.find(brand=>brand.key===key);
+ return specialistBrands.find(brand=>brand.key===key)??brands.map(brand=>({...brand,mode:undefined,region:undefined})).find(brand=>brand.key===key);
 }
 export function commercialRecognition(day:number,exposure:number,partners:number){
  return Math.min(100,10+Math.min(30,Math.floor((day-1)/45))+Math.min(40,Math.floor(exposure/4))+Math.min(20,partners*2));

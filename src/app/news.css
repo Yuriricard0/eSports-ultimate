@@ -1,0 +1,54 @@
+
+.uem-news .news-masthead,.season-cover{
+ background:linear-gradient(95deg,#080f1e 3%,#111726bd 48%,#390f2077),url('/assets/backgrounds/career-stage.jpg') center 52%/cover;
+ padding:16px 24px;border-radius:10px 10px 0 0;overflow-wrap:anywhere
+}
+.uem-news .news-masthead h1{font-size:clamp(32px,3vw,50px);margin:4px 0}
+.uem-news .news-masthead time{font-weight:700;color:white}
+.uem-news .news-channels{padding:10px 0}
+.uem-news .news-channels button[aria-pressed=true]{background:linear-gradient(125deg,#ae163a,#671529);box-shadow:inset 0 -2px #ff476b}
+.news-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.news-tools:empty{display:none}
+.news-tools>.panel{flex:1 1 220px;padding:10px 14px;margin:0;min-width:0;overflow:auto}
+.news-tools>.panel[open]{flex-basis:100%}
+.news-tools summary,.news-message-group summary{cursor:pointer}
+.pop-context{display:block;max-width:42ch;line-height:1.45;color:#bbc6d8}
+.news-outlet[data-source=nexus] b{background:#215a8a}
+.news-outlet[data-source=round] b{background:#964313}
+.news-outlet[data-source=market] b{background:#186050}
+.news-outlet[data-source=desk] b{background:#66469a}
+.news-front .news-visual-match{background:linear-gradient(100deg,#092447d9,#1016239e,#520c20d9),url('/assets/backgrounds/arena-central.png') center/cover}
+.news-front .news-visual-trophy{background:linear-gradient(#17102c66,#412006ad),url('/assets/backgrounds/career-stage.jpg') center/cover}
+.news-front .news-visual-transfer{background:linear-gradient(120deg,#17364c,#0f1422 50%,#521829)}
+.news-front .news-score span,.news-reader .news-score span,.news-reader-copy,.uem-story-copy{overflow-wrap:anywhere;min-width:0}
+.news-reader .context-link,.story-chain button{text-align:left;color:#d3e8ff;white-space:normal}
+.story-chain ol{list-style:none;padding:0}
+.story-chain li{display:flex;align-items:center;gap:16px;border-left:2px solid #d93252;padding:7px 12px}
+.story-chain time{font-variant-numeric:tabular-nums;color:#bcc8db}
+.news-reader[data-origin=retrospective]{width:min(960px,94vw)}
+.season-cover{display:grid;gap:10px;align-content:center;min-height:170px;border-bottom:2px solid #ce984c}
+.season-cover span,.season-cover time{color:#ffd692;letter-spacing:2px;font-size:.78rem}
+.season-cover strong{font-size:clamp(22px,2.4vw,38px);font-style:italic;line-height:1.1}
+.news-reader[data-origin=retrospective] h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.news-reader .season-chapter{margin:14px 0;padding:16px 20px;background:linear-gradient(110deg,#1a2639,#111928);border:1px solid #344361;border-left:3px solid #daac65;border-radius:8px}
+.season-chapter h3{margin:0 0 8px;color:#ffda99}
+.season-chapter ul{margin:0;padding-left:18px;line-height:1.6}
+.uem-news .uem-story-list[data-origin=retrospective]{display:grid;grid-template-columns:minmax(240px,36%) 1fr;align-items:center}
+.uem-news .fan-pulse,.inbox-panel h2,.inbox-panel .news-decisions>li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.fan-pulse>div{flex:1 1 340px}
+.fan-pulse h2,.fan-pulse p{margin:4px 0}
+.fan-pulse strong{color:#ffbd85}
+.uem-news .fan-pulse{background:linear-gradient(105deg,#2d1726,#101a2b)}
+.uem-news[data-channel=social] .news-latest{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.uem-news[data-channel=social] .news-section-heading{grid-column:1/-1}
+.uem-news .uem-story[data-channel=social]{padding:16px;border-radius:12px;background:#141e2f;border:1px solid #344057;align-items:start}
+.uem-story[data-channel=social] .news-thumbnail{border-radius:50%;aspect-ratio:1;width:64px;height:64px}
+.uem-story[data-channel=social] .uem-story-copy p{color:#edf3ff;font-size:1.06rem}
+.uem-story[data-channel=social] .news-read{color:#98ccff}
+.inbox-panel h2 small{font-size:.9rem;color:#bfcbe0}
+.inbox-panel .news-decisions{padding:0;list-style:none}
+.inbox-panel .news-decisions>li{border-bottom:1px solid #304058;padding:9px 0}
+.inbox-panel .news-decisions button{text-align:left;white-space:normal}
+.inbox-panel .deadline-close{color:#ffbb83;font-weight:700}
+.sponsor-offers [data-requested=true]{outline:2px solid #ffb969}
+@media(max-width:850px){.uem-news[data-channel=social] .news-latest,.uem-news .uem-story-list[data-origin=retrospective]{grid-template-columns:minmax(0,1fr)}}

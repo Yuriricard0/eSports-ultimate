@@ -2,7 +2,8 @@ import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import {formatCareerDay} from '../game-core/calendar';
-import {defaultTravelPolicy,operationsAreas,travelStandards,type OperationsArea,type TravelPolicy,type Trip} from '../game-core/operations';
+import {countries} from '../game-core/countries';
+import {defaultTravelPolicy,operationsAreas,travelBudgetRemaining,travelStandards,type OperationsArea,type TravelPolicy,type Trip} from '../game-core/operations';
 import {bookTravel,getTravelState,saveTravelPolicy,type TravelState} from '../persistence/repository';
 import {money} from './Players';
 
@@ -30,11 +31,13 @@ export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUp
    finally{setBusy(false);}
  };
  const quote=(trip:Trip)=><li key={trip.fixtureId+trip.standard}>
-   <strong>{trip.edition} · {trip.standard}</strong> · {trip.destination} · {trip.travelers} atletas
+   <strong>{trip.edition} · {trip.standard}</strong>
+   {state?.policy.mode==='recommend'&&state.policy.standard===trip.standard&&<strong> · Recomendado</strong>}
+   <p>{countries[career.country]} → {trip.destination} · {trip.travelers} atletas · {trip.arrival-trip.departure} dia(s) em trânsito</p>
    <p>Saída em {formatCareerDay(trip.departure)} · Chegada em {formatCareerDay(trip.arrival)} · Série em {formatCareerDay(trip.matchDay)}</p>
-   <p>Transporte {money(trip.transport)} · Hospedagem {money(trip.lodging)} · Alimentação {money(trip.meals)} · Fadiga +{trip.fatigue}</p>
+   <p>Transporte {money(trip.transport)} · Hospedagem {money(trip.lodging)} · Alimentação {money(trip.meals)} · Fadiga +{trip.fatigue} por titular na série</p>
    <button disabled={busy||trip.total>(state?.balance??0)} onClick={()=>{
-     if(window.confirm(`Reservar a viagem por ${money(trip.total)}? O valor será debitado agora.`))
+     if(window.confirm(`${trip.edition} · ${trip.standard} · saída em ${formatCareerDay(trip.departure)}. Debitar ${money(trip.total)} agora pelo grupo?`))
        void submit(async()=>onUpdated(await bookTravel(career.id,trip)),'Viagem confirmada.');
    }}>Reservar por {money(trip.total)}</button>
  </li>;
@@ -42,6 +45,11 @@ export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUp
    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
    {!state&&!error&&<p role="status">Consultando operações…</p>}
    {state&&<>
+     <h4>Autorização vigente · {modalityLabel(state.policy.division)}</h4>
+     {state.policy.mode==='automatic'?<>
+       <p><strong>Coordenação do centro de treinamento · {state.logisticsReady?'ativa':'suspensa por falta de estrutura'}</strong> · {state.policy.standard}</p>
+       <p>Disponível para reservas automáticas até {formatCareerDay(Math.ceil(career.day/30)*30)} · {money(travelBudgetRemaining(state.policy,state.bookings,career.day))} de {money(state.policy.budget)}</p>
+     </>:<p>Responsável pela reserva · Você. {state.policy.mode==='recommend'?`A recomendação destaca o padrão ${state.policy.standard} sem fazer reservas.`:'Controle manual, sem reservas automáticas.'}</p>}
      <form onSubmit={event=>{event.preventDefault();void submit(async()=>{
        setDraft(await saveTravelPolicy(career.id,{...draft,budget:Math.round(Number(budget)*100)}));
      },'Permissões atualizadas.');}}>
@@ -52,8 +60,8 @@ export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUp
          {travelStandards.map(standard=><option key={standard}>{standard}</option>)}
        </select></label>
        {draft.mode==='automatic'&&<label>Limite automático por ciclo de 30 dias ($)<input type="number" min="0.01" max="10000000" step="0.01" required value={budget} onChange={event=>setBudget(event.target.value)}/></label>}
-       <p className="muted">Automação de viagens exige centro de treinamento nível 1 e reserva o valor de um ciclo de folha. Selecione Manual para interromper novas reservas automáticas.</p>
-       <fieldset><legend>Recomendações nas demais áreas</legend>
+       <p className="muted">O centro de treinamento de nível 1 pode reservar no dia da saída com escalação disponível, preservando uma folha e pendências salariais no caixa compartilhado. Salve em Manual para interromper novas reservas.</p>
+       <fieldset><legend>Somente recomendações · você decide e executa</legend>
          {(Object.keys(operationsAreas) as OperationsArea[]).map(area=><label className="compare-choice" key={area}>
            <input type="checkbox" checked={!!draft.recommend?.[area]} onChange={event=>setDraft({...draft,recommend:{...draft.recommend,[area]:event.target.checked}})}/>{operationsAreas[area]}
          </label>)}
@@ -64,11 +72,12 @@ export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUp
        <strong>{operationsAreas[area]}</strong> · {state.recommendations[area]} <button onClick={()=>navigate(suggestions[area].screen)}>{suggestions[area].label}</button>
      </li>)}</ul>
      <h4>Próximas viagens elegíveis</h4>
-     <p className="muted">Orçamentos fictícios do jogo. Só aparecem eventos marcados como presenciais e com datas livres no calendário.</p>
+     <p className="muted">Somente eventos presenciais com datas livres. Os custos são do grupo inteiro. O trânsito bloqueia treinos da modalidade. Caixa compartilhado · {money(state.balance)}</p>
      {!state.options.length?<p>Nenhuma viagem disponível.</p>:<ul>{[...state.options].sort((a,b)=>a.matchDay-b.matchDay||
        (state.policy.mode==='manual'?0:Number(b.standard===state.policy.standard)-Number(a.standard===state.policy.standard))||a.total-b.total).slice(0,12).map(quote)}</ul>}
      {!!state.bookings.length&&<details><summary>Histórico de reservas e decisões automáticas</summary><ul>{state.bookings.map(trip=><li key={trip.fixtureId}>
        {formatCareerDay(trip.bookedDay)} · {trip.edition} · {trip.standard} · {money(trip.total)} · {trip.automatic?'Automática':'Manual'}
+       <strong> · {trip.applied?'Fadiga aplicada':trip.scheduled?'Reserva vigente':'Fora da agenda original · despesa mantida'}</strong>
        <p>Saída {formatCareerDay(trip.departure)} · chegada {formatCareerDay(trip.arrival)} · série {formatCareerDay(trip.matchDay)}</p>
      </li>)}</ul></details>}
    </>}

@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {workerHarness} from './helpers/worker-harness.ts';
 import {equipmentArtPaths,equipmentCatalog,equipmentCategories,setupTraining,sponsorKit} from '../src/game-core/equipment.ts';
 import {developPlayer} from '../src/game-core/development.ts';
 import {definitions} from '../src/game-core/attributes.ts';
@@ -34,7 +36,58 @@ test('eficiência usa a fração por peça e respeita modalidade, atleta e teto 
  assert.equal(setupTraining('FPS',[mouse],7),.026/6);
  assert.equal(setupTraining('MOBA',[mouse],7),0);
  assert.equal(setupTraining('FPS',[mouse],8),0);
- assert.equal(setupTraining('FPS',Array.from({length:10},()=>mouse),7),.03);
+ assert.equal(setupTraining('FPS',Array.from({length:10},()=>mouse),7),.026/6);
+ assert.equal(setupTraining('FPS',[{...mouse,category:'chair'}],7),0);
+ assert.equal(setupTraining('FPS',[{...mouse,unit:0}],7),0);
+ const kit=['mouse','keyboard','headset'] as const;
+ const rows=kit.map(category=>({...mouse,category,sku:'fps-5'}));
+ assert.equal(setupTraining('FPS',[...rows,...rows,mouse],7),.015);
+});
+
+test('compra revalida cotação e saldo, reverte falha no lançamento e ignora reenvio',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+   const request=workerHarness(db,[]);
+   await request('list');
+   db.exec("INSERT INTO careers(id,name,code,country,mode,difficulty,balance,color,symbol,created,day) VALUES('a','Aurora','AUR','BR','FPS','Normal',50000,'#aabbcc','animals_wolf','2026',1)");
+   const order={careerId:'a',sku:'fps-mouse-3',quantity:2,expectedPrice:24960,orderId:'00000000-0000-0000-0000-000000000001'};
+   const buy=(changes={})=>request('equipment-buy',{...order,...changes});
+   const snapshot=()=>[db.prepare("SELECT balance FROM careers WHERE id='a'").get()!.balance,
+     db.prepare('SELECT COALESCE(SUM(quantity),0) n FROM web_equipment_stock').get()!.n,
+     db.prepare("SELECT COALESCE(SUM(amount),0) n FROM web_cash_events WHERE category='equipment'").get()!.n];
+   await assert.rejects(buy({expectedPrice:24959}),/preço/i);
+   await assert.rejects(buy({quantity:3}),/insuficiente/);
+   await assert.rejects(buy({quantity:1.5}),/inválida/);
+   db.exec("CREATE TEMP TRIGGER fail_purchase BEFORE INSERT ON web_cash_events BEGIN SELECT RAISE(ABORT,'falha simulada'); END");
+   await assert.rejects(buy(),/falha simulada/);
+   assert.deepEqual(snapshot(),[50000,0,0]);
+   db.exec('DROP TRIGGER fail_purchase');
+   await buy();await buy();
+   assert.deepEqual(snapshot(),[80,2,-49920]);
+ }finally{db.close();}
+});
+
+test('peças de um kit ficam reservadas por categoria e retornam ao estoque após saída',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+   const request=workerHarness(db,[],{players:[{id:7,mode:'FPS'},{id:8,mode:'FPS'}]});
+   await request('list');
+   db.exec(`INSERT INTO careers(id,name,code,country,mode,difficulty,balance,color,symbol,created,day) VALUES('a','Aurora','AUR','BR','FPS','Normal',50000,'#aabbcc','animals_wolf','2026',1);
+   INSERT INTO web_contracts VALUES('a',7,'entry',0,10000,0,1,5),('a',8,'entry',0,10000,0,1,30);
+   INSERT INTO web_equipment_stock VALUES('a','fps-5',1);`);
+   const assign=(playerId:number,category:string,sku='fps-5')=>request('equipment-assign',{careerId:'a',playerId,category,sku});
+   await assign(7,'mouse');
+   await assert.rejects(assign(8,'mouse'),/unidade livre/);
+   await assign(8,'keyboard');
+   await assert.rejects(assign(8,'chair'),/incompatível/);
+   db.exec("UPDATE careers SET day=6 WHERE id='a'");
+   await assign(8,'mouse');
+   assert.equal(db.prepare('SELECT COUNT(*) n FROM web_equipment_setup WHERE player_id=7').get()!.n,0);
+   assert.equal(db.prepare('SELECT COUNT(*) n FROM web_equipment_setup WHERE player_id=8').get()!.n,2);
+   await assign(8,'mouse','');
+   assert.equal(db.prepare('SELECT COUNT(*) n FROM web_equipment_setup').get()!.n,1);
+   assert.equal(db.prepare('SELECT quantity FROM web_equipment_stock').get()!.quantity,1);
+ }finally{db.close();}
 });
 
 test('setup melhora apenas o desenvolvimento nos ciclos de treino',()=>{

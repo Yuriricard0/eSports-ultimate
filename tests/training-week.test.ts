@@ -71,12 +71,16 @@ for(const mode of ['MOBA','FPS'] as const)test('scrim '+mode+' usa alternativa, 
    const modelId=(await request('training-week','a')).models[0].id;
    await request('training-week-apply',{careerId:'a',start:7,modelId});
    await assert.rejects(()=>request('training-week-apply',{careerId:'a',start:7,modelId}),/Já existe/);
-   db.prepare("INSERT INTO web_travel_bookings VALUES('a','trip',1,0,0,?)").run(JSON.stringify({mode,departure:14,arrival:15,destination:'Arena'}));
+   const editionKey=mode==='FPS'?'cs_major':'moba_world';
+   db.prepare('INSERT INTO web_competition_seasons VALUES(?,?,?)').run('a',1,JSON.stringify({number:1,editions:[{key:editionKey,mode,fixtures:[{id:'trip',home:'career',away:'rival',day:16,status:'scheduled'}]}]}));
+   db.prepare("INSERT INTO web_travel_bookings VALUES('a','trip',1,0,0,?)").run(JSON.stringify({fixtureId:'trip',matchDay:16,mode,departure:14,arrival:15,destination:'Europa'}));
    const conflict=(await request('training-preview',{careerId:'a',start:14,modelId}))[0];
    assert.equal(conflict.offset,1);
    assert.match(conflict.reason,/viagem/);
    await assert.rejects(()=>request('training-week-apply',{careerId:'a',start:14,modelId}),{message:conflict.reason});
    assert.equal(db.prepare("SELECT COUNT(*) n FROM web_training_events WHERE career_id='a' AND day=15").get()?.n,0);
+   db.prepare('DELETE FROM web_competition_seasons WHERE career_id=?').run('a');
+   assert.equal((await request('training-preview',{careerId:'a',start:14,modelId})).length,0);
    await request('training-model-rename',{careerId:'a',id:modelId,name:'Semana leve'});
    restoreWebBackup((sql,bind=[])=>db.prepare(sql).all(...bind),(sql,bind=[])=>{db.prepare(sql).run(...bind);},()=> 'restored');
    const restored=await request('training-week','restored');

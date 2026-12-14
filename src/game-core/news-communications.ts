@@ -1,4 +1,5 @@
-import {isScheduledFixture,type Fixture,type Season} from './competitions.ts';
+import {fixtureStageName,isScheduledFixture,type Fixture,type Season} from './competitions.ts';
+import {competitionLabel} from './modalities.ts';
 import type {NewsItem} from './news.ts';
 
 export const interviewAnswers={
@@ -19,6 +20,7 @@ export function interviewCandidates(day:number,seasons:Season[],stories:NewsItem
  const recentResults=new Map<string,Fixture[]>();
  for(const season of seasons)for(const edition of season.editions)for(const fixture of edition.fixtures){
    if(fixture.home!=='career'&&fixture.away!=='career')continue;
+   if(fixture.result?.administrative)continue;
    if(fixture.result&&fixture.result.completedDay<=day){
      const results=recentResults.get(edition.mode)??[];
      results.push(fixture);
@@ -28,14 +30,18 @@ export function interviewCandidates(day:number,seasons:Season[],stories:NewsItem
    const upcoming=isScheduledFixture(fixture)&&fixture.day>=day&&fixture.day<=day+3;
    const finished=fixture.phase==='final'&&!!fixture.result&&fixture.result.completedDay<=day&&fixture.result.completedDay>=day-7;
    if(!upcoming&&!finished)continue;
+   const opponent=edition.participants?.find(team=>team.id===(fixture.home==='career'?fixture.away:fixture.home));
+   const event=competitionLabel(edition.name);
+   const stage=fixtureStageName(edition,fixture);
    candidates.push({id:(upcoming?'before:':'after:')+fixture.id,day:fixture.result?.completedDay??fixture.day,mode:edition.mode,fixtureId:fixture.id,
      competitionId:edition.id,season:season.number,
-     question:upcoming?`O que espera do confronto eliminatório em ${edition.name}?`:
-       edition.champion==='career'?`O que o título em ${edition.name} representa para a organização?`:
-       `Qual é a sua avaliação da atuação do elenco na final de ${edition.name}?`});
+     question:upcoming?`${event} · ${stage}. O que espera do confronto${opponent?' contra '+opponent.name:''}?`:
+       edition.champion==='career'&&fixture.result?.winner==='career'?`O que o título em ${event} representa para a organização?`:
+       `${event} · ${stage}. Como avalia o desempenho do elenco${opponent?' contra '+opponent.name:''}?`});
  }
  for(const story of stories){
-   if(story.organizationId!=='career'||story.day<day-7||story.day>day)continue;
+   if(story.organizationId!=='career'||story.day<day-7||story.day>day||
+     (story.channel&&story.channel!=='public')||(story.kind&&story.kind!=='confirmed'))continue;
    if(story.origin==='contract'&&(story.relevance??0)>=80)candidates.push({
      id:'market:'+story.id,day:story.day,mode:story.mode,playerId:story.playerId,
      question:`${story.title}. O que essa contratação muda para o elenco?`});

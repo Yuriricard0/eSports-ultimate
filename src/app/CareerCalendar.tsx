@@ -30,9 +30,9 @@ function AdvanceDigest({careerId,from,navigate,onFixture}:{careerId:string;from:
      <time>{formatCareerDay(item.day)}</time> · {item.title}
      {item.fixtureId&&<button onClick={()=>onFixture(item.fixtureId!)}>Ver confronto →</button>}
    </li>)}</ul>{navigate&&<button onClick={()=>navigate('news')}>Abrir UEM News →</button>}</>}
-   {!!digest?.decisions.length&&<><h3>Decisões pendentes</h3><ul>{digest.decisions.slice(0,5).map(item=><li key={item.id}>
+   {!!digest?.decisions.length&&<><h3>Decisões pendentes</h3><ul>{digest.decisions.map(item=><li key={item.id}>
      {item.label} · <time>{formatCareerDay(item.deadline)}</time>
-     {item.fixtureId?<button onClick={()=>onFixture(item.fixtureId!)}>Abrir →</button>:navigate&&<button onClick={()=>navigate(item.target)}>Abrir →</button>}
+     {item.fixtureId?<button onClick={()=>onFixture(item.fixtureId!)}>Abrir →</button>:navigate&&<button onClick={()=>navigate(item.id.startsWith('sponsor:')?item.id:item.target)}>Abrir →</button>}
    </li>)}</ul>{digest.decisions.length>5&&navigate&&<button onClick={()=>navigate('news:messages')}>Ver todas as decisões →</button>}</>}
  </details>;
 }

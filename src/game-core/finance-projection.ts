@@ -27,7 +27,8 @@ export function cashProjection(day:number,balance:number,overdue:number,schedule
    }
    return {month,day:day+month*30,income,expenses,balance:balance+income-expenses,firstShortfall};
  });
- return {balance,overdue,months};
+ const due=Array.from(days,([day,amounts])=>({day,...amounts})).sort((a,b)=>a.day-b.day);
+ return {balance,overdue,months,due};
 }
 export type FinanceProjection=ReturnType<typeof cashProjection>;
 
@@ -57,7 +58,7 @@ export function sponsorReliance(payments:number[]){
 }
 import {terms} from './recruitment.ts';
 import type {Mode} from './attributes.ts';
-import {equipmentCatalog} from './equipment.ts';
+import {equipmentCatalog,type EquipmentStock,type EquipmentAssignment} from './equipment.ts';
 import {facilityDefinitions} from './finance.ts';
 
 
@@ -70,11 +71,21 @@ export function payrollHealth(projection:FinanceProjection,payroll:number){
  return {level:'Sustentável',reason:'O caixa cobre os compromissos projetados para seis meses.'};
 }
 
-export function expansionStudy(mode:Mode,balance:number,facility:number){
+export function expansionStudy(mode:Mode,balance:number,facility:number,projection?:FinanceProjection,stock:EquipmentStock[]=[],used:EquipmentAssignment[]=[]){
  const estimate=terms(50),payroll=estimate.salary*5;
- const equipment=5*(equipmentCatalog.find(item=>item.mode===mode&&item.tier===2)?.price??0);
+ const kit=equipmentCatalog.find(item=>item.mode===mode&&item.tier===2&&item.slots.length>1)!;
+ const occupied=new Set(used.filter(row=>row.sku===kit.id).map(row=>row.unit));
+ const reusable=Math.min(5,Math.max(0,(stock.find(row=>row.sku===kit.id)?.quantity??0)-occupied.size));
+ const equipment=(5-reusable)*kit.price;
  const infrastructure=facility===0?facilityDefinitions.training.costs[0]:0;
  const initial=estimate.bonus*5+equipment+infrastructure;
- const reserve=payroll*3,remaining=balance-initial-reserve;
- return {payroll,equipment,infrastructure,initial,reserve,remaining,viable:remaining>=0};
+ // Ring-fence all three additional payrolls before testing existing daily obligations.
+ const reserve=payroll*3;
+ let projected90=balance-(projection?.overdue??0)-initial-reserve,remaining=projected90;
+ if(projection)for(const entry of projection.due){
+   if(entry.day>projection.months[2].day)break;
+   projected90+=entry.income-entry.expense;
+   remaining=Math.min(remaining,projected90);
+ }
+ return {payroll,equipment,reusable,infrastructure,initial,reserve,remaining,projected90,viable:remaining>=0};
 }

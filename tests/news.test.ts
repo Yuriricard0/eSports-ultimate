@@ -12,9 +12,11 @@ import {departPlayer,renewContract} from '../src/game-core/market.ts';
 import {approachSchema} from '../src/game-core/market-interest.ts';
 import {newsSchema,synchronizeNews,listNews,recordNews,relatedNews,dailyActivity,processMoodEvent,recordDevelopmentNews,currentPlayerSituation} from '../src/game-core/news.ts';
 import {definitions} from '../src/game-core/attributes.ts';
-import {editorialOutlet,editorialQuota} from '../src/game-core/news-editorial.ts';
+import {editorialOutlet,editorialQuota,seriesHeadline} from '../src/game-core/news-editorial.ts';
+import {interviewCandidates} from '../src/game-core/news-communications.ts';
+import {recordFanExpectation} from '../src/game-core/news.ts';
 import {fanExpectation,socialFromNews} from '../src/game-core/news-social.ts';
-import {recordedRivalries,resolveRumor} from '../src/game-core/news-stories.ts';
+import {recordedRivalries,resolveRumor,rivalryHistory} from '../src/game-core/news-stories.ts';
 import {academyChampions,seasonRetrospective} from '../src/game-core/news-retrospective.ts';
 import type {Competition,Season} from '../src/game-core/competitions.ts';
 
@@ -94,6 +96,16 @@ test('rivalidade exige jogos disputados e gera uma história a partir das série
    const archive=listNews(read,all,'a',{channel:'public'}).items.filter(item=>item.origin==='rivalry');
    assert.equal(archive.length,1);
    assert.deepEqual(archive[0].relatedFixtureIds,['a-1','a-2','a-3']);
+   assert.match(archive[0].content!,/Dia 4 · Aurora 2 × 1 Rival/);
+   const split=structuredClone(seasons);
+   split[0].editions[0].fixtures.pop();
+   split[0].editions.push({...edition,mode:'FPS',fixtures:[edition.fixtures[2]]});
+   assert.deepEqual(recordedRivalries(split,4),[]);
+   const first={...seasons[0],editions:[{...edition,fixtures:regular}]};
+   const second={...seasons[0],number:2,editions:[{...edition,fixtures:[final]}]};
+   const history=rivalryHistory([first],4);
+   assert.deepEqual(recordedRivalries([second],4,history),rows);
+   assert.deepEqual(recordedRivalries([second],4,history),rows);
    assert.deepEqual(relatedNews(read,all,{...career,day:4},archive[0].id).items.map(item=>item.id),['series:a-1','series:a-2','series:a-3']);
  }finally{db.close();}
 });
@@ -109,6 +121,8 @@ test('rede social limita volume, persiste IDs e fica fora das notícias e mensag
    assert.equal(first.total,1);
    assert.equal(first.social?.limit,1);
    assert.equal(first.items[0].socialAuthor?.kind,'player');
+   assert.equal(first.items[0].kind,'opinion');
+   assert.equal(relatedNews(read,all,career,first.items[0].id).items[0].id,first.items[0].sourceNewsId);
    assert.match(first.items[0].id,/^social:contract:/);
    synchronizeNews(run,read,all,career,recruits,catalog);
    assert.deepEqual(listNews(read,all,'a',{channel:'social'}),first);
@@ -120,6 +134,7 @@ test('rede social limita volume, persiste IDs e fica fora das notícias e mensag
 test('expectativa usa patamar, elenco e histórico e a reação não transforma derrota comum em crise',()=>{
  const base={reputation:80,recognition:62,titles:1,international:true,starters:5};
  assert.equal(fanExpectation(base),3);
+ assert.equal(fanExpectation({...base,access:true}),1);
  assert.equal(fanExpectation({...base,starters:3}),0);
  assert.equal(fanExpectation({...base,recognition:20}),2);
  const loss={id:'series:1',day:20,category:'Campeonatos' as const,title:'Série oficial',summary:'Rival venceu',
@@ -130,6 +145,38 @@ test('expectativa usa patamar, elenco e histórico e a reação não transforma 
  assert.notEqual(routine?.summary,important?.summary);
  assert.equal(socialFromNews({...loss,kind:'rumor'},'Aurora',3),null);
  assert.equal(socialFromNews({...loss,channel:'messages'},'Aurora',3),null);
+});
+
+test('meta registrada não muda com o elenco e o progresso ignora outras modalidades e resultados administrativos',()=>{
+ const {db,run,read,all}=setup();
+ try{
+   const game={id:'cup-final',home:'career',away:'r',phase:'final',result:{completedDay:6,winner:'career',score:[2,1]}};
+   const event={id:'cup',name:'Copa',mode:'MOBA',participants:[{id:'career'},{id:'r',name:'Rival'}],fixtures:[game]};
+   const other={...event,mode:'FPS',champion:'career',fixtures:[{...structuredClone(game),id:'fps-final'}]};
+   const season={number:1,startDay:1,endDay:20,editions:[event,other]} as unknown as Season;
+   run('INSERT INTO web_competition_seasons VALUES(?,?,?)',['a',1,JSON.stringify(season)]);
+   run("INSERT INTO web_news_marks VALUES('a','fan-expectation','1',1,2)");
+   assert.equal(recordFanExpectation(run,read,{...career,day:6},season,[]),2);
+   const progress=()=>listNews(read,all,'a',{channel:'social'}).social?.progress??'';
+   assert.match(progress(),/Meta em aberto/);
+   run('UPDATE careers SET day=6');
+   assert.match(progress(),/Meta alcançada.*Vitórias: 1 de 1.*Títulos: 0/);
+   season.editions[0].fixtures[0].result!.administrative='ineligible-lineup';
+   run('UPDATE web_competition_seasons SET data=?',[JSON.stringify(season)]);
+   assert.match(progress(),/Meta em aberto/);
+   const privateStory={id:'private',channel:'messages' as const,day:6,category:'Mercado' as const,title:'Interno',summary:'',organizationId:'career',origin:'contract',relevance:90};
+   assert.deepEqual(interviewCandidates(6,[season],[privateStory],new Set()).map(item=>item.id),['after:fps-final']);
+ }finally{db.close();}
+});
+
+test('manchetes de séries variam sem perder participantes, fase ou competição',()=>{
+ const make=(id:number)=>seriesHeadline(String(id),'Aurora','Rival','Copa','quartas de final',false);
+ const titles=Array.from({length:60},(_,i)=>make(i));
+ assert.equal(new Set(titles).size,3);
+ titles.forEach((title,i)=>{
+   assert.equal(title,make(i));
+   for(const name of ['Aurora','Rival','Copa','quartas de final'])assert.ok(title.includes(name));
+ });
 });
 
 test('edição distingue informação, rumor e opinião sem reescrever artigos anteriores',()=>{
@@ -169,6 +216,10 @@ test('final surpreendente ganha uma análise rotulada e decisão administrativa 
    for(let i=0;i<2;i++)synchronizeNews(run,read,all,{...career,day:12},[player],catalog);
    const facts=listNews(read,all,'a',{kind:'confirmed'}).items;
    assert.equal(facts.length,2);
+   const final=facts.find(item=>item.fixtureId==='final-a')!;
+   assert.match(final.title,/Copa.*Aurora.*Rival.*final/);
+   assert.match(final.summary,/Aurora 2 × 1 Rival/);
+   assert.equal(final.day,11);
    assert.match(facts.find(item=>item.id==='series:final-b')!.title,/administrativa/);
    const opinion=listNews(read,all,'a',{kind:'opinion'}).items;
    assert.equal(opinion.length,1);

@@ -145,12 +145,13 @@ export type FinanceState={balance:number;reputation:number;recognition:number;pe
  realized:ReturnType<typeof import('../game-core/finance-projection').realizedCash>;investments:{event_key:string;day:number;amount:number;description:string}[];
  seasons:{number:number;year:number;startDay:number}[];sponsors:Sponsor[];facilities:{kind:FacilityKind;level:number;upgraded_day:number}[];equipment:import('../game-core/equipment').EquipmentStock[];
  setups:import('../game-core/equipment').EquipmentAssignment[];equipmentPlayers:number[];facilityInvestment:number;
- transactions:{event_key:string;day:number;category:CashCategory;amount:number;description:string}[]};
+ brandSources?:{partners:number;exposure:number;popularity:number};
+ transactions:{event_key:string;day:number;mode?:string;category:CashCategory;amount:number;description:string}[]};
 export const listFinances=(careerId:string,season=0)=>request<FinanceState>('finance-state',{careerId,season});
 export const acceptSponsorship=(careerId:string,id:string)=>request<Career>('sponsor-accept',{careerId,id});
 export const rejectSponsorship=(careerId:string,id:string)=>request<boolean>('sponsor-reject',{careerId,id});
 export const improveFacility=(careerId:string,kind:FacilityKind,expectedLevel:number)=>request<Career>('facility-upgrade',{careerId,kind,expectedLevel});
-export const buyEquipment=(careerId:string,sku:string,quantity:number)=>request<Career>('equipment-buy',{careerId,sku,quantity,orderId:crypto.randomUUID()});
+export const buyEquipment=(careerId:string,sku:string,quantity:number,expectedPrice:number)=>request<Career>('equipment-buy',{careerId,sku,quantity,expectedPrice,orderId:crypto.randomUUID()});
 export const assignEquipment=(careerId:string,playerId:number,category:string,sku:string)=>request<Career>('equipment-assign',{careerId,playerId,category,sku});
 export const moveToAcademy=(careerId:string,playerId:number,academy:boolean)=>request<Career>('assign-academy',{careerId,playerId,academy});
 export const chooseTraining=(careerId:string,playerId:number,focus:TrainingFocus)=>request<Career>('set-training',{careerId,playerId,focus});
@@ -176,10 +177,10 @@ export type TimelineEntry={day:number;player_id:number;kind:'hired'|'expired'|'s
 export const listTimeline=(careerId:string)=>request<TimelineEntry[]>('timeline',careerId);
 export const listPlayerMilestones=(careerId:string,playerId:number)=>request<PlayerMilestone[]>('player-milestones',{careerId,playerId});
 export const listPayroll=(careerId:string)=>request<PayrollEntry[]>('calendar',careerId);
-export type TravelState={options:Trip[];bookings:TravelRecord[];policy:TravelPolicy;recommendations:Partial<Record<keyof NonNullable<TravelPolicy['recommend']>,string>>;logisticsReady:boolean;balance:number};
+export type TravelState={options:Trip[];bookings:(TravelRecord&{scheduled:boolean})[];policy:TravelPolicy;recommendations:Partial<Record<keyof NonNullable<TravelPolicy['recommend']>,string>>;logisticsReady:boolean;balance:number};
 export const getTravelState=(careerId:string)=>request<TravelState>('travel-state',{careerId});
 export const saveTravelPolicy=(careerId:string,policy:TravelPolicy)=>request<TravelPolicy>('travel-policy',{careerId,policy});
-export const bookTravel=(careerId:string,trip:Trip)=>request<Career>('travel-book',{careerId,fixtureId:trip.fixtureId,standard:trip.standard,total:trip.total});
+export const bookTravel=(careerId:string,trip:Trip)=>request<Career>('travel-book',{careerId,fixtureId:trip.fixtureId,standard:trip.standard,total:trip.total,matchDay:trip.matchDay});
 export const advanceDays=(careerId:string,expectedDay:number,days:number)=>
  request<{report:CalendarResult;career:Career}>('advance',{careerId,expectedDay,days});
 

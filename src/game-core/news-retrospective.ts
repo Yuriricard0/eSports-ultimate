@@ -8,7 +8,7 @@ export function academyChampions(edition:Competition,organizationId:string,caree
  return history.roster.filter(athlete=>(academy.get(athlete.id)??Infinity)<history.day).map(athlete=>({
    id:'academy-champion:'+edition.id+':'+athlete.id,day:history.day,category:'Jogadores',kind:'confirmed',mode:edition.mode,
    title:athlete.nickname+' conquista '+edition.name+' após passagem pela Academy de '+careerName,
-   summary:athlete.nickname+' disputou a decisão com '+history.champion.name+' e integra o elenco campeão registrado.',
+   summary:athlete.nickname+' integra o elenco campeão registrado de '+history.champion.name+'.',
    organizationId,relatedOrganizationIds:[organizationId,'career'],season:edition.season,competitionId:edition.id,fixtureId:history.finalId,
    relatedStoryIds:['champion:'+edition.season+':'+edition.id],playerId:athlete.id,relevance:94,
    visual:{kind:'trophy',label:edition.name},
@@ -25,11 +25,32 @@ export function seasonRetrospective(season:Season,previous:Season|undefined,day:
  const finished=retrospectiveDay(season);
  if(finished===undefined||finished>day)return;
  const titles=competitionTitles([season]);
- if(!titles.length)return;
+ const events=season.editions.filter(edition=>edition.key!==season.pyramid?.playIn);
+ if(!events.length)return;
+ const partial=titles.length!==events.length||titles.some(({edition,history})=>!edition.championship||history.rosterCoverage!=='complete');
  const recorded=stories.filter(item=>item.day>=season.startDay&&item.day<=finished&&item.kind==='confirmed'&&(item.channel??'public')==='public');
  const ordered=titles.slice().sort((a,b)=>b.edition.reputationGain-a.edition.reputationGain||b.edition.prize-a.edition.prize||a.edition.id.localeCompare(b.edition.id));
  const paragraphs:string[]=[];
  const add=(label:string,values:string[])=>{if(values.length)paragraphs.push(label+'\n'+values.join('\n'));};
+ const own=events.filter(event=>event.participants.some(team=>team.id==='career'));
+ const name=own.map(event=>event.participants.find(team=>team.id==='career')?.name).find(Boolean)??(partial?'sua organização':careerName);
+ const ownTitles=own.filter(event=>event.champion==='career').length;
+ const total=ownTitles+(ownTitles===1?' título':' títulos');
+ const changes=recorded.filter(item=>item.organizationId==='career'&&['contract','loan','expiry','renewal','departure'].includes(item.origin??'')).slice(0,6).sort((a,b)=>a.day-b.day);
+ const appearances=new Map<number,string>();
+ for(const event of own)for(const game of event.fixtures){
+   if(!game.result||game.result.administrative||(game.home!=='career'&&game.away!=='career'))continue;
+   for(const map of game.result.maps)for(const stat of map.stats){
+     if(map.teams[stat.team].id==='career')appearances.set(stat.playerId,stat.nickname);
+   }
+ }
+ add('Campanha de '+name,own.length?[total+'.',...own.map(event=>{
+   const place=event.finalOrder.indexOf('career');
+   return event.name+' — '+(place>=0?(place+1)+'º lugar':event.champion==='career'?'título confirmado':'participação registrada')+'.';
+ })]:['Sem participação registrada nas competições deste arquivo.']);
+ if(appearances.size)add('Atletas em mapas oficiais',[[...appearances.values()].join(' · ')]);
+ add('Movimentações do elenco',changes.map(item=>item.title+'.'));
+ if(partial)add('Arquivo parcial',['Os registros disponíveis não permitem reconstruir todos os elencos e resultados.']);
  add('Campeões',ordered.slice(0,6).map(({edition,history})=>edition.name+' — '+history.champion.name+'.'));
  add('Resultados internacionais',ordered.filter(({edition})=>edition.prestige!=='Regional').slice(0,3).map(({edition,history})=>{
    const score=history.score,runner=history.runnerUp;
@@ -51,7 +72,7 @@ export function seasonRetrospective(season:Season,previous:Season|undefined,day:
    ...academyStories.map(item=>item.title+'.'),
    ...[...honors.entries()].filter(([id,row])=>row.academy&&!academyStories.some(item=>item.playerId===id)).map(([,row])=>row.text),
  ].slice(0,3));
- const market=recorded.filter(item=>item.category==='Mercado'&&['contract','ai','departure'].includes(item.origin??'')).slice(0,3);
+ const market=recorded.filter(item=>item.organizationId!=='career'&&item.category==='Mercado'&&['contract','ai','ai-transfer','departure'].includes(item.origin??'')).slice(0,3);
  const rivalries=recorded.filter(item=>item.origin==='rivalry').slice(0,2);
  const milestones=recorded.filter(item=>['foundation','retirement','organization'].includes(item.origin??'')).slice(0,3);
  add('Mercado',market.map(item=>item.title+'.'));
@@ -71,17 +92,10 @@ export function seasonRetrospective(season:Season,previous:Season|undefined,day:
  }
  add('Organizações em ascensão',rises.slice(0,3));
  add('Organizações que perderam posições',falls.slice(0,3));
- const own=ordered.filter(({edition})=>edition.finalOrder.includes('career'));
- const ownTitles=own.filter(({edition})=>edition.champion==='career').length;
- const priorOwnTitles=previous?.editions.filter(event=>event.key!==previous.pyramid?.playIn&&event.champion==='career').length;
- add('Campanha de '+careerName,[
-   ownTitles+' título(s)'+(priorOwnTitles===undefined?'':'; '+priorOwnTitles+' na temporada anterior')+'.',
-   ...own.slice(0,4).map(({edition})=>edition.name+' — '+(edition.finalOrder.indexOf('career')+1)+'º lugar.'),
- ]);
  return {id:'retrospective:'+season.number,day:finished,category:'Campeonatos',kind:'confirmed',channel:'public',origin:'retrospective',
-   outlet:'uem',season:season.number,mode:ordered[0].edition.mode,organizationId:'career',relevance:99,
+   outlet:'uem',season:season.number,mode:own[0]?.mode??events[0].mode,organizationId:'career',relevance:99,
    title:'Retrospectiva '+season.year+' · Temporada '+season.number,
-   summary:titles.length+' campeonato(s) concluído(s). '+careerName+' terminou a temporada com '+ownTitles+' título(s).',
-   content:paragraphs.join('\n\n'),relatedStoryIds:[...new Set([...academyStories.map(item=>item.id),...titles.map(({edition})=>'champion:'+season.number+':'+edition.id),...market.map(item=>item.id),...rivalries.map(item=>item.id),...milestones.map(item=>item.id)])].slice(0,12),
+   summary:(partial?'Arquivo parcial · ':'')+events.length+(events.length===1?' competição concluída. ':' competições concluídas. ')+(own.length?name+' conquistou '+total+'.':'Sem participação registrada da organização.'),
+   content:paragraphs.join('\n\n'),relatedStoryIds:[...new Set([...academyStories.map(item=>item.id),...changes.map(item=>item.id),...titles.map(({edition})=>'champion:'+season.number+':'+edition.id),...market.map(item=>item.id),...rivalries.map(item=>item.id),...milestones.map(item=>item.id)])].slice(0,12),
    visual:{kind:'trophy',label:'Edição de fim de temporada'}} satisfies NewsItem;
 }
