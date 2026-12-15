@@ -1,6 +1,7 @@
 import type {RoundFrame,MatchStat} from '../game-core/matches.ts';
 import {tacticalMaps,type TacticalMap} from '../game-core/match-tactics.ts';
-import {mobaLanes} from '../game-core/moba-tracking.ts';
+import {valleyLanes} from './valley-projection.ts';
+export {valleyEvent,valleyTrack} from './valley-projection.ts';
 
 type Point=[number,number];
 // Cada chave identifica um vértice da planta em porcentagem. O valor é a posição
@@ -8,8 +9,6 @@ type Point=[number,number];
 const anchors:Record<string,Record<string,Point>>={
  mirage:{'9,76':[43,286],'35,76':[203,286],'53,57':[336,194],'75,72':[472,263],
    '91,57':[583,195],'20,44':[107,148],'25,24':[151,59],'65,23':[417,63]},
- inferno:{'10,52':[48,179],'34,67':[194,241],'50,65':[285,235],'75,71':[477,260],
-   '92,39':[585,125],'30,35':[170,100],'45,37':[277,116],'66,21':[421,48],'73,43':[456,130]},
  nuke:{'10,25':[66,60],'34,25':[217,60],'45,45':[286,135],'62,32':[391,87],
    '88,29':[569,77],'20,69':[122,245],'48,74':[307,261],'68,77':[432,273]},
  ancient:{'50,91':[320,358],'22,67':[125,249],'29,30':[182,96],'51,10':[320,20],
@@ -18,22 +17,39 @@ const anchors:Record<string,Record<string,Point>>={
    '88,56':[560,202],'15,59':[93,217],'28,69':[177,259],'65,79':[411,296],'45,68':[280,266]},
 };
 
-// Projeção da câmera de Eternity. Trilhas, acontecimentos e atletas usam o mesmo deslocamento.
-export const valleyTransform='translate(0 -29)';
+// Inferno: the traced 1024px plan has an 18px border on each side in the render.
+const street=(x:number,y:number):Point=>[(x+18)*400/1060,(y+18)*400/1060];
+const a=street(839,715),b=street(486,245);
+const ramp=[street(67,710),street(71,768),street(136,768),street(136,696),street(241,696),
+ street(243,664),street(294,664),street(298,631),street(428,631)];
+const arch=[street(798,567),street(801,431),street(910,430),street(918,349)];
+const banana=[street(433,526),street(519,385),street(571,382),street(571,232),street(526,231),b];
+const inferno={
+ illustrated:true,width:400,sites:[a,b],
+ paths:[
+   [...ramp,street(431,687),street(579,687),street(608,700),street(707,700),street(709,805),
+    street(839,804),a,street(903,715),street(903,567),...arch],
+   [...ramp,...banana,street(526,231),street(668,226),street(681,197),street(823,197),
+    street(855,236),street(909,293),street(918,349)],
+   [street(707,700),street(708,567),...arch.slice(0,2),street(763,431),street(763,198),
+    street(681,197),street(668,226),street(526,231),b],
+ ],
+};
 
 export function projectArena(map?:TacticalMap){
- if(!map)return {illustrated:true,paths:mobaLanes,sites:[]};
+ if(!map)return {illustrated:true,width:510,paths:valleyLanes,sites:[] as Point[]};
  const original=tacticalMaps.find(item=>item.id===map.id);
  const points=anchors[map.id];
- const illustrated=!!original&&!!points&&(original===map||(
-   JSON.stringify(original.paths)===JSON.stringify(map.paths)&&JSON.stringify(original.sites)===JSON.stringify(map.sites)))
-   &&[...map.sites,...map.paths.flat()].every(vertex=>points[vertex.join(',')]);
+ const current=!!original&&(original===map||(
+   JSON.stringify(original.paths)===JSON.stringify(map.paths)&&JSON.stringify(original.sites)===JSON.stringify(map.sites)));
+ if(current&&map.id==='inferno')return inferno;
+ const illustrated=current&&!!points&&[...map.sites,...map.paths.flat()].every(vertex=>points[vertex.join(',')]);
  const project=([x,y]:Point):Point=>illustrated?points[x+','+y]:[x*6.4,y*4];
- return {illustrated,paths:map.paths.map(path=>path.map(project)),sites:map.sites.map(project)};
+ return {illustrated,width:640,paths:map.paths.map(path=>path.map(project)),sites:map.sites.map(project)};
 }
 
 export function roundPositions(map:TacticalMap,frame:RoundFrame,stats:MatchStat[],step:number,fraction:number,interpolate=true){
- const {paths,sites}=projectArena(map);
+ const {paths,sites,width}=projectArena(map);
  const path=paths[frame.site],site=sites[frame.site];
  const pivot=path?.findIndex(([x,y])=>x===site?.[0]&&y===site?.[1]);
  const tracks=frame.tracks;
@@ -78,13 +94,15 @@ export function roundPositions(map:TacticalMap,frame:RoundFrame,stats:MatchStat[
    };
    const start=normal(segment),end=normal(segment+1);
    const offset=((i%5)-2)*11+motion*(i%2?6:-6);
-   return {stat,x:Math.max(14,Math.min(626,x+(u-x)*t+offset*(start[0]*(1-t)+end[0]*t))),
+   // Pin the actual travel point to the street even when labels must spread apart.
+   const pin=width===400?{pinX:x+(u-x)*t,pinY:y+(v-y)*t}:undefined;
+   return {stat,...pin,x:Math.max(14,Math.min(width-14,x+(u-x)*t+offset*(start[0]*(1-t)+end[0]*t))),
      y:Math.max(19,Math.min(388,y+(v-y)*t+offset*(start[1]*(1-t)+end[1]*t))),hp,damage};
  });
- return separateMarkers(actors,19);
+ return separateMarkers(actors,19,width);
 }
 
-export function separateMarkers<T extends {x:number;y:number}>(actors:T[],top:number){
+export function separateMarkers<T extends {x:number;y:number}>(actors:T[],top:number,width=640){
  // Keep the 24px health bars clear when routes converge. Only move the
  // displayed badges, leaving the recorded paths and round outcome intact.
  for(let pass=0;pass<16;pass++){
@@ -95,8 +113,8 @@ export function separateMarkers<T extends {x:number;y:number}>(actors:T[],top:nu
      if(distance>=31)continue;
      const push=(31.5-distance)/2;
      const x=distance?push*dx/distance:push,y=distance?push*dy/distance:0;
-     a.x=Math.max(14,Math.min(626,a.x+x));a.y=Math.max(top,Math.min(388,a.y+y));
-     b.x=Math.max(14,Math.min(626,b.x-x));b.y=Math.max(top,Math.min(388,b.y-y));
+     a.x=Math.max(14,Math.min(width-14,a.x+x));a.y=Math.max(top,Math.min(388,a.y+y));
+     b.x=Math.max(14,Math.min(width-14,b.x-x));b.y=Math.max(top,Math.min(388,b.y-y));
      moved=true;
    }
    if(!moved)break;

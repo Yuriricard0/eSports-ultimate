@@ -34,6 +34,7 @@ function route(from:Node,to:Node){
  throw Error('Rota desconectada na Arena de Eternity.');
 }
 const formation:Record<string,Point>={top:[14,-19],jungle:[42,-14],mid:[14,9],adc:[44,15],support_moba:[22,36]};
+export {nodes as mobaNodes,formation as mobaFormation};
 export function createMobaTracking(stats:MatchStat[]){
  const timeline:Hit[]=[];
  const actors=stats.map((stat,index)=>{

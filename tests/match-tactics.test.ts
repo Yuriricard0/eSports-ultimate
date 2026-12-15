@@ -1,5 +1,5 @@
 import {samplePlayer} from '../src/game-core/moba-tracking.ts';
-import {roundPositions} from '../src/app/arena-projection.ts';
+import {projectArena,roundPositions,valleyTrack,valleyEvent} from '../src/app/arena-projection.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {definitions,roles,type Mode} from '../src/game-core/attributes.ts';
@@ -179,4 +179,65 @@ test('MOBA aplica os acertos registrados no relógio da partida e preserva a rec
    });
    assert.deepEqual(simulateMatch('MOBA',1,teams,seed).mobaHits,hits);
  }
+});
+
+
+test('Inferno usa os dois trajetos da planta e mantém os pinos nas ruas durante a aproximação',()=>{
+ const map=tacticalMaps.find(item=>item.id==='inferno')!;
+ const result=simulateMatch('FPS',7,[side('FPS','career',1),side('FPS','rival',100)],107,{mapId:map.id});
+ const replay=JSON.parse(JSON.stringify(result)) as typeof result;
+ const projection=projectArena(replay.mapSnapshot);
+ assert.equal(projection.width,400);
+ const [a,b]=projection.sites;
+ assert.ok(a[0]>315&&a[1]>270&&b[0]<200&&b[1]<110);
+ for(const site of [0,1]){
+   const frame=replay.roundFrames!.find(f=>f.site===site)!;
+   const path=projection.paths[site];
+   const previous=new Map<number,[number,number]>();
+   for(let tick=0;tick<=46;tick++){
+     const actors=roundPositions(map,frame,replay.stats,0,tick/46)!;
+     assert.equal(actors.length,10);
+     for(const actor of actors){
+       const {stat,pinX:x,pinY:y}=actor;
+       assert.ok(x!=null&&y!=null);
+       assert.ok(actor.x>=14&&actor.x<=386&&actor.y>=19&&actor.y<=388);
+       assert.ok(path.slice(1).some(([u,v],i)=>{
+         const [p,q]=path[i];
+         return Math.abs(Math.hypot(x-p,y-q)+Math.hypot(x-u,y-v)-Math.hypot(u-p,v-q))<1e-6;
+       }));
+       const last=previous.get(stat.playerId);
+       if(last)assert.ok(Math.hypot(x-last[0],y-last[1])<20);
+       previous.set(stat.playerId,[x,y]);
+     }
+   }
+ }
+ assert.deepEqual(replay,JSON.parse(JSON.stringify(result)));
+});
+
+test('Eternity projeta os covis e preserva deslocamento, vida, dano e retorno de todos os atletas',()=>{
+ const result=simulateMatch('MOBA',7,[side('MOBA','career',1),side('MOBA','rival',100)],107);
+ const before=JSON.stringify(result);
+ assert.equal(projectArena().width,510);
+ for(const objective of ['dragon','baron']){
+   const frame=result.mobaFrames!.find(f=>f.objective===objective)!;
+   const [x,y]=valleyEvent(frame);
+   assert.deepEqual(valleyEvent({...frame,location:undefined}),[x,y]);
+   assert.ok(objective==='dragon'?Math.hypot(x-319,y-275)<2:Math.hypot(x-165,y-124)<2);
+ }
+ assert.equal(result.mobaTracks!.length,10);
+ for(const source of result.mobaTracks!){
+   const stat=result.stats.find(s=>s.playerId===source.playerId)!;
+   const track=valleyTrack(source,stat);
+   const start=samplePlayer(track,0),moving=samplePlayer(track,14);
+   assert.ok(Math.hypot(start.x-moving.x,start.y-moving.y)>5);
+   for(const [time] of source.samples){
+     for(const at of [time-.01,time,time+.5]){
+       const raw=samplePlayer(source,at),visual=samplePlayer(track,at);
+       assert.equal(raw.hp,visual.hp);
+       assert.equal(raw.damage,visual.damage);
+       assert.ok(visual.x>=14&&visual.x<=496&&visual.y>=19&&visual.y<=388);
+     }
+   }
+ }
+ assert.equal(JSON.stringify(result),before);
 });

@@ -26,6 +26,25 @@
   aspect-ratio: 8 / 5;
 }
 
+.broadcast-map[data-width="400"] { --arena-ratio:1; }
+.broadcast-map[data-width="510"] { --arena-ratio:1.275; }
+.broadcast .broadcast-map:is([data-width="400"],[data-width="510"]) {
+  aspect-ratio:var(--arena-ratio);
+  max-width:calc(clamp(390px, 60dvh, 760px) * var(--arena-ratio));
+  margin-inline:auto;
+}
+.broadcast .arena-viewer .broadcast-map { max-width:none; }
+.arena-viewer:has([data-width="400"]) { width:min(97vw,100dvh - 126px); }
+.arena-viewer:has([data-width="510"]) { width:min(97vw,calc((100dvh - 126px) * 1.275)); }
+.broadcast-figure:has([data-width="510"],[data-width="400"])>.arena-tools { right:auto; left:8px; }
+@container (min-width:761px) {
+  .broadcast .tactical-layout:has(.broadcast-map[data-width="400"]) { --field-width:clamp(390px,60dvh,760px); }
+  .broadcast .tactical-layout:has(.broadcast-map[data-width="510"]) { --field-width:clamp(497px,76.5dvh,969px); }
+  .broadcast .tactical-layout:has(.broadcast-map:is([data-width="400"],[data-width="510"])) {
+    grid-template-columns:minmax(7rem,1fr) min(63%,var(--field-width) + 2px) minmax(7rem,1fr);
+  }
+}
+
 .broadcast-map .map-team-code {
   font-size: 13px;
   letter-spacing: .03em;
@@ -92,7 +111,7 @@
 .broadcast-map .map-site { color:#f3f7fc; filter:drop-shadow(0 2px 2px #030c19c2); }
 .broadcast-map .map-site[data-active=true] { color:#ffdb73; }
 .broadcast-map .map-site[data-bomb=desarmada] { color:#83f3e3; }
-.broadcast-map .map-site[data-bomb=explodida] { color:#ff967c; }
+.broadcast-map .map-site[data-bomb=detonada] { color:#ff967c; }
 .broadcast-map .map-site-pad { fill:#0c1425; fill-opacity:.91; stroke:currentColor; stroke-width:1.65; }
 .broadcast-map .map-site[data-active=true] .map-site-pad { fill:currentColor; fill-opacity:1; stroke:#101623; }
 .broadcast-map .map-site-letter { font:900 18px system-ui,sans-serif; stroke:none; }

@@ -2,7 +2,7 @@ import type {Rulebook} from '../game-core/patches';
 import {extraMaps} from '../game-core/patches';
 import {mastery,individualPool,adaptation} from '../game-core/competitive-meta';
 import {MapThumb} from './MetaHub';
-import {roundPositions,separateMarkers} from './arena-projection';
+import {roundPositions,separateMarkers,valleyTrack} from './arena-projection';
 import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import './broadcast.css';
@@ -162,15 +162,19 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  const nextMinute=playback.timeline[index+1]?.at;
  const interpolate=!light&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  const movingRound=!!fps?.tracks&&!!map&&(interpolate||contact);
+ const tracks=useMemo(()=>result.mobaTracks?.map(source=>{
+   const stat=result.stats.find(item=>item.playerId===source.playerId)!;
+   return {stat,track:valleyTrack(source,stat)};
+ }),[result]);
  const positions=useMemo(()=>{
    if(fps&&map)return roundPositions(map,fps,result.stats,momentIndex,interpolate||contact?elapsed/interval:0,interpolate);
-   if(!tracked)return undefined;
-   const actors=result.mobaTracks!.map(track=>{
-     const stat=result.stats.find(item=>item.playerId===track.playerId)!;
-     return {...samplePlayer(track,clock,interpolate),stat};
+   if(!tracks?.length)return undefined;
+   const actors=tracks.map(({track,stat})=>{
+     const sample=samplePlayer(track,clock,interpolate);
+     return {...sample,stat,pinX:sample.x,pinY:sample.y};
    });
-   return result.mobaHits?separateMarkers(actors,58):actors;
- },[tracked,result,clock,interpolate,fps,map,momentIndex,elapsed,interval,contact]);
+   return result.mobaHits?separateMarkers(actors,19,510):actors;
+ },[tracks,result,clock,interpolate,fps,map,momentIndex,elapsed,interval,contact]);
  const alive=positions?positions.filter(p=>p.hp>0).map(p=>p.stat.playerId):moment?.alive??fps?.alive;
  const currentEvents=at===undefined?[]:playback.byTime.get(at)??[];
  const currentActions=result.roleActions?.filter(action=>action.at===at)??[];

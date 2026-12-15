@@ -2,7 +2,7 @@ import {CircuitArt} from './MetaArt';
 import {extraMaps} from '../game-core/patches';
 import {useState} from 'react';
 import type {TacticalMap} from '../game-core/match-tactics';
-import {projectArena,valleyTransform} from './arena-projection';
+import {projectArena} from './arena-projection';
 import {FantasyArena} from './FantasyArena';
 
 const directory=import.meta.env.BASE_URL+'arenas/atlas/';
@@ -16,12 +16,12 @@ export function ArenaScenery({arena,map,routes=false}:{arena:string;map?:Tactica
  const custom=map&&extraMaps.some(m=>m.id===map.id);
  const roads=projection.paths.map(line).join(' ');
  return <g aria-hidden="true" data-terrain={illustrated?'illustrated':'schematic'}>
-   <rect width="640" height="400" fill="#101b28"/>
+   <rect width={projection.width} height="400" fill="#101b28"/>
    {custom&&<CircuitArt map={map}/>}
-   {illustrated&&<image href={directory+arena+'.webp'} width="640" height="400" preserveAspectRatio="none" onError={()=>setFailed(arena)}/>}
+   {illustrated&&<image href={directory+arena+'.webp'} width={projection.width} height="400" preserveAspectRatio="xMidYMid meet" onError={()=>setFailed(arena)}/>}
    {illustrated&&fantasy&&!routes&&<FantasyArena/>}
-   <rect width="640" height="400" fill="#06101f" opacity={routes ? .52 : .09}/>
-   {(routes||!illustrated&&!custom)&&<g className="arena-routes" transform={fantasy?valleyTransform:undefined} fill="none" strokeLinecap="round" strokeLinejoin="round">
+   <rect width={projection.width} height="400" fill="#06101f" opacity={routes ? .52 : projection.width===400 ? .22 : .09}/>
+   {(routes||!illustrated&&!custom)&&<g className="arena-routes" fill="none" strokeLinecap="round" strokeLinejoin="round">
      <path d={roads} stroke="#041326" strokeWidth="10" opacity=".65"/>
      <path d={roads} stroke="#7ee2ff" strokeWidth="7" opacity=".28"/>
      <path d={roads} stroke="#caf5ff" strokeWidth="1.8" strokeDasharray="5 4"/>

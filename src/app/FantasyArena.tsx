@@ -1,6 +1,7 @@
 // Apenas iluminação do cenário. Não representa ações ou objetivos da simulação.
+import {valley} from './valley-projection';
 const lights=[
- [94,252,'#60eaff'],[488,38,'#ff512d'],[230,125,'#de7eff'],[401,166,'#ffb842'],
+ [...valley.west,'#60eaff'],[...valley.east,'#ff512d'],[...valley.baron,'#de7eff'],[...valley.dragon,'#ffb842'],
 ] as const;
 export function FantasyArena(){
  return <g className="valley-lights" aria-hidden="true">

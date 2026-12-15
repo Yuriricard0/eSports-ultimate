@@ -1,13 +1,11 @@
 import {useMemo} from 'react';
-import {projectArena,valleyTransform} from './arena-projection';
+import {projectArena,valleyEvent} from './arena-projection';
 import {ArenaScenery} from './ArenaScenery';
 import type {Mode} from '../game-core/attributes';
 import type {MobaFrame,TacticalMap as MapDefinition} from '../game-core/match-tactics';
 import {laneNames} from '../game-core/match-tactics';
 import type {MatchResult,MatchStat,RoundFrame,RoundMoment} from '../game-core/matches';
 
-const zones={top:[32,17],mid:[50,48],bot:[66,81],river:[54,53]};
-const objectives={baron:[36,39],dragon:[63.75,48.75]};
 // Symbols identify the recorded event within a zone, never an athlete's position.
 const symbols={
  tower:'M-9 -11h4v4h3v-4h4v4h3v-4h4v9L6 1v10H-6V1l-3-3Z',
@@ -15,28 +13,29 @@ const symbols={
  baron:'M-12-7l6 5 6-10 6 10 6-5-3 15H-9Z',
  fight:'M-11-10l5 1 15 17-3 3L-10-5ZM11-10l-1 5-6 7-3-4 5-7ZM-4 4l3 3-6 5-3-3Z',
 };
-const width=640,height=400;
-const point=([x,y]:number[])=>`${x*width/100},${y*height/100}`;
 
-type Actor={x:number;y:number;hp:number;damage?:number;stat:MatchStat};
+type Actor={pinX?:number;pinY?:number;x:number;y:number;hp:number;damage?:number;stat:MatchStat};
 const badges:Record<string,string>={top:'T',jungle:'J',mid:'M',adc:'A',support_moba:'S',entry:'E',support_fps:'S',awper:'A',igl:'I',lurker:'L'};
 export function TacticalMap({mode,moba,round,moment,map,positions,routes=false}:{routes?:boolean;mode?:Mode;moba?:MobaFrame;round?:RoundFrame;moment?:RoundMoment;map?:MapDefinition;teams?:MatchResult['teams'];positions?:Actor[]}){
  const isMoba=mode==='MOBA'||!!moba;
  const bomb=moment?.bomb??round?.bomb;
  const arena=isMoba?'eternity':map?.id;
- const sites=useMemo(()=>map?projectArena(map).sites:[],[map]);
+ const {sites,width}=useMemo(()=>projectArena(isMoba?undefined:map),[isMoba,map]);
  const background=useMemo(()=>arena?<ArenaScenery arena={arena} map={isMoba?undefined:map} routes={routes}/>:null,[arena,isMoba,map,routes]);
  if(!arena)return <div className="broadcast-map-empty">Diagrama indisponível para este mapa.</div>;
- const eventOffset=moba?.location&&positions?.length?(moba.location[1]<86?43:-43):0;
+ const event=moba&&valleyEvent(moba);
+ const eventOffset=event&&positions?.some(p=>Math.hypot(p.x-event[0],p.y-event[1])<26)
+   ?(event[1]<86?43:-43):0;
  const description=isMoba?(moba?'Zona registrada · '+laneNames[moba.lane]:'Arena de Eternity'):
    [map?.name,round?'Ponto '+(round.site===0?'A':'B'):undefined,bomb?'Bomba '+bomb:undefined].filter(Boolean).join(' · ');
- return <svg className={'broadcast-map '+(isMoba?'map-moba':'map-fps')} data-arena={arena} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={description} focusable="false">
+ return <svg className={'broadcast-map '+(isMoba?'map-moba':'map-fps')} data-arena={arena} data-width={width} viewBox={`0 0 ${width} 400`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={description} focusable="false">
    {background}
-   {isMoba?<g transform={valleyTransform}>
-     {moba&&<g transform={`translate(${moba.location?.join(',')??point(moba.objective==='dragon'||moba.objective==='baron'?objectives[moba.objective]:zones[moba.lane])})`}
+   {isMoba?<g>
+     {moba&&event&&<g transform={`translate(${event.join(',')})`}
        className={'map-event side-'+moba.team}>
        <title>{laneNames[moba.lane]}</title>
        <circle key={moba.at} className="map-event-halo" r="32"/>
+       {!!eventOffset&&<path d={'M0 0V'+eventOffset} stroke="var(--side-ink,#ffe09a)" strokeWidth="1.5"/>}
        <g transform={'translate(0 '+eventOffset+')'}>
          <circle className="map-event-marker" r="10"/><path d={symbols[moba.objective??'fight']} fill="white" transform="scale(.56)"/>
        </g>
@@ -45,7 +44,7 @@ export function TacticalMap({mode,moba,round,moment,map,positions,routes=false}:
    {sites.map((site,index)=>{
      const active=round?.site===index;
      const bombLabel=active&&bomb!=='não plantada'&&bomb?bomb.toLocaleUpperCase('pt-BR'):undefined;
-     return <g key={index} transform={`translate(${site.join(',')})`} className="map-site" data-active={active} data-bomb={bombLabel?bomb:undefined}>
+     return <g key={index} transform={`translate(${site.join(',')}) scale(${width===400 ? .74 : 1})`} className="map-site" data-active={active} data-bomb={bombLabel?bomb:undefined}>
        {active&&<g>
          <circle r="28" fill="currentColor" opacity=".18"/>
          <circle key={moment?.label??round.round} className="map-event-halo" r="28"/>
@@ -53,15 +52,26 @@ export function TacticalMap({mode,moba,round,moment,map,positions,routes=false}:
        </g>}
        <path className="map-site-pad" d="M0 -20 17 -11V10L0 20 -17 10V-11Z"/>
        <text className="map-site-letter" y="6.5">{index===0?'A':'B'}</text>
-       {bombLabel&&<g transform={site[1]>336?'translate(0 -52)':'translate(0 43)'} className="map-bomb-tag">
+       {bombLabel&&<g transform={width===400?'translate(0 -73)':site[1]>336?'translate(0 -52)':'translate(0 43)'} className="map-bomb-tag">
          <rect x="-46" y="-11" width="92" height="20" rx="4"/><text className="map-bomb" y="3">{bombLabel}</text>
        </g>}
      </g>;
    })}
    </>}
-   <g transform={isMoba?valleyTransform:undefined} className="map-athletes">
+   <g className="map-pins" aria-hidden="true">
+     {positions?.map(({x,y,pinX,pinY,stat})=>{
+       if(pinX===undefined||pinY===undefined||Math.hypot(x-pinX,y-pinY)<9)return null;
+       const color=stat.team===0?'#65e4ff':'#ff8d80';
+       return <g key={stat.playerId} stroke="#081320">
+         <path d={`M${pinX},${pinY}L${x},${y}`} strokeWidth="2.5"/>
+         <path d={`M${pinX},${pinY}L${x},${y}`} stroke={color} strokeWidth="1.1"/>
+         <circle cx={pinX} cy={pinY} r="2.5" fill={color}/>
+       </g>;
+     })}
+   </g>
+   <g className="map-athletes">
      {positions?.map(({x,y,hp,damage,stat})=>{
-       const showDamage=damage&&y>=(isMoba?58:29)&&!positions.some(p=>p.stat!==stat&&Math.abs(p.x-x)<25&&p.y<y&&y-p.y<37);
+       const showDamage=damage&&y>=29&&!positions.some(p=>p.stat!==stat&&Math.abs(p.x-x)<25&&p.y<y&&y-p.y<37);
        const ink=stat.team===0?'#65e4ff':'#ff8d80';
        const badge=stat.team===0?'M0 -7.6a7.6 7.6 0 1 1 0 15.2a7.6 7.6 0 1 1 0 -15.2':'M0 -7H5L7 -5V5L5 7H-5L-7 5V-5L-5 -7Z';
        return <g key={stat.playerId} transform={`translate(${x} ${y})`} opacity={hp?1:.72} aria-label={stat.nickname+' · '+hp+'% de vida'}>
