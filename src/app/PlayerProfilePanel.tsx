@@ -23,8 +23,8 @@ import type {Contract,Player} from '../game-core/recruitment';
 
 const regions=new Intl.DisplayNames(['pt-BR'],{type:'region'});
 
-export function PlayerProfilePanel({player,players,career,contracts,organizations,startFull=false,onClose}:{
- player:Player;players:Player[];career?:Career|null;contracts:Contract[];organizations:Record<string,string>;startFull?:boolean;onClose:()=>void;
+export function PlayerProfilePanel({player,players,career,contracts,organizations,startFull=false,marketAction,onClose}:{
+ player:Player;players:Player[];career?:Career|null;contracts:Contract[];organizations:Record<string,string>;startFull?:boolean;marketAction?:React.ReactNode;onClose:()=>void;
 }){
  const dialog=useRef<HTMLDialogElement>(null);
  const [full,setFull]=useState(startFull);
@@ -67,6 +67,7 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
    <div className="profile-heading"><PlayerPortrait index={player.portraitIndex}/><div><small>{modalityLabel(player.mode)} · {roleNames[player.role]??player.role}</small><h2>{player.nickname}</h2><p>{player.name}</p></div><button autoFocus onClick={onClose}>Fechar perfil</button></div>
    <p>{age} anos · {country}</p>
    <p className="athlete-status"><strong>Overall {Math.round(player.overall)}</strong> · {currentPlayerSituation(player,contracts,organizations,career?.name??'Minha organização')}{!externalProspect&&condition&&` · Moral ${Math.round(condition.morale)}`}</p>
+   {marketAction&&<div className="profile-market-action">{marketAction}</div>}
    {!!markers.length&&<div className="player-markers">{markers.map(marker=><details key={marker.label}><summary>{marker.label}</summary><p>{marker.description}</p></details>)}</div>}
    <p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p>
    <p><strong>Traços conhecidos</strong> · {knownPerks.map(perk=>perk.name).join(', ')||'Nenhum'}</p>

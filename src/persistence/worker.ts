@@ -45,7 +45,7 @@ import {applyFavorite,favoriteIds,favoriteLineupSchema,favoriteName,validateFavo
 import {competitionMilestones,participated,rosterEventNames,type PlayerMilestone} from '../game-core/player-milestones';
 import {applyAdaptation,renewWorld,seasonBoundaries} from '../game-core/renewal';
 import {applyPerkEvent} from '../game-core/perk-events';
-import {confirmOffer,negotiationSchema,submitOffer} from '../game-core/negotiation';
+import {confirmOffer,migrateNegotiationBonus,negotiationSchema,submitOffer} from '../game-core/negotiation';
 import {departPlayer,maintainRosters,renewContract,saleOptions,sellerAskingPrice} from '../game-core/market';
 import {assignAcademy,setTrainingFocus} from '../game-core/academy';
 import type {PlayerTraining,TrainingPlan} from '../game-core/training';
@@ -231,8 +231,10 @@ const initialized=(async()=>{
  const version=Number(db.selectValue('PRAGMA user_version'));
  if(version>webVersion)throw Error('Save de uma versão mais recente.');
  const legacyContracts=/CHECK\s*\(\s*bonus\s*>\s*0\s*\)/i.test(String(db.selectValue("SELECT sql FROM sqlite_schema WHERE name='web_contracts'")));
+ const legacyOffers=/CHECK\s*\(\s*bonus\s*>\s*0\s*\)/i.test(String(db.selectValue("SELECT sql FROM sqlite_schema WHERE name='web_negotiations'")));
+ const needsMigration=version<webVersion||legacyContracts||legacyOffers;
  let recoveryWarning='';
- if(version>0&&(version<webVersion||legacyContracts)&&db.selectValue('SELECT 1 FROM careers LIMIT 1')){
+ if(version>0&&needsMigration&&db.selectValue('SELECT 1 FROM careers LIMIT 1')){
    try{await savePoint('','migration');}catch(error){recoveryWarning=persistenceMessage(error);}
  }
  if(version===0)db.exec(schema);
@@ -245,8 +247,9 @@ const initialized=(async()=>{
  }
  db.transaction(()=>{
    db.exec(contractSchema+phaseOneSchema+negotiationSchema+matchSchema+competitionSchema+newsSchema+dynamicWorldSchema+saveVersionSchema+favoriteLineupSchema+approachSchema+marketTargetsSchema+loanSchema+talentSchema+soloQueueSchema+academyEvaluationSchema+trainingWeekSchema+metaSchema+academyCupSchema+operationsSchema+managementSchema);
+   if(legacyOffers)db.exec(migrateNegotiationBonus);
    for(const row of db.selectObjects('SELECT id FROM careers'))initializeFinance((sql,bind)=>{db.exec({sql,bind:bindings(bind)});},(sql,bind)=>db.selectObject(sql,bindings(bind)),(sql,bind)=>db.selectObjects(sql,bindings(bind)),String(row.id));
-   if(version<webVersion||legacyContracts){
+   if(needsMigration){
      if(db.selectValue('PRAGMA quick_check(1)')!=='ok'||db.selectObjects('PRAGMA foreign_key_check').length)throw Error('A migração não passou na verificação de integridade.');
      db.exec('PRAGMA user_version='+webVersion);
    }

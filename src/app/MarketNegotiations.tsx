@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {MobaRegion} from '../game-core/moba-eligibility';
 import type {Career} from '../game-core/career';
-import type {Negotiation,Offer} from '../game-core/negotiation';
+import {suggestedBonus,type Negotiation,type Offer} from '../game-core/negotiation';
 import type {Approach} from '../game-core/market-interest';
 import {terms,type Contract,type Player} from '../game-core/recruitment';
 import {competitionLabel} from '../game-core/modalities';
@@ -109,19 +109,12 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
         <button disabled={busy} onClick={()=>void run(()=>declineRenewal(career.id,row),'Pedido de renovação recusado.')}>Recusar pedido</button>
       </details>)}
     </section>}
-    {formPlayer&&registrations.filter(row=>row.mode===formPlayer.mode).map(row=><p key={row.id}>
-      <strong>{competitionLabel(row.name)}</strong> · {row.registered?.includes(formPlayer.id)?'Atleta registrado nesta edição.':row.registered||row.closes<career.day?
-        'Inscrições encerradas em '+formatCareerDay(row.closes)+'. O reforço pode treinar, mas ficará fora desta edição.':
-        'Vínculo no elenco principal até '+formatCareerDay(row.closes)+' para entrar na lista.'}
-    </p>)}
-    {formPlayer&&<OfferForm key={reply?.id??formPlayer.id} player={formPlayer} busy={busy} balance={career.balance} payroll={payroll??contracts.reduce((sum,row)=>sum+row.salary,0)} reply={reply} askingFee={sellerAskingPrice(formPlayer,players)}
-      preview={offer=><ReinforcementPreview career={career} players={players} contracts={contracts} payroll={payroll} region={region} player={formPlayer} offer={offer}/>}
-      cancel={closeForm} submit={offer=>run(async()=>{
-        await sendOffer(career.id,formPlayer.id,offer,reply?.id);
+    {formPlayer&&<PlayerOffer career={career} players={players} contracts={contracts} payroll={payroll} region={region} registrations={registrations}
+      player={formPlayer} reply={reply} busy={busy} cancel={closeForm} run={run} onSent={()=>{
         setFilter('Enviadas');
         onSent();
         closeForm();
-      },'Proposta enviada. A resposta chega em Mensagens após 1 a 3 dias da carreira.')}/>}
+      }}/>}
     <div className="deal-summary">
       <button aria-pressed={filter==='Em análise'} onClick={()=>setFilter('Em análise')}><strong>{negotiations.filter(n=>n.state==='waiting').length}</strong>Com os atletas</button>
       <button aria-pressed={filter==='Aguardando resposta'} onClick={()=>setFilter('Aguardando resposta')}><strong>{negotiations.filter(open).length+incoming.filter(n=>n.state==='open'&&n.expires>=career.day).length}</strong>Aguardando sua decisão</button>
@@ -180,15 +173,54 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
   </>;
 }
 
+const sentMessage='Proposta enviada. A resposta chega em Mensagens após 1 a 3 dias da carreira.';
+
+export function PlayerOffer({career,players,contracts,payroll,region,registrations=[],player,reply=null,busy=false,cancel,run,onSent}:{
+  career:Career;players:Player[];contracts:Contract[];registrations?:ReturnType<typeof registrationWindows>;payroll?:number;region?:MobaRegion|null;
+  player:Player;reply?:Negotiation|null;busy?:boolean;cancel:()=>void;onSent:()=>void;
+  run?:(action:()=>Promise<unknown>,message:string)=>Promise<void>;
+}){
+  const [sending,setSending]=useState(false);
+  const [error,setError]=useState('');
+  const [sent,setSent]=useState(false);
+  if(sent)return <p role="status">{sentMessage}</p>;
+  return <>
+    {registrations.filter(row=>row.mode===player.mode).map(row=><p key={row.id}>
+      <strong>{competitionLabel(row.name)}</strong> · {row.registered?.includes(player.id)?'Atleta registrado nesta edição.':row.registered||row.closes<career.day?
+        'Inscrições encerradas em '+formatCareerDay(row.closes)+'. O reforço pode treinar, mas ficará fora desta edição.':
+        'Vínculo no elenco principal até '+formatCareerDay(row.closes)+' para entrar na lista.'}
+    </p>)}
+    <OfferForm key={reply?.id??player.id} player={player} busy={busy||sending} balance={career.balance} payroll={payroll??contracts.reduce((sum,row)=>sum+row.salary,0)} reply={reply} askingFee={sellerAskingPrice(player,players)}
+      preview={offer=><ReinforcementPreview career={career} players={players} contracts={contracts} payroll={payroll} region={region} player={player} offer={offer}/>}
+      cancel={cancel} submit={async offer=>{
+        const send=async()=>{
+          await sendOffer(career.id,player.id,offer,reply?.id);
+          onSent();
+        };
+        if(run)return run(send,sentMessage);
+        setSending(true);
+        setError('');
+        try{
+          await send();
+          setSent(true);
+        }catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
+        finally{setSending(false);}
+      }}/>
+    {error&&<p role="alert">{error}</p>}
+  </>;
+}
+
 function OfferForm({player,busy,balance,payroll,reply,askingFee,preview,cancel,submit}:{
   player:Player;busy:boolean;balance:number;payroll:number;cancel:()=>void;submit:(offer:Offer)=>Promise<void>;
   reply:Negotiation|null;askingFee:number;
   preview:(offer:Offer)=>React.ReactNode;
 }){
   const base=terms(player.overall);
-  const [bonus,setBonus]=useState(String((reply?.bonus??base.bonus)/100));
+  const [customBonus,setBonus]=useState<string|null>(reply?String(reply.bonus/100):null);
   const [salary,setSalary]=useState(String((reply?.salary??base.salary)/100));
   const [days,setDays]=useState(reply?.days??365);
+  const suggested=suggestedBonus(player,days);
+  const bonus=customBonus??String(suggested/100);
   const [fee,setFee]=useState(String((reply?.transfer_fee??askingFee)/100));
   const [squadRole,setSquadRole]=useState<SquadRole>(reply?.squad_role??'rotation');
   const offer={bonus:Math.round(Number(bonus)*100),salary:Math.round(Number(salary)*100),days,transferFee:Math.round(Number(fee)*100),squadRole};
@@ -199,7 +231,7 @@ function OfferForm({player,busy,balance,payroll,reply,askingFee,preview,cancel,s
     {player.organization&&<p>Valor estimado de mercado {money(transferValue(player))} · Preço solicitado {money(askingFee)}</p>}
     <div className="world-filters">
       {player.organization&&<label>Transferência para o clube ($)<input type="number" required min={0} max={10000000} step=".01" value={fee} onChange={event=>setFee(event.target.value)}/></label>}
-      <label>Luvas ($)<input type="number" required min={1} max={10000000} step=".01" value={bonus} onChange={event=>setBonus(event.target.value)}/></label>
+      <label>Luvas ($)<input type="number" required min={0} max={10000000} step=".01" value={bonus} onChange={event=>setBonus(event.target.value)}/></label>
       <label>Salário a cada 30 dias ($)<input type="number" required min={1} max={10000000} step=".01" value={salary} onChange={event=>setSalary(event.target.value)}/></label>
       <label>Duração<select value={days} onChange={event=>setDays(Number(event.target.value))}>
         <option value={180}>180 dias</option><option value={365}>365 dias</option><option value={730}>730 dias</option>
@@ -208,13 +240,19 @@ function OfferForm({player,busy,balance,payroll,reply,askingFee,preview,cancel,s
         {Object.entries(squadRoleNames).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select></label>
     </div>
+    <div className="bonus-option">
+      <button type="button" disabled={busy||bonus==='0'} onClick={()=>setBonus('0')}>Sem luvas</button>
+      <small>{suggested===0?'O atleta aceita negociar sem luvas neste prazo.':'Luvas sugeridas de '+money(suggested)+'. Um salário maior pode compensar esse valor.'}</small>
+    </div>
     <p className="muted">{squadRoleExpectations[squadRole]} O cumprimento da promessa afeta a moral ao longo da carreira.</p>
     <CostSummary offer={offer}/>
     {[offer.bonus,offer.salary,offer.transferFee].every(value=>Number.isSafeInteger(value)&&value>=0)&&preview(offer)}
-    <p>Transferência e luvas são debitadas na assinatura. É preciso reservar o próximo salário do elenco. A contraproposta vale por 3 dias. Uma proposta aceita vale por 5 dias para agentes livres e 7 para atletas vinculados. Você pode assinar até o fim da data indicada.</p>
+    <details className="offer-conditions"><summary>Pagamentos e prazos da proposta</summary><p>Transferência e luvas são debitadas na assinatura. É preciso reservar o próximo salário do elenco. A contraproposta vale por 3 dias. Uma proposta aceita vale por 5 dias para agentes livres e 7 para atletas vinculados. Você pode assinar até o fim da data indicada.</p></details>
     {exceeds&&<p role="alert">O saldo não cobre a transferência, as luvas e a próxima folha do elenco com o reforço.</p>}
-    <button type="button" disabled={busy} onClick={cancel}>Cancelar proposta</button>
-    <button className="primary" disabled={busy||exceeds}>Enviar proposta</button>
+    <div className="offer-actions">
+      <button type="button" disabled={busy} onClick={cancel}>Cancelar proposta</button>
+      <button className="primary" disabled={busy||exceeds}>Enviar proposta</button>
+    </div>
   </form>;
 }
 

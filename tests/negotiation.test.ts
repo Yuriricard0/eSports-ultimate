@@ -106,3 +106,17 @@ test('histórico separa avaliação, preço solicitado e valor acertado na compr
    assert.equal(read('SELECT amount FROM web_market_moves WHERE player_id=?',[7])?.amount,-3200000);
  }finally{db.close();}
 });
+
+
+test('luvas opcionais dependem do perfil, prazo e remuneração, sem permitir salário zero',()=>{
+ const zero={...fair,bonus:0};
+ assert.equal(respondToOffer({...player,personality:'adaptable'},zero).state,'accepted');
+ assert.equal(respondToOffer({...player,personalObjective:'stability'},zero).state,'accepted');
+ assert.equal(respondToOffer(player,{...zero,days:730}).state,'accepted');
+ assert.equal(respondToOffer(player,zero).state,'counter');
+ assert.equal(respondToOffer(player,zero).counterBonus,fair.bonus);
+ assert.equal(respondToOffer(player,{...zero,salary:fair.salary+112500}).state,'accepted');
+ assert.equal(respondToOffer(player,{...zero,salary:1000}).state,'rejected');
+ for(const bonus of [-1,0.2,NaN])assert.throws(()=>respondToOffer(player,{...fair,bonus}));
+ assert.throws(()=>respondToOffer(player,{...zero,salary:0}));
+});

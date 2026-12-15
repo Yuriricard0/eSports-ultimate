@@ -195,3 +195,32 @@ test('propostas e contatos só revelam a resposta na data combinada, mesmo após
    await sign();assert.equal((await request('contracts','a')).length,1);
  }finally{db.close();}
 });
+
+
+test('save antigo mantém propostas abertas e permite assinar sem luvas pela caixa de entrada',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+   db.exec(schema+contractSchema);migrateCalendar(sql=>db.exec(sql),1);
+   db.exec(phaseOneSchema+negotiationSchema.replace('CHECK(bonus>=0)','CHECK(bonus>0)')+'PRAGMA user_version=4');
+   db.exec(`INSERT INTO careers VALUES('a','Aurora','AUR','BR','MOBA','Normal',100000000,'#aabbcc','animals_wolf','2026',1);
+     INSERT INTO web_negotiations VALUES('prev','a',1,1,10,'accepted',1350000,260000,365,0,0,'ok');
+     INSERT INTO web_offer_delivery VALUES('a','prev',3,500000);
+     INSERT INTO web_transfer_quotes VALUES('a','prev','rival','team',500000);
+     INSERT INTO web_negotiation_terms VALUES('a','prev','starter',450000,500000);`);
+   db.prepare('INSERT INTO web_career_world VALUES(?,?,?,?)').run('a',42,generationVersion,JSON.stringify(players));
+   const request=workerHarness(db,catalog);
+   await request('submit-offer',{careerId:'a',playerId:20,offer:{...terms(40),days:730,bonus:0},viaInbox:true});
+   const list=await request('negotiations','a');
+   assert.equal(list.find((n:any)=>n.id==='prev').state,'waiting');
+   const offer=list.find((n:any)=>n.player_id===20);
+   assert.equal(offer.state,'waiting');
+   db.exec('UPDATE careers SET day=4');
+   await request('confirm-offer',{careerId:'a',id:offer.id});
+   assert.equal(db.prepare('SELECT balance FROM careers').get()!.balance,100000000);
+   assert.equal(db.prepare('SELECT bonus FROM web_contracts WHERE player_id=20').get()!.bonus,0);
+   await request('confirm-offer',{careerId:'a',id:'prev'});
+   assert.equal(db.prepare('SELECT balance FROM careers').get()!.balance,98150000);
+   assert.equal(db.prepare('SELECT squad_role FROM web_contract_expectations WHERE player_id=1').get()!.squad_role,'starter');
+   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{db.close();}
+});

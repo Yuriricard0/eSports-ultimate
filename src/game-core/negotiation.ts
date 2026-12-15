@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS web_negotiations (
  id TEXT PRIMARY KEY, career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE, player_id INTEGER NOT NULL,
  opened_day INTEGER NOT NULL, expires_day INTEGER NOT NULL CHECK(expires_day>=opened_day),
  state TEXT NOT NULL CHECK(state IN ('accepted','counter','rejected','expired','cancelled','signed')),
- bonus INTEGER NOT NULL CHECK(bonus>0), salary INTEGER NOT NULL CHECK(salary>0), days INTEGER NOT NULL,
+ bonus INTEGER NOT NULL CHECK(bonus>=0), salary INTEGER NOT NULL CHECK(salary>0), days INTEGER NOT NULL,
  counter_bonus INTEGER NOT NULL CHECK(counter_bonus>=0), counter_salary INTEGER NOT NULL CHECK(counter_salary>=0), reason TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS web_one_open_offer ON web_negotiations(career_id,player_id)
@@ -43,24 +43,50 @@ CREATE TABLE IF NOT EXISTS web_negotiation_terms (
 );
 `;
 
+// Rebuild the dependent tables together so that ON DELETE CASCADE never drops pending offers.
+export const migrateNegotiationBonus=`
+DROP INDEX IF EXISTS web_one_open_offer;
+ALTER TABLE web_offer_delivery RENAME TO previous_offer_delivery;
+ALTER TABLE web_transfer_quotes RENAME TO previous_transfer_quotes;
+ALTER TABLE web_negotiation_terms RENAME TO previous_negotiation_terms;
+ALTER TABLE web_negotiations RENAME TO previous_negotiations;
+${negotiationSchema}
+INSERT INTO web_negotiations SELECT * FROM previous_negotiations ORDER BY rowid;
+INSERT INTO web_offer_delivery SELECT * FROM previous_offer_delivery;
+INSERT INTO web_transfer_quotes SELECT * FROM previous_transfer_quotes;
+INSERT INTO web_negotiation_terms SELECT * FROM previous_negotiation_terms;
+DROP TABLE previous_offer_delivery;
+DROP TABLE previous_transfer_quotes;
+DROP TABLE previous_negotiation_terms;
+DROP TABLE previous_negotiations;
+`;
+
+type Negotiator=Pick<Player,'overall'|'personality'|'personalObjective'>;
+export function suggestedBonus(player:Negotiator,days:number){
+  if(player.personality==='adaptable'||(days>=365&&player.personalObjective==='stability')||
+     (days===730&&player.personality==='balanced'))return 0;
+  return terms(player.overall).bonus;
+}
+
 function validateOffer(offer:Offer){
-  if(!offer||![180,365,730].includes(offer.days)||![offer.bonus,offer.salary].every(value=>Number.isSafeInteger(value)&&value>=100&&value<=1000000000)){
+  if(!offer||![180,365,730].includes(offer.days)||offer.salary<100||![offer.bonus,offer.salary].every(value=>Number.isSafeInteger(value)&&value>=0&&value<=1000000000)){
     throw Error('Confira as luvas, o salário e a duração do contrato.');
   }
   validateSquadRole(offer.squadRole);
 }
 
-export function respondToOffer(player:Pick<Player,'overall'|'personality'|'personalObjective'>,offer:Offer){
+export function respondToOffer(player:Negotiator,offer:Offer){
   validateOffer(offer);
   const base=terms(player.overall);
   const salaryFactor=player.personality==='ambitious'?1.1:player.personality==='methodical'&&offer.days===180?1.05:1;
   const wantsVisibility=player.personalObjective==='recognition'&&offer.squadRole==='reserve';
   const minSalary=Math.round(base.salary*salaryFactor*(wantsVisibility?1.05:1)/100)*100;
-  const minBonus=base.bonus;
+  const salaryPremium=Math.max(0,offer.salary-minSalary)*Math.floor(offer.days/30);
+  const minBonus=Math.max(0,suggestedBonus(player,offer.days)-salaryPremium);
   const reason=`Salário: ${offer.salary>=minSalary?'compatível':'abaixo da expectativa'}. Luvas: ${offer.bonus>=minBonus?'compatíveis':'abaixo da expectativa'}.`+
     (wantsVisibility?' Papel prometido: o objetivo de reconhecimento elevou a exigência salarial para atuar como reserva.':'');
   if(offer.salary>=minSalary&&offer.bonus>=minBonus)return {state:'accepted' as const,reason,counterBonus:0,counterSalary:0};
-  if(offer.salary<minSalary*0.75||offer.bonus<minBonus*0.65)return {state:'rejected' as const,reason,counterBonus:0,counterSalary:0};
+  if(offer.salary<minSalary*0.75||(offer.salary<minSalary&&offer.bonus<minBonus*0.65))return {state:'rejected' as const,reason,counterBonus:0,counterSalary:0};
   return {state:'counter' as const,reason,
     counterBonus:Math.max(offer.bonus,minBonus),counterSalary:Math.max(offer.salary,minSalary)};
 }

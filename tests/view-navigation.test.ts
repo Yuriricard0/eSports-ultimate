@@ -355,3 +355,27 @@ test('setup abre a categoria da peça ausente sem efetuar compra',()=>{
  assert.match(app.text(),/Lumera Pivot/);
  assert.doesNotMatch(app.text(),/Vector One/);
 });
+
+
+test('mercado mantém a nacionalidade ao negociar diretamente no perfil e filtra os alvos',async()=>{
+ const base={id:1,nickname:'Alpha',name:'Alpha',mode:'MOBA',role:'mid',country:'BR',birthDay:-7300,overall:70};
+ const players=[base,{...base,id:2,nickname:'Pulse6',country:'DE'}];
+ const app=appHarness({loadMarketOverview:async()=>({targets:[1,2],usage:[],bids:[],payroll:0})},[],'Players',
+  {career:{id:'a',mode:'MOBA',day:1,balance:50000000},players,contracts:[],organizations:{},view:'market'});
+ app.render();await app.flush();
+ app.control('Nacionalidade').props.onChange({target:{value:'DE'}});app.render();
+ assert.doesNotMatch(app.text(),/Alpha/);
+ app.control('Perfil de Pulse6').props.onClick();app.render();
+ const profile=()=>app.component('PlayerProfilePanel').props;
+ profile().marketAction.props.onClick();app.render();
+ assert.equal(profile().marketAction.props.player.id,2);
+ profile().marketAction.props.cancel();app.render();
+ assert.equal(profile().player.id,2);
+ profile().onClose();app.render();
+ assert.equal(app.control('Nacionalidade').props.value,'DE');
+ app.button('Alvos (').props.onClick();app.render();
+ assert.match(app.text(),/Pulse6/);
+ assert.doesNotMatch(app.text(),/Alpha/);
+ app.button('Limpar filtros').props.onClick();app.render();
+ assert.match(app.text(),/Alpha/);
+});

@@ -1,6 +1,7 @@
 import {TalentPhone} from './CareerPhone';
 import {modalityLabel,modalityOptions} from '../game-core/modalities';
-import {MarketNegotiations} from './MarketNegotiations';
+import {suggestedBonus} from '../game-core/negotiation';
+import {MarketNegotiations,PlayerOffer} from './MarketNegotiations';
 import {SigningPresentation} from './Reinforcement';
 import {Loans} from './Loans';
 import {RankedHistory} from './RankedWatch';
@@ -107,7 +108,6 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const [profileId,setProfileId]=useState<number|null>(initialPlayerId??null);
   const profile=players.find(player=>player.id===profileId)??null;
   const setProfile=(player:Player|null)=>setProfileId(player?.id??null);
-  const profilePanel=profile&&<PlayerProfilePanel key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations} startFull={profile.id===initialPlayerId} onClose={()=>setProfile(null)}/>;
   const [selected,setSelected]=useState<Player[]>([]);
   const [comparing,setComparing]=useState(false);
   const byPlayer=useMemo(()=>new Map(contracts.map(contract=>[contract.player_id,contract])),[contracts]);
@@ -131,7 +131,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     if(view==='players' && rankedOnly && player.status!=='ranked') return false;
     if(role && player.role!==role) return false;
     if(view==='roster' && (!byPlayer.has(player.id)||byPlayer.get(player.id)?.academy)) return false;
-    if(view==='market' && (byPlayer.has(player.id) || player.status || player.onLoan || (availability==='free'&&player.organization) || (availability==='club'&&!player.organization))) return false;
+    if(view==='market' && ((country&&player.country!==country) || byPlayer.has(player.id) || player.status || player.onLoan || (availability==='free'&&player.organization) || (availability==='club'&&!player.organization))) return false;
     const organization=player.organization ? organizations[player.organization] : '';
     if(query&&![player.nickname,player.name,roleNames[player.role],organization].join(' ').toLowerCase().includes(query))return false;
     if(!risingView)return true;
@@ -158,6 +158,10 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   return rankById;
   },[players,rankedView,mode]);
   const market=view==='market';
+  const marketCountries=useMemo(()=>market?[...new Set(players.map(player=>player.country).filter(code=>/^[A-Z]{2}$/.test(code)))]
+    .sort((a,b)=>(regions.of(a)??a).localeCompare(regions.of(b)??b,'pt-BR')):[],[market,players]);
+  const [profileOffer,setProfileOffer]=useState(false);
+  const [marketRevision,setMarketRevision]=useState(0);
   const [marketRules,setMarketRules]=useState<Awaited<ReturnType<typeof metaRules>>>();
   useEffect(()=>{
     if(!market||typeof metaRules!=='function')return;
@@ -178,10 +182,10 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     loadMarketOverview(career.id).then(data=>{if(active){setOverview(data);setMarketError('');}})
       .catch(()=>{if(active)setMarketError('Não foi possível carregar os dados do mercado.');});
     return()=>{active=false;};
-  },[market,career,showNegotiations]);
+  },[market,career,showNegotiations,marketRevision]);
   const targets=useMemo(()=>new Set(overview?.targets??[]),[overview?.targets]);
   const usage=useMemo(()=>new Map(overview?.usage??[]),[overview?.usage]);
-  const marketRows=useMemo(()=>market&&targetsOnly?players.filter(player=>targets.has(player.id)):filtered,[market,targetsOnly,players,targets,filtered]);
+  const marketRows=useMemo(()=>market&&targetsOnly?players.filter(player=>targets.has(player.id)&&(!country||player.country===country)):filtered,[market,targetsOnly,players,targets,filtered,country]);
   const toggleTarget=async(player:Player)=>{
     if(savingTarget||!overview)return;
     setSavingTarget(true);setMarketError('');
@@ -201,10 +205,11 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     if(player.mode!==career.mode)continue;
     const record=usage.get(player.id);
     const lowUsage=usageLabel(record);
-    const base=terms(player.overall);
-    if(base.bonus+base.salary+overview.payroll>career.balance)continue;
+    const {salary}=terms(player.overall);
+    const bonus=suggestedBonus(player,365);
+    if(bonus+salary+overview.payroll>career.balance)continue;
     const fee=player.organization?transferValue(player):0;
-    if(fee+base.bonus+base.salary+overview.payroll>career.balance)continue;
+    if(fee+bonus+salary+overview.payroll>career.balance)continue;
     const age=playerAge(player,career.day);
     const reason=!player.organization?'Agente livre · sem taxa de transferência':
       record&&record.played>=3&&record.impact>=2?'Boa fase · participação e desempenho recentes':
@@ -212,7 +217,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
       age<=22&&fee<=career.balance/4?'Jovem com taxa estimada de até 25% do caixa':'';
     if(!reason)continue;
     const group=reason.split(' · ')[0];
-    if(highlights.has(group)||sellerAskingPrice(player,players)+base.bonus+base.salary+overview.payroll>career.balance)continue;
+    if(highlights.has(group)||sellerAskingPrice(player,players)+bonus+salary+overview.payroll>career.balance)continue;
     highlights.set(group,{player,reason});
     if(highlights.size===3)break;
     }
@@ -224,12 +229,17 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const pageSize=8;
   const activePage=Math.min(page,Math.max(0,Math.ceil(marketRows.length/pageSize)-1));
   const bids=new Map(overview?.bids?.map(b=>[b.player_id,b]));
-  const proposalButton=(player:Player)=>{
+  const closeProfile=()=>{setProfile(null);setProfileOffer(false);};
+  const proposalButton=(player:Player,inline=false)=>{
     const bid=bids.get(player.id);
-    if(bid)return <button className="active-bid" onClick={()=>setShowNegotiations(true)}>{bid.waiting?'Retorno em '+formatCareerDay(bid.waiting):'Ver resposta →'}</button>;
+    if(bid)return <button className="active-bid" onClick={()=>{if(inline)closeProfile();setShowNegotiations(true);}}>{bid.waiting?'Retorno em '+formatCareerDay(bid.waiting):'Ver resposta →'}</button>;
     const unavailable=player.onLoan?'Em empréstimo':player.mode!==career.mode?'Outra modalidade':byPlayer.has(player.id)?'No elenco':player.status?'Indisponível':'';
-    return <button className="primary" disabled={!!unavailable} onClick={()=>setOffer(player)}>{unavailable||'Fazer proposta'}</button>;
+    return <button className="primary" disabled={!!unavailable} onClick={()=>inline?setProfileOffer(true):setOffer(player)}>{unavailable||'Fazer proposta'}</button>;
   };
+  const profilePanel=profile&&<PlayerProfilePanel key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations} startFull={profile.id===initialPlayerId} onClose={closeProfile}
+    marketAction={market&&(profileOffer?<PlayerOffer career={career} players={players} contracts={contracts} player={profile} payroll={overview?.payroll}
+      region={overview?.region} registrations={overview?.registrations} cancel={()=>setProfileOffer(false)} onSent={()=>setMarketRevision(value=>value+1)}/>
+      :proposalButton(profile,true))}/>;
   const marketToolbar=<div className="market-toolbar">
     <button aria-pressed={!showLoans&&!showNegotiations&&!offer&&!targetsOnly} onClick={()=>{setShowLoans(false);setOffer(null);setShowNegotiations(false);setTargetsOnly(false);setPage(0);}}>Visão geral</button>
     <button aria-pressed={!showLoans&&!showNegotiations&&!offer&&targetsOnly} onClick={()=>{setShowLoans(false);setOffer(null);setShowNegotiations(false);setTargetsOnly(true);setPage(0);}}>Alvos ({targets.size})</button>
@@ -284,6 +294,10 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
         {!rankedView&&<option value="">Todas as modalidades</option>}{modalityOptions.map(({value,label})=><option key={value} value={value}>{label}</option>)}
       </select>}
       {view==='market'&&<select aria-label="Situação contratual" value={availability} onChange={e=>{setAvailability(e.target.value);setPage(0);}}><option value="">Livres e contratados</option><option value="free">Agentes livres</option><option value="club">Contratados por clubes</option></select>}
+      {market&&<select aria-label="Nacionalidade" value={country} onChange={event=>{setCountry(event.target.value);setPage(0);}}>
+        <option value="">Todas as nacionalidades</option>
+        {marketCountries.map(code=><option key={code} value={code}>{regions.of(code)}</option>)}
+      </select>}
       {rankedView&&<select aria-label="País da ranked" value={country} onChange={event=>{setCountry(event.target.value);setPage(0);}}>
         <option value="">Todos os países</option>
         {[...rankedCountries].sort((a,b)=>(regions.of(a)??a).localeCompare(regions.of(b)??b,'pt-BR')).map(code=><option key={code} value={code}>{regions.of(code)}</option>)}
@@ -303,7 +317,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
         {view==='market'&&<option value="value">Valor estimado</option>}
       </select>
       <button onClick={()=>{setAscending(!ascending);setPage(0);}}>{ascending?'Menor primeiro ↑':'Maior primeiro ↓'}</button></>}
-      {market&&<button onClick={()=>{setSearch('');setMode('');setRole('');setAvailability('');setSort('overall');setAscending(false);setPage(0);}}>Limpar filtros</button>}
+      {market&&<button onClick={()=>{setSearch('');setMode('');setRole('');setAvailability('');setCountry('');setSort('overall');setAscending(false);setPage(0);}}>Limpar filtros</button>}
     </div>
     <div className={market?'market-center':undefined}>
     {market&&!targetsOnly&&<section className="panel market-opportunities"><h2>Oportunidades de mercado</h2><small>Condições em {formatCareerDay(career.day)} · caixa após reservar a próxima folha</small>
