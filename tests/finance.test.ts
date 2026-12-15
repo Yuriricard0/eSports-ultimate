@@ -23,10 +23,37 @@ function setup(){
  const all=(sql:string,bind:(string|number)[]=[])=>db.prepare(sql).all(...bind);
  return {db,run,read,all};
 }
+// Older careers may have multiple pending offers from the same window.
+function legacyOffer(db:DatabaseSync,key:string,name:string,day=1,minimum=0){
+ db.prepare("INSERT INTO web_sponsors(career_id,id,company,payment,duration,min_reputation,offered_day,expires_day,state) VALUES('a',?,?,1200000,365,?,?,?,'pending')")
+   .run('s'+Math.floor(day/30)+':'+key,name,minimum,day,day+29);
+}
+test('janelas comerciais dependem da força da marca e não renovam ao reabrir a tela',()=>{
+ const samples=(score:number)=>{
+   const {db,run,read,all}=setup();
+   initializeFinance(run,read,all,'a');
+   const draws=[];
+   for(let day=1;day<361;day+=30){
+     const refresh=()=>refreshSponsorOffers(run,read,'a',day,score,'FPS','América do Sul',score,42);
+     refresh();
+     const query=()=>all("SELECT id,payment FROM web_sponsors WHERE state='pending'");
+     const offers=query();
+     refresh();assert.deepEqual(query(),offers);
+     draws.push(offers);
+   }
+   db.close();return draws;
+ };
+ const small=samples(32),big=samples(95);
+ assert.equal(small[0].length,1);assert.ok(small.every(row=>row.length<=1));
+ assert.ok(small.some(row=>row.length===0));
+ assert.equal(big[0].length,2);assert.ok(big.flat().length>small.flat().length);
+ assert.ok(Math.max(...big.flat().map(o=>Number(o.payment)))>Math.max(...small.flat().map(o=>Number(o.payment))));
+ assert.ok(big.flat().some(o=>String(o.id).includes(':q4:')));
+});
 test('patrocínio em kits e híbrido entrega estoque uma única vez e só paga a parcela em dinheiro prevista',()=>{
  const {db,run,read,all}=setup();
  initializeFinance(run,read,all,'a');
- refreshSponsorOffers(run,read,'a',1,40,'FPS','América do Sul',20);
+ legacyOffer(db,'arcgear','ArcForge Periféricos');legacyOffer(db,'lumera-hybrid','Lumera Monitores');
  const only=String(read("SELECT id FROM web_sponsors WHERE company='ArcForge Periféricos'")!.id);
  const mixed=read("SELECT id,payment FROM web_sponsors WHERE company='Lumera Monitores'")!;
  acceptSponsor(run,read,'a',only,40);
@@ -52,7 +79,7 @@ test('patrocínio Loom Input entrega somente o kit exclusivo da divisão MOBA',(
  const {db,run,read,all}=setup();
  try{
    initializeFinance(run,read,all,'a');
-   refreshSponsorOffers(run,read,'a',1,40,'MOBA','América do Sul',20);
+   legacyOffer(db,'loomgear','Loom Input');
    const offer=read("SELECT id FROM web_sponsors WHERE company='Loom Input'")!;
    acceptSponsor(run,read,'a',String(offer.id),40);
    assert.equal(read("SELECT quantity FROM web_equipment_stock WHERE sku='moba-5'")?.quantity,5);
@@ -60,7 +87,7 @@ test('patrocínio Loom Input entrega somente o kit exclusivo da divisão MOBA',(
  }finally{db.close();}
 });
 test('dois patrocinadores, recusa e parcelas são persistentes e não duplicam dinheiro',()=>{
- const {db,run,read,all}=setup();initializeFinance(run,read,all,'a');refreshSponsorOffers(run,read,'a',1,40);
+ const {db,run,read,all}=setup();initializeFinance(run,read,all,'a');legacyOffer(db,'hexa','HexaFuel');legacyOffer(db,'pulse','Pulse');
  const offers=all('SELECT * FROM web_sponsors ORDER BY id');assert.ok(offers.length>=2);
  acceptSponsor(run,read,'a',String(offers[0].id),40);rejectSponsor(run,read,'a',String(offers[1].id));
  assert.throws(()=>acceptSponsor(run,read,'a',String(offers[1].id),40),/disponível/);
@@ -68,13 +95,13 @@ test('dois patrocinadores, recusa e parcelas são persistentes e não duplicam d
  db.exec('BEGIN');paySponsors(run,read,all,'a',1,30);paySponsors(run,read,all,'a',1,30);db.exec('COMMIT');
  assert.equal(read('SELECT balance FROM careers')!.balance,before+Number(offers[0].payment));
  assert.equal(read("SELECT COUNT(*) n FROM web_cash_events WHERE category='sponsor'")!.n,1);
- refreshSponsorOffers(run,read,'a',31,80);
+ legacyOffer(db,'nova','NovaLink',31,70);legacyOffer(db,'vertex','Vértice Gear',31,50);
  const newOffers=all("SELECT * FROM web_sponsors WHERE state='pending' AND expires_day>=31");
  acceptSponsor(run,read,'a',String(newOffers[0].id),80);
  assert.throws(()=>acceptSponsor(run,read,'a',String(newOffers[1].id),80),/dois|2/);db.close();
 });
 test('parcelas proporcionais de patrocínio encerram sem cobrança extra e baixa reputação bloqueia',()=>{
- const {db,run,read,all}=setup();initializeFinance(run,read,all,'a');refreshSponsorOffers(run,read,'a',1,80);
+ const {db,run,read,all}=setup();initializeFinance(run,read,all,'a');legacyOffer(db,'nova','NovaLink',1,70);
  const offer=read("SELECT * FROM web_sponsors WHERE min_reputation>=70")!;
  assert.throws(()=>acceptSponsor(run,read,'a',String(offer.id),40),/reputação/i);
  acceptSponsor(run,read,'a',String(offer.id),80);

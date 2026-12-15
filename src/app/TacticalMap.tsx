@@ -18,8 +18,8 @@ const symbols={
 const width=640,height=400;
 const point=([x,y]:number[])=>`${x*width/100},${y*height/100}`;
 
-type Actor={x:number;y:number;hp:number;stat:MatchStat};
-const badges:Record<string,string>={top:'T',jungle:'J',mid:'M',adc:'A',support_moba:'S'};
+type Actor={x:number;y:number;hp:number;damage?:number;stat:MatchStat};
+const badges:Record<string,string>={top:'T',jungle:'J',mid:'M',adc:'A',support_moba:'S',entry:'E',support_fps:'S',awper:'A',igl:'I',lurker:'L'};
 export function TacticalMap({mode,moba,round,moment,map,positions,routes=false}:{routes?:boolean;mode?:Mode;moba?:MobaFrame;round?:RoundFrame;moment?:RoundMoment;map?:MapDefinition;teams?:MatchResult['teams'];positions?:Actor[]}){
  const isMoba=mode==='MOBA'||!!moba;
  const bomb=moment?.bomb??round?.bomb;
@@ -41,17 +41,6 @@ export function TacticalMap({mode,moba,round,moment,map,positions,routes=false}:
          <circle className="map-event-marker" r="10"/><path d={symbols[moba.objective??'fight']} fill="white" transform="scale(.56)"/>
        </g>
      </g>}
-     {positions?.map(({x,y,hp,stat})=>{
-       const ink=stat.team===0?'#65e4ff':'#ff8d80';
-       const badge=stat.team===0?'M0 -7.6a7.6 7.6 0 1 1 0 15.2a7.6 7.6 0 1 1 0 -15.2':'M0 -7H5L7 -5V5L5 7H-5L-7 5V-5L-5 -7Z';
-       return <g key={stat.playerId} transform={`translate(${x} ${y})`} opacity={hp?1:.72} aria-label={stat.nickname+' · '+hp+'% de vida'}>
-         <title>{stat.nickname} · {stat.role} · {hp}%</title>
-         <path d={badge} fill={stat.team===0?'#062741':'#521429'} stroke="#090d19" strokeWidth="3.6"/>
-         <path d={badge} fill="none" stroke={ink} strokeWidth="1.8" opacity=".34"/>
-         {hp>0&&<path d={badge} fill="none" stroke={ink} strokeWidth="1.9" pathLength="100" strokeDasharray={hp+' 100'}/>}
-         <text className="athlete-role" y="3.5">{hp?badges[stat.role]:'×'}</text>
-       </g>;
-     })}
    </g>:<>
    {sites.map((site,index)=>{
      const active=round?.site===index;
@@ -70,5 +59,24 @@ export function TacticalMap({mode,moba,round,moment,map,positions,routes=false}:
      </g>;
    })}
    </>}
+   <g transform={isMoba?valleyTransform:undefined} className="map-athletes">
+     {positions?.map(({x,y,hp,damage,stat})=>{
+       const showDamage=damage&&y>=(isMoba?58:29)&&!positions.some(p=>p.stat!==stat&&Math.abs(p.x-x)<25&&p.y<y&&y-p.y<37);
+       const ink=stat.team===0?'#65e4ff':'#ff8d80';
+       const badge=stat.team===0?'M0 -7.6a7.6 7.6 0 1 1 0 15.2a7.6 7.6 0 1 1 0 -15.2':'M0 -7H5L7 -5V5L5 7H-5L-7 5V-5L-5 -7Z';
+       return <g key={stat.playerId} transform={`translate(${x} ${y})`} opacity={hp?1:.72} aria-label={stat.nickname+' · '+hp+'% de vida'}>
+         <title>{stat.nickname} · {stat.role} · {hp}%</title>
+         <path d={badge} fill={stat.team===0?'#062741':'#521429'} stroke="#090d19" strokeWidth="3.6"/>
+         <path d={badge} fill="none" stroke={ink} strokeWidth="1.8" opacity=".34"/>
+         {hp>0&&<path d={badge} fill="none" stroke={ink} strokeWidth="1.9" pathLength="100" strokeDasharray={hp+' 100'}/>}
+         {!!damage&&<circle className="hit-ring" r="10.5" fill="none" stroke="#ff735e" strokeWidth="1.7"/>}
+         <rect x="-12" y="-15" width="24" height="5" rx="2" fill="#090d19" stroke="#ced9eb" strokeWidth=".5"/>
+         {!!damage&&<rect x="-11" y="-14" width={22*(hp+damage)/100} height="3" rx="1" fill="#ff9675"/>}
+         {hp>0&&<rect x="-11" y="-14" width={22*hp/100} height="3" rx="1" fill={ink}/>}
+         {!!showDamage&&<text className="hit-value" y="-18">−{damage}</text>}
+         <text className="athlete-role" y="3.5">{hp?badges[stat.role]:'×'}</text>
+       </g>;
+     })}
+   </g>
  </svg>;
 }

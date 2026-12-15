@@ -20,9 +20,17 @@ export function workerHarness(db:DatabaseSync,catalog:unknown,options:HarnessOpt
     if(input.callback){for(const row of statement.iterate(...bind))input.callback(row);}
     else statement.run(...bind);
   },
-  selectObject(sql:string,bind:any[]=[]){return connection.prepare(sql).get(...bind);},
+  selectObject(sql:string,bind?:any[]){
+    if(bind?.length===0)throw Error('This statement has no bindable parameters.');
+    return connection.prepare(sql).get(...(bind??[]));
+  },
   selectObjects(sql:string,bind:any[]=[]){return connection.prepare(sql).all(...bind);},
   selectValue(sql:string,bind:any[]=[]){const row=connection.prepare(sql).get(...bind);return row&&Object.values(row)[0];},
+  savepoint(callback:()=>void){
+    connection.exec('SAVEPOINT nested');
+    try{callback();connection.exec('RELEASE nested');}
+    catch(error){connection.exec('ROLLBACK TO nested');connection.exec('RELEASE nested');throw error;}
+  },
   transaction(callback:()=>void){connection.exec('BEGIN IMMEDIATE');try{callback();connection.exec('COMMIT');}catch(error){connection.exec('ROLLBACK');throw error;}},
   close(){connection.close();},
  });

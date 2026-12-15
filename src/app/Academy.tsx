@@ -11,6 +11,7 @@ import {PlayerPortrait} from './PlayerPortrait';
 import {roleNames} from './Players';
 import {latestRankedPeriod,promotionRecommendation} from '../game-core/talent-development';
 import {AcademyEvaluation} from './AcademyEvaluation';
+import {AcademyTournament} from './AcademyTournament';
 import {AcademyOverview} from './AcademyOverview';
 import {TrainingWeek} from './TrainingWeek';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
@@ -108,6 +109,7 @@ export function Academy({career,players,contracts,view,onUpdated,onMarket,onScou
    {profile&&<PlayerProfilePanel key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations??{}} startFull onClose={()=>setProfileId(null)}/>}
    {view==='academy'&&tab==='overview'&&<AcademyOverview career={career} academy={academy} main={main} players={players} data={evaluation}
      onPlayer={onPlayer} onAthletes={()=>setTab('athletes')} onScouting={()=>setTab('scouting')}/>}
+   {view==='academy'&&tab==='overview'&&<AcademyTournament key={[career.id,career.day,...academy.map(p=>p.id)].join(':')} careerId={career.id} onPlayer={setProfileId}/>}
    {view==='academy'&&tab==='scouting'&&<>
      <section className="panel">
        <div className="players-heading"><h2>Talentos observados</h2>{onScouting&&<button onClick={onScouting}>Abrir Central de scouting</button>}</div>

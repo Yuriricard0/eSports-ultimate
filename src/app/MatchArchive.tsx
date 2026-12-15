@@ -14,7 +14,7 @@ export function ArchivedPlayback({careerId,row,onPlayer,onRoster,onTraining,firs
    archivedMatch(careerId,row.kind,row.id).then(value=>{if(active)setResult(value);}).catch(reason=>{if(active)setError(String(reason));});
    return()=>{active=false;};
  },[careerId,row]);
- return error?<p role="alert">{error}</p>:result?<MatchPlayback firstWatch={firstWatch} maps={[result]} label={row.label} onPlayer={onPlayer} onRoster={onRoster} onTraining={onTraining}/>:<p role="status">Carregando súmula…</p>;
+ return error?<p role="alert">{error}</p>:result?<MatchPlayback firstWatch={firstWatch} maps={[result,...(result.practiceMaps??[])]} label={row.label} onPlayer={onPlayer} onRoster={onRoster} onTraining={onTraining}/>:<p role="status">Carregando súmula…</p>;
 }
 
 const labels:Record<ArchiveKind,string>={official:'Oficiais',friendly:'Amistosos',scrim:'Scrims'};

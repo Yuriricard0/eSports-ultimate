@@ -1,3 +1,4 @@
+import {gameVersion} from '../version';
 import {CareerBar,CareerShortcuts} from './CareerBar';
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {useEffect,useState,type ReactNode} from 'react';
@@ -17,20 +18,20 @@ import {ChemistryMap} from './ChemistryMap';
 import {fixtureStageName,nextUserFixture,pendingUserFixtures,type Season} from '../game-core/competitions';
 import type {StoredMatch} from '../game-core/match-store';
 import {getDashboardTalentAgenda,getTrainingAgenda,type TrainingAgendaItem} from '../persistence/repository';
-import {organizationSchedule} from '../game-core/career-agenda';
+import {organizationSchedule,sponsorDeadline} from '../game-core/career-agenda';
 import {listCompetitions,listFinances,listMatches,listNegotiations} from '../persistence/repository';
 
-export function CareerDashboard({career,country,players,contracts,emblem,navigate,advance,busy,leagueName,search,editIdentity,catalog,onNewsPlayer,onNewsFixture}:{
+export function CareerDashboard({career,country,players,contracts,emblem,navigate,advance,busy,saveStatus,leagueName,search,editIdentity,catalog,onNewsPlayer,onNewsFixture}:{
   career:Career;country:string;players:Player[];contracts:Contract[];
   emblem:ReactNode;navigate:(screen:string)=>void;
-  advance:()=>void;busy:boolean;search?:ReactNode;editIdentity?:()=>void;
+  advance:()=>void;busy:boolean;saveStatus?:string;search?:ReactNode;editIdentity?:()=>void;
   leagueName?:string;
   catalog?:WorldCatalog|null;onNewsPlayer:(id:number)=>void;onNewsFixture:(id:string)=>void;
 }) {
   const [focus,setFocus]=useState('');
   const [training,setTraining]=useState<TrainingAgendaItem[]>([]);
   const [talents,setTalents]=useState<Awaited<ReturnType<typeof getDashboardTalentAgenda>>|null>(null);
-  const [pending,setPending]=useState<{careerId:string;day:number;match:boolean;market:number;sponsors:number}|null>(null);
+  const [pending,setPending]=useState<{careerId:string;day:number;match:boolean;market:number;sponsors:number;sponsorship:ReturnType<typeof sponsorDeadline>}|null>(null);
   const [schedule,setSchedule]=useState<{careerId:string;day:number;seasons:Season[];matches:StoredMatch[]}|null>(null);
   const [scheduleError,setScheduleError]=useState('');
   useEffect(()=>{
@@ -46,10 +47,10 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
       if(!active)return;
       const day=career.day;
       const match=nextUserFixture(competitions.seasons[0]);
-      const occupied=finances.sponsors.filter(s=>s.state==='accepted'&&s.accepted_day+s.duration-1>=day).length;
+      const sponsorship=sponsorDeadline(finances.sponsors,day,finances.reputation);
       setPending({careerId:career.id,day,match:!!match&&match.day<=day,
         market:negotiations.filter(n=>(n.state==='accepted'||n.state==='counter')&&n.expires_day>=day).length,
-        sponsors:occupied>=2?0:finances.sponsors.filter(s=>s.state==='pending'&&s.expires_day>=day&&s.min_reputation<=finances.reputation).length});
+        sponsorship,sponsors:sponsorship?.total??0});
     }).catch(()=>{if(active)setPending(null);});
     return ()=>{active=false;};
   },[career]);
@@ -60,8 +61,9 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
   const decisions=pending?.careerId===career.id&&pending.day===career.day?pending:null;
   const expiring=contracts.filter(row=>row.salary>0&&expiryLevel(row.end_day-career.day)==='Urgência').length;
   const count=decisions?Number(decisions.match)+decisions.market+decisions.sponsors+expiring:0;
-  const week=organizationSchedule(career,scheduleReady?schedule!.seasons:[],scheduleReady?schedule!.matches:[],contracts,players,training,talents)
-    .filter(event=>event.own&&event.day>=career.day&&event.status!=='forecast').slice(0,3);
+  const week=organizationSchedule(career,scheduleReady?schedule!.seasons:[],scheduleReady?schedule!.matches:[],contracts,players,training,
+    decisions?{...(talents??{observations:0,trials:[]}),sponsorship:decisions.sponsorship}:talents)
+    .filter(event=>event.own&&event.day>=career.day&&event.status!=='forecast'&&(!event.fixtureId||!preview.some(row=>row.fixture.id===event.fixtureId))).slice(0,Math.max(0,3-preview.length));
   const signedIds=new Set(contracts.map(c=>c.player_id));
   const modes=[...new Set([career.mode,...players.filter(p=>signedIds.has(p.id)).map(p=>p.mode),...official.map(g=>g.edition.mode)])];
   const mode=focus||career.mode;
@@ -87,7 +89,7 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
   const division=season?.editions.find(e=>e.mode===mode&&(e.key===season.pyramid?.elite||e.key===season.pyramid?.access)&&e.participants.some(t=>t.id==='career'));
   return <div className="career-dashboard command">
     <CareerBar active="dashboard" navigate={navigate}>{search}<time>{date}</time><button className="primary" disabled={busy||due.length>0} onClick={advance}>{busy?'Avançando…':'Avançar dia →'}</button></CareerBar>
-    <div className="command-hero"><div><h1>Central da carreira</h1><p>Sua organização. Seu legado.</p></div><div className="command-team">{emblem}<strong>{career.name}</strong></div></div>
+    <div className="command-hero"><div><h1>Central da carreira</h1><p>Sua organização. Seu legado.</p><div className="command-save"><span>UEM {gameVersion} · Save {career.lastGameVersion??'Versão não registrada'}</span>{saveStatus&&<span role="status">{saveStatus}</span>}</div></div><div className="command-team">{emblem}<strong>{career.name}</strong></div></div>
     <CareerShortcuts active="dashboard" navigate={navigate}/>
     <div className="command-grid">
       <section className="command-card command-roster"><div className="command-title"><h2>Meu elenco <em> / {modalityLabel(mode)}</em></h2><button onClick={()=>navigate('roster')} aria-label="Ver meu elenco">↗</button></div>
@@ -103,13 +105,13 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
             {relationships.length?<ChemistryMap players={lineup.map(member=>member.player)} relationships={relationships}/>:<p>São necessários pelo menos dois titulares para calcular afinidade.</p>}
           </details>
         </details></section>
-      <section className="command-card command-agenda"><div className="command-title"><h2>Próximos acontecimentos</h2><button onClick={()=>navigate('calendar')} aria-label="Ver calendário">↗</button></div>
+      <div className="command-center"><section className="command-card command-agenda"><div className="command-title"><h2>Próximos acontecimentos</h2><button onClick={()=>navigate('calendar')} aria-label="Ver calendário">↗</button></div>
       {scheduleError&&<p role="alert">{scheduleError}</p>}{!scheduleReady&&!scheduleError&&<p>Consultando a agenda oficial…</p>}
       {preview.map(({edition,fixture})=>{
             const opponentId=fixture.home==='career'?fixture.away:fixture.home;
             const opponent=edition.participants.find(team=>team.id===opponentId);
             const status=fixture.day<career.day?'Partida atrasada':fixture.day===career.day?'Dia de jogo':'Partida futura';
-            return <article key={fixture.id}>
+            return <article key={fixture.id} className={preview.length>1?'simultaneous':undefined}>
               <div className="fixture-preview"><div>{emblem}<strong>{career.name}</strong></div>
                 <span aria-hidden="true">×</span><div>{opponent?.logo?<img width={64} height={64} style={{objectFit:'contain'}} src={opponent.logo.replace('res://','/')} alt=""/>:<span className="fixture-placeholder">{opponent?.code??'◇'}</span>}
                 <strong>{opponent?.name??'Adversário indisponível'}</strong></div>
@@ -120,12 +122,10 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
             </article>;
           })}
 
-      {scheduleReady&&week.map(event=><button key={event.id} className="command-event" onClick={()=>event.target==='fixture'&&event.fixtureId?onNewsFixture(event.fixtureId):navigate(event.target==='matches'?'friendly':event.target??'calendar')}><time>{formatCareerDay(event.day).slice(0,5)}</time><small>{event.day===career.day?'Hoje':'Em '+(event.day-career.day)+' dias'} · {modalityLabel(event.mode??'Geral')}</small><span>{event.label}</span></button>)}
+      {scheduleReady&&week.map(event=><button key={event.id} className="command-event" onClick={()=>event.target==='fixture'&&event.fixtureId?onNewsFixture(event.fixtureId):navigate(event.target==='matches'?'friendly':event.target??'calendar')}><time>{formatCareerDay(event.day).slice(0,5)}</time><small>{event.day===career.day?'Hoje':event.day===career.day+1?'Amanhã':'Em '+(event.day-career.day)+' dias'}{event.mode&&<> · {modalityLabel(event.mode)}</>}</small><span>{event.label}</span></button>)}
       {scheduleReady&&!preview.length&&!week.length&&<p>Nenhum compromisso confirmado na agenda.</p>}
       {scheduleReady&&!preview.length&&<button className="command-inline" onClick={()=>navigate('friendly')}>Disputar amistoso →</button>}</section>
-      <div className="command-rail"><section className="command-card"><div className="command-title"><h2>Organização</h2><button onClick={editIdentity} aria-label="Editar identidade">✎</button></div>
-      <div className="command-club">{emblem}<div><strong>{career.name}</strong><small>{country} · {modalityLabel(mode)}</small></div></div><dl><div><dt>Saldo disponível</dt><dd>{money(career.balance)}</dd></div><div><dt>Reputação</dt><dd>{career.reputation??'—'}</dd></div><div><dt>{division?'Divisão atual':'Entrada competitiva'}</dt><dd>{division?competitionLabel(division.name):leagueName??(career.entry?.kind==='open_circuit'?'Circuito aberto':'A definir')}</dd></div></dl><details className="command-analysis"><summary>Detalhes da organização</summary>{!!talents?.observations&&<button onClick={()=>navigate('ranked:scouting')}>Observações de scouting de hoje ({talents.observations}) →</button>}<p>{country} · {career.code}</p><button onClick={()=>navigate('finances')}>Consultar finanças →</button></details></section>
-      <section className="command-card"><h2>Seu próximo passo</h2>{!!count&&decisions&&<details className="career-decisions"><summary>{count} {count===1?'decisão pendente':'decisões pendentes'}</summary>
+      <section className="command-card command-action"><h2>Seu próximo passo</h2>{!!count&&decisions&&<details className="career-decisions"><summary>{count} {count===1?'decisão pendente':'decisões pendentes'}</summary>
       {decisions.match&&<button onClick={()=>{if(due[0])onNewsFixture(due[0].fixture.id);else navigate('competitions');}}>Confronto oficial disponível</button>}
       {!!decisions.market&&<button onClick={()=>navigate('market:pending')}>Negociações ({decisions.market})</button>}
       {!!expiring&&<button onClick={()=>navigate('roster')}>Revisar contratos que vencem em até 30 dias ({expiring})</button>}
@@ -133,6 +133,8 @@ export function CareerDashboard({career,country,players,contracts,emblem,navigat
     </details>}
 
       {due.length?<button onClick={()=>onNewsFixture(due[0].fixture.id)}>Abrir confronto oficial →</button>:decisions?.market?<button onClick={()=>navigate('market:pending')}>Revisar propostas →</button>:starters.length<5?<button onClick={()=>navigate('market')}>Buscar reforços →</button>:<button onClick={()=>navigate('training')}>Planejar treinamento →</button>}</section></div>
+      <section className="command-card command-rail"><div className="command-title"><h2>Organização</h2><button onClick={editIdentity} aria-label="Editar identidade">✎</button></div>
+      <div className="command-club">{emblem}<div><strong>{career.name}</strong><small>{country} · {modalityLabel(mode)}</small></div></div><dl><div><dt>Saldo disponível</dt><dd>{money(career.balance)}</dd></div><div><dt>Reputação</dt><dd>{career.reputation??'—'}</dd></div><div><dt>{division?'Divisão atual':'Entrada competitiva'}</dt><dd>{division?competitionLabel(division.name):leagueName??(career.entry?.kind==='open_circuit'?'Circuito aberto':'A definir')}</dd></div></dl><details className="command-analysis"><summary>Detalhes da organização</summary>{!!talents?.observations&&<button onClick={()=>navigate('ranked:scouting')}>Observações de scouting de hoje ({talents.observations}) →</button>}<p>{country} · {career.code}</p><button onClick={()=>navigate('finances')}>Consultar finanças →</button></details></section>
     </div><NewsPanel career={career} players={players} contracts={contracts} catalog={catalog} onPlayer={onNewsPlayer} onFixture={onNewsFixture} onNavigate={navigate}/>
   </div>;
 }

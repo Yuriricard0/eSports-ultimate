@@ -1,3 +1,4 @@
+import {mastery} from './competitive-meta.ts';
 import {terms,type Player} from './recruitment.ts';
 import {roles,type Mode} from './attributes.ts';
 import {salaryDue} from './calendar.ts';
@@ -12,7 +13,17 @@ type Read=(sql:string,bind:Bind)=>Row|undefined;
 type All=(sql:string,bind:Bind)=>Row[];
 export type SaleOption={organization:string;team:string;fee:number;name:string};
 
-export function transferValue(player:Pick<Player,'overall'>){return terms(player.overall).bonus*2;}
+type ValuedPlayer=Pick<Player,'overall'>&Partial<Pick<Player,'id'|'proficiency'>>;
+export function versatilityPremium(player:ValuedPlayer){
+ if(player.id===undefined||!player.proficiency?.pool)return 0;
+ const proven=Object.entries(player.proficiency.pool).filter(([id,record])=>
+   (record.official??0)>=3&&mastery({id:player.id!,proficiency:player.proficiency},id)>=70);
+ return Math.min(8,Math.max(0,proven.length-1)*2);
+}
+export function transferValue(player:ValuedPlayer){
+ const base=terms(player.overall).bonus*2;
+ return Math.round(base*(100+versatilityPremium(player))/10000)*100;
+}
 
 export function sellerAskingPrice(player:Pick<Player,'id'|'organization'|'team'|'role'|'overall'>,players:Player[]){
  if(!player.organization)return 0;

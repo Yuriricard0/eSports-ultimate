@@ -1,3 +1,4 @@
+import {restoreWebBackup} from '../src/game-core/backup.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -159,4 +160,38 @@ test('transferência paga entre rivais debita e credita uma vez, preserva o elen
    assert.ok(afterExpiry.history?.some(entry=>entry.day===372&&entry.description.includes('Encerrou o contrato')));
    assert.deepEqual(rows(),ledger);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('propostas e contatos só revelam a resposta na data combinada, mesmo após recarga',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+   let request=workerHarness(db,catalog);
+   await request('list');
+   db.exec("INSERT INTO careers VALUES('a','Aurora','AUR','BR','MOBA','Normal',100000000,'#aabbcc','animals_wolf','2026',1)");
+   const talent={...players.at(-1),id:21,status:'ranked'};
+   db.prepare('INSERT INTO web_career_world VALUES(?,?,?,?)').run('a',42,generationVersion,JSON.stringify([...players,talent]));
+   const offer={careerId:'a',playerId:20,offer:terms(40),viaInbox:true};
+   assert.equal(await request('submit-offer',offer),'waiting');
+   const contact={careerId:'a',playerId:21};
+   assert.equal((await request('contact-talent',contact))[0].interested,null);
+   await assert.rejects(request('contact-talent',contact),/14 dias/);
+   await assert.rejects(request('submit-offer',offer),/Aguarde/);
+   const [row]=await request('negotiations','a');
+   assert.equal(row.state,'waiting');assert.equal(row.counter_salary,0);
+   assert.equal(row.reply_day,3);
+   const sign=()=>request('confirm-offer',{careerId:'a',id:row.id});
+   await assert.rejects(sign(),/Aguarde/);
+   restoreWebBackup((sql,bind=[])=>db.prepare(sql).all(...bind),(sql,bind=[])=>{db.prepare(sql).run(...bind);},()=> 'copy','a');
+   const [restored]=await request('negotiations','copy');
+   assert.equal(restored.state,'waiting');
+   assert.equal(restored.reply_day,row.reply_day);
+   assert.equal((await request('talent-chats',{careerId:'copy'}))[0].interested,null);
+   request=workerHarness(db,catalog);
+   db.exec('UPDATE careers SET day=2');
+   assert.equal((await request('negotiations','a'))[0].state,'waiting');
+   db.exec('UPDATE careers SET day=3');
+   assert.equal((await request('talent-chats',contact))[0].interested,true);
+   assert.equal((await request('negotiations','a'))[0].state,'accepted');
+   await sign();assert.equal((await request('contracts','a')).length,1);
+ }finally{db.close();}
 });

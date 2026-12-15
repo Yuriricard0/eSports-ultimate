@@ -13,7 +13,7 @@ export const delegatedInterviewAnswer='A organização agradece o interesse. A e
 export type Interview={id:string;question:string;day:number;mode?:string;fixtureId?:string;playerId?:number;competitionId?:string;season?:number};
 export type InboxDecision={id:string;label:string;deadline:number;target:string;playerId?:number;fixtureId?:string};
 export type Inbox={interviews:Interview[];decisions:InboxDecision[]};
-export type NewsDigest={stories:NewsItem[];decisions:InboxDecision[]};
+export type NewsDigest={expiredOffers?:{id:string;player_id:number;expires_day:number}[];stories:NewsItem[];decisions:InboxDecision[]};
 
 export function interviewCandidates(day:number,seasons:Season[],stories:NewsItem[],handled:Set<string>):Interview[]{
  const candidates:Interview[]=[];

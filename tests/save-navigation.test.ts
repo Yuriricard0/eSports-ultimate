@@ -2,6 +2,16 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {appHarness} from './helpers/component-harness.ts';
 
+// The version and write status now live in the dashboard banner.
+async function dashboardText(app:ReturnType<typeof appHarness>){
+ const dashboard=appHarness({
+   listCompetitions:async()=>({seasons:[]}),listMatches:async()=>[],listNegotiations:async()=>[],
+   listFinances:async()=>({sponsors:[],reputation:40}),
+ },[],'CareerDashboard',app.component('CareerDashboard').props);
+ dashboard.render();await dashboard.flush();
+ return dashboard.text();
+}
+
 test('cancelar a exclusão preserva a carreira e Continuar volta à Central',async()=>{
  const career={id:'a',name:'Alpha',code:'A',country:'BR',mode:'MOBA',difficulty:'Normal',balance:25000000,color:'#ef123b',symbol:'animals_wolf',created:'2026',day:1};
  let deletions=0;
@@ -15,7 +25,7 @@ test('cancelar a exclusão preserva a carreira e Continuar volta à Central',asy
  app.button('ULTIMATE').props.onClick();app.render();
  app.button('Continuar').props.onClick();await app.flush();
  assert.equal(app.component('CareerDashboard').props.career.id,career.id);
- assert.match(app.text(),/Versão não registrada/);
+ assert.match(await dashboardText(app),/Versão não registrada/);
  app.component('CareerDashboard').props.navigate('roster');app.render();app.button('Consultar jogadores').props.onClick();app.render();
  assert.ok(app.component('Players'));
  app.component('CareerBar').props.navigate('dashboard');app.render();
@@ -43,5 +53,5 @@ test('Continuar recupera a última carreira após reabrir e usa a mais recente s
  await app.button('Confirmar exclusão').props.onClick();await app.flush();
  app=await boot();app.button('Continuar').props.onClick();await app.flush();
  assert.equal(app.component('CareerDashboard').props.career.id,'new');
- assert.match(app.text(),/v1\.1\.0/);
+ assert.match(await dashboardText(app),/v1\.1\.0/);
 });

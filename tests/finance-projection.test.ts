@@ -35,7 +35,7 @@ test('alertas são consultivos e o estudo reserva três folhas adicionais',()=>{
 test('patrocinadores especialistas respeitam modalidade e região',()=>{
  const offers=(mode:string,region:string,reputation=40)=>{
    const names:string[]=[];
-   refreshSponsorOffers((sql,bind)=>{if(sql.startsWith('INSERT'))names.push(String(bind[2]));},()=>undefined,'career',1,reputation,mode,region);
+   for(let day=1;day<=30*48;day+=30)refreshSponsorOffers((sql,bind)=>{if(sql.startsWith('INSERT'))names.push(String(bind[2]));},sql=>sql.includes('COUNT(*)')?{n:0}:undefined,'career',day,reputation,mode,region);
    return names;
  };
  assert.ok(offers('MOBA','América do Sul').includes('Nexo Fibra'));

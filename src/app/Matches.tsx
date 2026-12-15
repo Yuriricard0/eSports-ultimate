@@ -1,3 +1,5 @@
+import {metaRules} from '../persistence/repository';
+import type {Rulebook} from '../game-core/patches';
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
 import {isScheduledFixture,type Season} from '../game-core/competitions';
 import {championshipFromResults} from '../game-core/competition-history';
@@ -35,9 +37,19 @@ export function Matches(props:Parameters<typeof FriendlyMatches>[0]&{fixtureId?:
  return props.fixtureId?<CompetitiveMatch {...sport} fixtureId={props.fixtureId}/>:<FriendlyMatches {...sport}/>;
 }
 
+function useRules(career:Career,fixtureId?:string){
+ const [rules,setRules]=useState<Rulebook>();
+ useEffect(()=>{
+   let active=true;
+   if(typeof metaRules==='function')metaRules(career.id,fixtureId).then(value=>{if(active)setRules(value);}).catch(()=>{if(active)setRules(undefined);});
+   return ()=>{active=false;};
+ },[career.id,career.day,fixtureId]);
+ return rules;
+}
 function FriendlyMatches({career,players,contracts,catalog,onUpdated,onRoster,onTraining,onPlayer}:{
  career:Career;players:Player[];contracts:Contract[];catalog:WorldCatalog;onUpdated:(career:Career)=>Promise<void>;onRoster:()=>void;onTraining:()=>void;onPlayer:(id:number)=>void;
 }){
+ const rules=useRules(career),[ban,setBan]=useState('');
  const [rows,setRows]=useState<StoredMatch[]>([]),[loaded,setLoaded]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [search,setSearch]=useState(''),[opponentId,setOpponent]=useState('');
@@ -105,11 +117,11 @@ function FriendlyMatches({career,players,contracts,catalog,onUpdated,onRoster,on
        {lineup.map(slot=><div className="match-lineup-player" key={slot.player.id}><PlayerPortrait index={slot.player.portraitIndex}/><span>{slot.player.nickname}<small>{roleNames[slot.role]} · OVR {Math.round(slot.player.overall)}</small></span></div>)}
      </div>)}</div>
      {pending&&<>
-       <MatchPreparation mode={mode} opponent={pending.opponent_team_id} lineup={away} ownLineup={home} asOfDay={career.day} matches={rows.flatMap(row=>row.result?[row.result]:[])}
+       <MatchPreparation rules={rules} ban={ban} onBan={setBan} mode={mode} opponent={pending.opponent_team_id} lineup={away} ownLineup={home} asOfDay={career.day} matches={rows.flatMap(row=>row.result?[row.result]:[])}
          strategy={strategy} onStrategy={setStrategy} mapId={mapId} onMap={setMapId}/>
        <p>Amistoso no dia atual · {mode==='FPS'?'13 rounds para vencer; em 12–12, prorrogação até 16.':'Partida de '+modalityLabel(mode)+'.'}</p>
        <button className="primary" disabled={busy||!validHome||away.length!==5} onClick={()=>void perform(async()=>{
-         const completed=await playMatch(career.id,pending.id,strategy,mapId||undefined);setPlayed(completed.result);await onUpdated(completed.career);
+         const completed=await playMatch(career.id,pending.id,strategy,mapId||undefined,ban);setPlayed(completed.result);await onUpdated(completed.career);
        })}>{busy?'Simulando…':'Iniciar transmissão'}</button>
        <button disabled={busy} onClick={()=>void perform(async()=>{await cancelMatch(career.id,pending.id);})}>Cancelar amistoso</button>
        {!validHome&&<p role="alert">A escalação mudou. Complete os cinco titulares no elenco antes de simular.</p>}
@@ -123,6 +135,7 @@ function CompetitiveMatch({career,players,contracts,fixtureId,onUpdated,onCompet
 }){
  const [state,setState]=useState<CompetitionState|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[firstWatch,setFirstWatch]=useState(false);
  const [strategy,setStrategy]=useState<Strategy>('balanced');
+ const rules=useRules(career,fixtureId),[ban,setBan]=useState(''),[veto,setVeto]=useState('');
  const [confirmForfeit,setConfirmForfeit]=useState(false);
  const [celebrated,setCelebrated]=useState<Season>();
  useEffect(()=>{let active=true;listCompetitions(career.id).then(data=>{if(active)setState(data);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false;};},[career,fixtureId]);
@@ -139,7 +152,7 @@ function CompetitiveMatch({career,players,contracts,fixtureId,onUpdated,onCompet
  const submit=async(forfeit=false)=>{
    setBusy(true);setError('');
    try{
-     const completed=await playCompetitiveFixture(career.id,fixtureId,strategy,forfeit);
+     const completed=await playCompetitiveFixture(career.id,fixtureId,strategy,forfeit,ban,veto);
      const winner=completed.season.editions.find(event=>event.id===edition?.id);
      if(winner?.champion==='career'&&winner.key!==completed.season.pyramid?.playIn&&edition?.champion!=='career')setCelebrated(completed.season);
      setFirstWatch(!forfeit);
@@ -179,7 +192,7 @@ function CompetitiveMatch({career,players,contracts,fixtureId,onUpdated,onCompet
        </details>}
        {own&&!valid&&<p role="alert">Complete as cinco funções titulares do elenco principal. <button onClick={onRoster}>Abrir elenco →</button></p>}
        {own&&opponent>=0&&lineups[opponent].length<5&&<p role="status">Adversário com escalação incompleta. A elegibilidade será conferida ao iniciar a série.</p>}
-       {own&&opponent>=0&&lineups[opponent].length===5&&<MatchPreparation mode={fixtureMode} opponent={teams[opponent].id} lineup={lineups[opponent]} ownLineup={lineups[1-opponent]} asOfDay={career.day}
+       {own&&opponent>=0&&lineups[opponent].length===5&&<MatchPreparation rules={edition.rules??rules} ban={ban} onBan={setBan} veto={veto} onVeto={game.bestOf<5?setVeto:undefined} mode={fixtureMode} opponent={teams[opponent].id} lineup={lineups[opponent]} ownLineup={lineups[1-opponent]} asOfDay={career.day}
          matches={state?.seasons.flatMap(season=>season.editions.filter(row=>row.mode===fixtureMode).flatMap(row=>row.fixtures.flatMap(fixture=>fixture.result?.maps??[])))??[]}
          strategy={strategy} onStrategy={setStrategy}/>}
        {own?<button className="primary" disabled={busy||career.day<game.day||!valid||!registration?.valid} onClick={()=>void submit()}>{busy?'Simulando série…':'Iniciar transmissão · MD'+game.bestOf}</button>:<p>Confronto da IA: simulação automática na data agendada.</p>}

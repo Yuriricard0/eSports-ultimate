@@ -12,7 +12,7 @@ import {money} from './Players';
 import {useViewPreference,useListScroll} from './view-preferences';
 import {CareerOperations} from './CareerOperations';
 
-function AdvanceDigest({careerId,from,navigate,onFixture}:{careerId:string;from:number;navigate?:(screen:string)=>void;onFixture:(id:string)=>void}){
+function AdvanceDigest({careerId,from,navigate,onFixture,names}:{names:Map<number,string>;careerId:string;from:number;navigate?:(screen:string)=>void;onFixture:(id:string)=>void}){
  const [open,setOpen]=useState(false),[digest,setDigest]=useState<NewsDigest|null>(null),[error,setError]=useState('');
  useEffect(()=>{
    if(!open)return;
@@ -25,7 +25,10 @@ function AdvanceDigest({careerId,from,navigate,onFixture}:{careerId:string;from:
    <summary>Resumo do período</summary>
    {open&&!digest&&!error&&<p role="status">Carregando resumo…</p>}
    {error&&<p role="alert">{error}</p>}
-   {digest&&!digest.stories.length&&!digest.decisions.length&&<p>Nenhum acontecimento relevante no período.</p>}
+   {!!digest?.expiredOffers?.length&&<><h3>Propostas vencidas</h3><ul>{digest.expiredOffers.map(offer=><li key={offer.id}>
+     {names.get(offer.player_id)??'Atleta '+offer.player_id} · prazo encerrado em {formatCareerDay(offer.expires_day)}
+   </li>)}</ul></>}
+   {digest&&!digest.expiredOffers?.length&&!digest.stories.length&&!digest.decisions.length&&<p>Nenhum acontecimento relevante no período.</p>}
    {!!digest?.stories.length&&<><h3>Destaques do período</h3><ul>{digest.stories.map(item=><li key={item.id}>
      <time>{formatCareerDay(item.day)}</time> · {item.title}
      {item.fixtureId&&<button onClick={()=>onFixture(item.fixtureId!)}>Ver confronto →</button>}
@@ -67,6 +70,7 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
     return()=>{active=false;};
   },[career.id,career.day]);
   const byId=new Map(players.map(player=>[player.id,player.nickname]));
+  const nextOffer=schedule?.talents?.offers?.find(offer=>offer.expires_day>=career.day&&offer.expires_day<career.day+30);
   const agenda=schedule?organizationSchedule(career,schedule.seasons,schedule.matches,contracts,players,schedule.training,schedule.talents)
     .filter(event=>(!onlyOwn||event.own)&&(!mode||event.mode===mode)&&
       (forecasts||event.status!=='forecast'||!event.id.endsWith(':projected'))).sort((a,b)=>a.day-b.day||a.id.localeCompare(b.id)):[];
@@ -83,12 +87,14 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
     </details>}
     <p>{formatCareerDay(career.day)} · Dia {career.day} · Saldo {money(career.balance)}</p>
     <button onClick={onMatches}>Preparar amistoso →</button>
+    {nextOffer&&<p className="offer-warning">O prazo de {byId.get(nextOffer.player_id)??'uma negociação'} termina {nextOffer.expires_day===career.day?'hoje':'em '+formatCareerDay(nextOffer.expires_day)}. Avançar além dessa data encerra a proposta.{' '}
+      {navigate&&<button onClick={()=>navigate('market:pending')}>Revisar negociações →</button>}</p>}
     <div className="advance-actions">{[1,7,30].map(days=><button key={days} disabled={busy} onClick={()=>advance(days)}>
       Avançar {days===1?'1 dia':days+' dias'}
     </button>)}</div>
     {report&&<p role="status">{report.advancedDays??0} de {report.requestedDays??report.advancedDays??0} dias avançados · {money(report.paid)} pagos · {report.expired} contratos encerrados.
       {report.blockedFixtureId&&<> Avanço interrompido por um confronto oficial. <button onClick={()=>onOpenFixture(report.blockedFixtureId!)}>Abrir confronto →</button></>}</p>}
-    {report&&report.day===career.day&&(report.advancedDays??0)>1&&<AdvanceDigest key={report.day+':'+report.advancedDays}
+    {report&&report.day===career.day&&(report.advancedDays??0)>1&&<AdvanceDigest names={byId} key={report.day+':'+report.advancedDays}
       careerId={career.id} from={report.day-report.advancedDays!} navigate={navigate} onFixture={onOpenFixture}/>}
     <section className="panel"><div className="players-heading"><h2>Agenda multigaming</h2><button onClick={onCompetitions}>Ver competições →</button></div>
       <div className="world-filters"><select aria-label="Modalidade da agenda" value={mode} onChange={event=>{setMode(event.target.value);setAgendaPage(0);}}>
@@ -100,7 +106,7 @@ export function CareerCalendar({career,players,contracts,advance,busy,report,onM
       {schedule&&!agenda.length&&<p>Nenhum compromisso para estes filtros.</p>}
       {agenda.slice(agendaIndex*12,(agendaIndex+1)*12).map(event=><p key={event.id}><strong>{event.id.endsWith(':projected')?formatCareerDay(event.day).slice(3):formatCareerDay(event.day)}</strong>{!event.id.endsWith(':projected')&&dayCounts.get(event.day)!>1&&<small> · {dayCounts.get(event.day)} no dia</small>} · {modalityLabel(event.mode??'Organização')} · {event.status==='forecast'?'Previsto':event.day<career.day?'Pendente':'Confirmado'} · {event.label}{' '}
         {event.target==='fixture'&&event.fixtureId&&<button onClick={()=>onOpenFixture(event.fixtureId!)}>Abrir confronto →</button>}
-        {(event.target==='academy'||event.target==='ranked:scouting')&&navigate&&<button onClick={()=>navigate(event.target!)}>Consultar →</button>}
+        {(event.target==='academy'||event.target==='ranked:scouting'||event.target==='market:pending'||event.target==='finances')&&navigate&&<button onClick={()=>navigate(event.target!)}>Consultar →</button>}
         {event.target==='matches'&&<button onClick={onMatches}>Ver amistoso →</button>}
         {event.target==='roster'&&<button onClick={onRoster}>Ver elenco →</button>}
         {event.target==='training'&&onTraining&&<button onClick={onTraining}>Abrir treinamento →</button>}

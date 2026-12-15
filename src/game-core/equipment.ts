@@ -136,7 +136,7 @@ export function sponsorKit(id:string){
  const key=id.split(':').at(-1);
  return key==='arcgear'||key==='lumera-hybrid'?'fps-5':key==='loomgear'?'moba-5':undefined;
 }
-export const sponsorKitCount=(id:string)=>id.endsWith(':lumera-hybrid')?2:5;
+export const sponsorKitCount=(id:string)=>Number(id.match(/:q([1-5]):/)?.[1])||(id.endsWith(':lumera-hybrid')?2:5);
 export const sponsorCashOnlyValue=(id:string,payment:number)=>sponsorKit(id)&&!id.endsWith(':lumera-hybrid')?0:payment;
 
 export const equipmentSchema=`

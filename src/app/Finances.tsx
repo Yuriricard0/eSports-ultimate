@@ -118,7 +118,7 @@ export function Finances({career,players,onUpdated,onCalendar,sponsorId}:{sponso
        {data.brandSources&&<p className="muted">Exposição ponderada em jogos oficiais · {data.brandSources.exposure} pontos · {data.brandSources.partners} marcas parceiras no histórico · Popularidade global e regional · ajuste de {data.brandSources.popularity} pontos.</p>}
        {reliance!==null&&<p>O maior patrocinador representa <strong>{reliance}%</strong> da receita em dinheiro por ciclo dos contratos ativos.</p>}
        {!!expiring.length&&<p role="status">Encerram em até 30 dias: {expiring.map(s=>s.company).join(', ')}.</p>}
-       <p>Dinheiro a cada 30 dias, com última parcela proporcional. Produtos entram no inventário uma vez e só ajudam no treino quando equipados.</p>
+       <p>As marcas avaliam a organização a cada 30 dias. Pode haver ciclos sem propostas. Resultados e exposição aumentam o valor dos contratos e o tamanho dos kits. A última parcela é proporcional. Produtos entram no inventário uma vez e só ajudam no treino quando equipados.</p>
        <h3>Contratos ativos</h3>{!active.length&&<p>Nenhum patrocinador ativo.</p>}
        <div className="finance-cards">{active.map(s=><article key={s.id}><SponsorName offer={s}/><p><strong>{sponsorValue(s)}</strong></p>
          <p>{formatCareerDay(s.accepted_day)} – {formatCareerDay(s.accepted_day+s.duration-1)}</p>

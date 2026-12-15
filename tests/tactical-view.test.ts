@@ -31,7 +31,7 @@ test('replay CS2 usa o momento selecionado para bomba, placar e sobreviventes',(
  assert.equal(view.control('Transmissão tática 2D').props['data-light'],true);
 });
 
-test('mapas registrados mostram os dois pontos e o estado de plant sem marcadores de jogadores',()=>{
+test('mapas antigos sem trajetórias mostram os dois pontos e o estado de plant sem marcadores de jogadores',()=>{
  for(const map of tacticalMaps){
    const view=appHarness({},[],'TacticalMap',{round,map,moment:round.moments![1]});
    const tree=view.render();
@@ -39,6 +39,25 @@ test('mapas registrados mostram os dois pontos e o estado de plant sem marcadore
    assert.equal(tree.props['data-arena'],map.id);
    assert.match(view.text(),/A\s+B\s+PLANTADA/);
  }
+});
+
+test('novos replays FPS mostram as barras de vida dos dez atletas e as baixas no confronto',()=>{
+ const roster=Array.from({length:10},(_,i)=>({...stats[Number(i>=5)],playerId:i+1,nickname:'Atleta'+(i+1)}));
+ const frame={...round,tracks:roster.map((_,i)=>[5,60,i?65:0]),alive:roster.slice(1).map(p=>p.playerId)};
+ frame.moments=[{...round.moments![0],alive:roster.map(p=>p.playerId)},{...round.moments![2],label:'Confronto',alive:frame.alive}];
+ const result={mode:'FPS',mapId:'nuke',teams,stats:roster,roundFrames:[frame],events:[]};
+ const view=appHarness({},[],'MatchTactical',{result},new Map(),'TacticalBoard');
+ view.render();
+ const projected=()=>view.component('TacticalMap').props.positions;
+ assert.equal(projected().length,10);
+ assert.equal(projected()[0].hp,100);
+ view.component('ChoiceGroup').props.onChange(1);view.render();
+ assert.equal(projected()[0].hp,0);
+ assert.equal(projected()[1].hp,65);
+ assert.match(view.text(),/Trajetórias e vida/);
+ const map=appHarness({},[],'TacticalMap',{map:tacticalMaps.find(m=>m.id==='nuke'),round:frame,positions:projected()});
+ map.render();
+ assert.ok(map.control('Atleta2 · 65% de vida'));
 });
 
 test('controle compartilhado expõe o estado selecionado e permite mudar a opção',()=>{
@@ -227,4 +246,48 @@ test('cada arte tem rotas conectadas aos pontos e preserva o desenho de versões
    assert.equal(fallback.illustrated,false);
    assert.deepEqual(fallback.sites[0],[224,200]);
  }
+});
+
+test('transmissão automática não revela Plant na entrada do round',()=>{
+ const result={mode:'FPS',mapId:'nuke',teams,stats,roundFrames:[round],events:[]} as MatchResult;
+ const view=appHarness({},[],'MatchTactical',{result,autoPlay:true},new Map(),'TacticalBoard');
+ view.render();
+ const options=()=>view.component('ChoiceGroup').props.options.map((item:{label:string})=>item.label).join(',');
+ assert.equal(options(),'Entrada');
+ view.button('Próximo').props.onClick();view.render();
+ assert.equal(options(),'Entrada,Plant');
+});
+
+import {patchAt,rulesFor} from '../src/game-core/patches.ts';
+import {definitions,roles} from '../src/game-core/attributes.ts';
+for(const mode of ['MOBA','FPS'] as const)test(mode+' · preparação compara as especialidades de ambos os elencos mesmo sem histórico',()=>{
+ const rules=rulesFor(patchAt(mode,1));
+ const roster=(first:number)=>roles[mode].map((role,i)=>({role,player:{nickname:'Atleta'+(first+i),id:first+i,role,mode,overall:60,
+   attributes:Object.fromEntries(definitions[mode].map(k=>[mode.toLowerCase()+'_'+k,60]))}}));
+ const props={mode,rules,opponent:'two',lineup:roster(11),ownLineup:roster(1),matches:[],strategy:'balanced',asOfDay:1};
+ const view=appHarness({},[],'MatchTactical',props,new Map(),'MatchPreparation');
+ view.render();
+ if(mode==='MOBA'){
+   assert.match(view.text(),/Atleta13/);
+   assert.match(view.text(),/Atleta3/);
+ }else for(const map of rules.maps)assert.ok(view.text().split(map.name).length>2);
+});
+
+test('Central identifica os atributos em português e separa mapas em rotação',async()=>{
+ const rules=rulesFor(patchAt('FPS',1));
+ const view=appHarness({metaState:async()=>({rules,samples:[],releases:[rules.patch],seasons:[],number:0})},[],'MetaHub',
+   {career:{id:'a',mode:'FPS',day:1},contracts:[],players:[]});
+ await view.flush();view.button('Mapas e economia').props.onClick();view.render();
+ assert.match(view.text(),/Leitura de jogo/);
+ assert.match(view.text(),/Fora da rotação/);
+});
+
+test('catálogo encontra o campeão e combina o filtro com a função',async()=>{
+ const rules=rulesFor(patchAt('MOBA',1));
+ const view=appHarness({metaState:async()=>({rules,samples:[],releases:[rules.patch],seasons:[],number:0})},[],'MetaHub',
+   {career:{id:'a',mode:'MOBA',day:1},contracts:[],players:[]});
+ await view.flush();view.button('Campeões').props.onClick();view.render();
+ view.control('Buscar campeão').props.onChange({target:{value:'NYX'}});
+ view.render();assert.match(view.text(),/Nyxara/);assert.doesNotMatch(view.text(),/Orvann/);
+ view.button('Top').props.onClick();view.render();assert.doesNotMatch(view.text(),/Nyxara/);
 });

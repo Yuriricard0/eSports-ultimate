@@ -17,6 +17,7 @@ test('gestão reconcilia mais de 200 pagamentos, Academy e empréstimos sem alte
    for(let i=0;i<204;i++)db.prepare("INSERT INTO web_cash_events VALUES('a',?,1,'sale',100,'Venda de teste')").run('sale:'+i+':1');
    db.exec("UPDATE careers SET balance=balance+20400 WHERE id='a'");
    const state=()=>req('finance-state',{careerId:'a'});
+   db.exec("INSERT INTO web_sponsors VALUES('a','s0:lumera-hybrid','Lumera Monitores',1100000,180,30,1,30,'pending',0)");
    const first=await state();
    assert.equal(first.balance,first.openingBalance+first.ledgerTotal);
    assert.equal(first.transactions.length,204);

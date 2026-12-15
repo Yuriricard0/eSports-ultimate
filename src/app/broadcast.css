@@ -86,6 +86,9 @@
 /* Mapa da transmissão */
 .broadcast .broadcast-figure { position:relative; border-color:#455569; }
 .broadcast .broadcast-map .athlete-role { font:800 10px system-ui,sans-serif; fill:#fff; stroke:none; }
+.broadcast .broadcast-map .hit-value {font:900 10px system-ui,sans-serif; fill:#ffb5a2; stroke:#270815; stroke-width:3px;paint-order:stroke}
+.broadcast[data-light=true] :is(.hit-value,.hit-ring){display:none}
+@media(prefers-reduced-motion:reduce){.broadcast :is(.hit-value,.hit-ring){display:none}}
 .broadcast-map .map-site { color:#f3f7fc; filter:drop-shadow(0 2px 2px #030c19c2); }
 .broadcast-map .map-site[data-active=true] { color:#ffdb73; }
 .broadcast-map .map-site[data-bomb=desarmada] { color:#83f3e3; }

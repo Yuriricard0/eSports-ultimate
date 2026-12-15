@@ -1,3 +1,4 @@
+import {Conversations} from './CareerPhone';
 import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {useEffect,useRef,useState} from 'react';
 import {useViewPreference,useListScroll} from './view-preferences';
@@ -149,11 +150,11 @@ export function NewsPanel(props:NewsProps){
    return()=>{active=false;};
  },[props.career]);
  const pages=Math.ceil((news?.items.length??0)/3);
- return <section className="command-card command-news"><div className="command-title"><h2>Notícias e atualizações</h2><button onClick={()=>props.onNavigate('news')}>Ver todas →</button></div>
+ return <section className="command-card command-news"><div className="command-title"><h2>Notícias e atualizações</h2>{pages>1&&<div className="command-pager"><button aria-label="Notícias anteriores" onClick={()=>setPage((page+pages-1)%pages)}>←</button><span aria-live="polite">{page+1} / {pages}</span><button aria-label="Próximas notícias" onClick={()=>setPage((page+1)%pages)}>→</button></div>}
+<button onClick={()=>props.onNavigate('news')}>Ver todas →</button></div>
    {error&&<p role="alert">{error}</p>}{!news&&!error&&<p role="status">Carregando notícias…</p>}
    {news&&!news.items.length&&<div className="command-news-empty"><strong>UEM <em>NEWS</em></strong><p>A cobertura começa com os primeiros acontecimentos públicos da carreira.</p></div>}
-   <div className="command-stories">{news?.items.slice(page*3,page*3+3).map(item=><NewsCard key={item.id} {...props} item={item} variant="secondary" onRead={setSelected}/>)}</div>
-   {pages>1&&<div className="command-pager"><button aria-label="Notícias anteriores" onClick={()=>setPage((page+pages-1)%pages)}>←</button><span aria-live="polite">{page+1} / {pages}</span><button aria-label="Próximas notícias" onClick={()=>setPage((page+1)%pages)}>→</button></div>}
+   <div className="command-stories">{news?.items.slice(page*3,page*3+3).map(item=><NewsCard key={item.id} {...props} item={item} variant="compact" onRead={setSelected}/>)}</div>
    <NewsReader {...props} item={selected} onClose={()=>setSelected(null)} onRead={setSelected}/>
  </section>;
 }
@@ -183,6 +184,7 @@ function NewsInbox({career,players,onNavigate,onFixture,onRecorded}:NewsProps&{o
  return <section className="panel inbox-panel">
    <h2>Caixa de entrada {inbox&&<small>{inbox.decisions.length} {inbox.decisions.length===1?'pendência':'pendências'} · {inbox.interviews.length} {inbox.interviews.length===1?'convite':'convites'}</small>}</h2>
    {error&&<p role="alert">{error}</p>}
+   <Conversations career={career} players={players} navigate={onNavigate}/>
    {!inbox&&!error&&<p role="status">Carregando mensagens…</p>}
    {inbox&&!inbox.decisions.length&&!inbox.interviews.length&&<p>Nenhuma decisão ou entrevista pendente.</p>}
    {!!inbox?.decisions.length&&<><h3>Decisões por prazo</h3><ul className="news-decisions">{groupInboxDecisions(inbox.decisions).map(group=>{

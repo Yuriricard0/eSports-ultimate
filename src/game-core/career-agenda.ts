@@ -9,7 +9,7 @@ import {nextAnniversary} from './calendar.ts';
 import {nextSeasonStart} from './competition-store.ts';
 import {registrationDeadline} from './competition-registration.ts';
 
-export type AgendaEvent={id:string;day:number;mode:Mode|null;label:string;own:boolean;target:'fixture'|'matches'|'roster'|'training'|'competitions'|'academy'|'ranked:scouting'|null;fixtureId?:string;status?:'confirmed'|'forecast'};
+export type AgendaEvent={id:string;day:number;mode:Mode|null;label:string;own:boolean;target:'fixture'|'matches'|'roster'|'training'|'competitions'|'academy'|'ranked:scouting'|'market:pending'|'finances'|null;fixtureId?:string;status?:'confirmed'|'forecast'};
 
 export function careerAgenda(career:Pick<Career,'name'|'mode'|'day'|'foundedDay'>,seasons:Season[],matches:StoredMatch[],contracts:Contract[],names:Map<number,string>,playerModes=new Map<number,string>()){
  const entries:AgendaEvent[]=(seasons[0]?.editions??[]).flatMap(edition=>{
@@ -68,13 +68,36 @@ export function competitionCalendar(career:Pick<Career,'day'>,season:Season|unde
  return events;
 }
 
+type SponsorOffer={state:string;accepted_day:number;duration:number;expires_day:number;min_reputation:number};
+export function sponsorDeadline(sponsors:SponsorOffer[],day:number,reputation:number){
+ const occupied=sponsors.filter(s=>s.state==='accepted'&&s.accepted_day+s.duration-1>=day);
+ if(occupied.length>=2)return;
+ const pending=sponsors.filter(s=>s.state==='pending'&&s.expires_day>=day&&s.min_reputation<=reputation);
+ if(!pending.length)return;
+ const deadline=Math.min(...pending.map(s=>s.expires_day));
+ return {deadline,count:pending.filter(s=>s.expires_day===deadline).length,total:pending.length};
+}
+
+export type TalentAgenda={sponsorship?:ReturnType<typeof sponsorDeadline>;trials:{player_id:number;end_day:number}[];observations:number;
+ offers?:{id:string;player_id:number;expires_day:number;state:'accepted'|'counter'}[]};
 export function organizationSchedule(career:Career,seasons:Season[],matches:StoredMatch[],contracts:Contract[],
  players:{id:number;nickname:string;mode:string}[],training:{mode:Mode;day:number;kind:Activity}[],
- talents?:{trials:{player_id:number;end_day:number}[];observations:number}|null):AgendaEvent[]{
+ talents?:TalentAgenda|null):AgendaEvent[]{
  const athletes=new Map(players.map(p=>[p.id,p]));
  const events=careerAgenda(career,seasons,matches,contracts,new Map(players.map(p=>[p.id,p.nickname])),new Map(players.map(p=>[p.id,p.mode])));
  const athleteMode=(id:number)=>{const mode=athletes.get(id)?.mode;return mode==='FPS'||mode==='MOBA'?mode:null;};
  for(const row of training)events.push({id:'training:'+row.mode+':'+row.day,day:row.day,mode:row.mode,label:activityNames[row.kind]+' · Planejado',own:true,target:'training'});
+ if(talents?.sponsorship){
+   const {deadline,count}=talents.sponsorship;
+   events.push({id:'sponsorship:'+deadline,day:deadline,mode:null,own:true,target:'finances',
+     label:count===1?'Vence uma proposta de patrocínio':'Vencem '+count+' propostas de patrocínio'});
+ }
+ for(const offer of talents?.offers??[]){
+   if(offer.expires_day<career.day)continue;
+   const name=athletes.get(offer.player_id)?.nickname??'atleta';
+   events.push({id:'offer:'+offer.id,day:offer.expires_day,mode:athleteMode(offer.player_id),own:true,target:'market:pending',
+     label:(offer.state==='counter'?'Último dia da contraproposta':'Último dia da proposta aceita')+' · '+name});
+ }
  for(const row of talents?.trials??[]){
    events.push({id:'trial:'+row.player_id,day:row.end_day,mode:athleteMode(row.player_id),own:true,target:'academy',label:'Avaliação de '+(athletes.get(row.player_id)?.nickname??'atleta em teste')});
  }

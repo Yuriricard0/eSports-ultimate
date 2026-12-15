@@ -3,9 +3,10 @@ import type {Career} from './career.ts';
 import type {Contract,Player} from './recruitment.ts';
 import type {WorldCatalog} from './world.ts';
 import type {Mode} from './attributes.ts';
-import {countryRegions} from './countries.ts';
 import {careerLineup,rivalLineup,matchStrength,simulateMatch,applyMatchConditions,type MatchSide,type MatchTeam,type MatchResult,type MatchOptions} from './matches.ts';
-import {seriesMaps} from './match-tactics.ts';
+import {patchAt,rulesFor,type Rulebook} from './patches.ts';
+import {observeRegion,mapOrder,type RegionForm} from './competitive-meta.ts';
+import {countryRegions} from './countries.ts';
 import {modalities} from './modalities.ts';
 import {defaultIdentity} from './identity.ts';
 import {exchangeRegionalSlots,regionalPyramid,schedulePermanence,type Pyramid} from './competition-pyramid.ts';
@@ -24,10 +25,10 @@ export type SeriesResult={winner:string;score:[number,number];maps:MatchResult[]
 export type Fixture={id:string;competitionId:string;season:number;day:number;home:string;away:string;phase:'regular'|'quarterfinal'|'semifinal'|'final';round:number;bestOf:1|3|5;status:'scheduled'|'completed';result:SeriesResult|null;split?:number};
 type LeagueFormat={capacity:number;regularSeries:readonly (1|3)[];splits:1|2};
 type EntryWindow={opens:number;closes:number;eligible:boolean;requirement:string};
-export type Competition={rankingWeight?:number;id:string;key:string;name:string;region:string;mode:Mode;season:number;prestige:Prestige;prize:number;reputationGain:number;finalBestOf:3|5;
+export type Competition={rules?:Rulebook;rankingWeight?:number;id:string;key:string;name:string;region:string;mode:Mode;season:number;prestige:Prestige;prize:number;reputationGain:number;finalBestOf:3|5;
  format:'league'|'knockout';participants:Participant[];fixtures:Fixture[];champion:string|null;finalOrder:string[];startDay:number;endDay:number;importRegion?:MobaRegion;leagueFormat?:LeagueFormat;entryWindow?:EntryWindow;qualifierSource?:string;qualifierTarget?:string;
  openingStage?:OpeningStage;doubleElimination?:DoubleElimination;bracketStartDay?:number;internationalSources?:string[];internationalSlots?:Record<string,number>;qualification?:string;stageRules?:StageRules;registration?:{closes:number;players:number[]};registeredRivals?:Record<string,number[]>;championship?:Championship};
-export type Season={openingRankings?:OpeningRankings;number:number;year:number;startDay:number;endDay:number;editions:Competition[];notices:string[];fpsRanking?:ReturnType<typeof competitiveFpsRanking>;pyramid?:Pyramid;rosterRegistration?:true;rivalRosterRegistration?:true};
+export type Season={trends?:RegionForm;openingRankings?:OpeningRankings;number:number;year:number;startDay:number;endDay:number;editions:Competition[];notices:string[];fpsRanking?:ReturnType<typeof competitiveFpsRanking>;pyramid?:Pyramid;rosterRegistration?:true;rivalRosterRegistration?:true};
 export type Standing={team:string;played:number;wins:number;losses:number;difference:number};
 const mobaRegions:Record<string,string>={cblol:'Brasil',lcs:'América do Norte',lec:'Europa',lck:'Coreia do Sul',lpl:'China',lcp:'Ásia-Pacífico'};
 const standardLeague:LeagueFormat={capacity:8,regularSeries:[1],splits:1};
@@ -124,7 +125,7 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
  const region=leagueMobaRegion(entryId??elite);
  const overImports=enforceImports&&mode==='MOBA'&&mobaImports(ownSide.lineup,region)>regionalPolicies[region].limit;
  const includeCareer=!overImports&&(strength>0||heldPlace&&ownSide.lineup.length<modalities[mode].roles.length);
- const own:Participant={...ownSide,rankingRegion:careerRankingRegion(career),organization:'career',strength,reputation:Math.min(100,40+(bonuses.career??0))};
+ const own:Participant={...ownSide,region:countryRegions[career.country],rankingRegion:careerRankingRegion(career),organization:'career',strength,reputation:Math.min(100,40+(bonuses.career??0))};
  // Only snapshots of team identity belong to participants, not duplicate player objects.
  delete (own as Partial<MatchSide>).lineup;
  const organizations=new Map(catalog.organizations.map(org=>[org.id,org]));
@@ -135,7 +136,7 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
    const lineup=enforceImports&&mode==='MOBA'
      ?eligibleMobaLineup(availableRivals.filter(player=>player.team===team.id).map(player=>({player,role:player.role,startDay:career.day})),leagueMobaRegion(team.league))
      :rivalLineup(availableRivals,team.id,mode,career.day);
-   try{return [{id:team.id,rankingRegion:mode==='MOBA'?leagueMobaRegion(team.league):team.league,name:team.name,code:org.code,logo:org.logo,identity:org.identity,organization:org.id,
+   try{return [{id:team.id,region:countryRegions[org.country],rankingRegion:mode==='MOBA'?leagueMobaRegion(team.league):team.league,name:team.name,code:org.code,logo:org.logo,identity:org.identity,organization:org.id,
      strength:matchStrength({id:team.id,name:team.name,code:org.code,logo:org.logo,lineup},mode,career.day),reputation:Math.min(100,org.reputation+(bonuses[org.id]??0))}];}catch{return [];}
  }).sort((a,b)=>(b.strength*.8+b.reputation*.2)-(a.strength*.8+a.reputation*.2)||a.id.localeCompare(b.id));
  const editions:Competition[]=[],notices:string[]=[];
@@ -335,7 +336,7 @@ export function generateSeason(career:Career,catalog:WorldCatalog,players:Player
    }
  }
  const openingRankings=captureOpeningRankings(history,{...career,day:startDay},catalog);
- return {number,openingRankings,year:new Date(Date.UTC(2027,2,14+startDay)).getUTCFullYear(),startDay,endDay:Math.max(startDay,...editions.map(e=>e.endDay)),editions,notices,...(fpsRanking?{fpsRanking}:{}),...(pyramid?{pyramid}:{}),...(progression?{rosterRegistration:true as const,rivalRosterRegistration:true as const}:{})};
+ return {number,trends:structuredClone(previous?.trends??{}),openingRankings,year:new Date(Date.UTC(2027,2,14+startDay)).getUTCFullYear(),startDay,endDay:Math.max(startDay,...editions.map(e=>e.endDay)),editions,notices,...(fpsRanking?{fpsRanking}:{}),...(pyramid?{pyramid}:{}),...(progression?{rosterRegistration:true as const,rivalRosterRegistration:true as const}:{})};
 }
 
 export function competitiveFpsRanking(previous?:Season){
@@ -458,10 +459,12 @@ export function progressBracket(edition:Competition){
 
 export function simulateSeries(teams:[MatchSide,MatchSide],mode:Mode,day:number,bestOf:1|3|5,seed:number,options:MatchOptions={}):SeriesResult{
  if(![1,3,5].includes(bestOf))throw Error('Formato de série inválido.');
+ const rules=options.rules??rulesFor(patchAt(mode,day));
+ const order=mode==='FPS'?mapOrder(teams,rules,bestOf,seed,options):undefined;
  let current=teams;const score:[number,number]=[0,0],maps:MatchResult[]=[];
  while(Math.max(...score)<Math.ceil(bestOf/2)){
-   const mapId=modalities[mode].series==='maps'?seriesMaps(seed)[maps.length]?.id:undefined;
-   const result=simulateMatch(mode,day,current,hashSeed(seed+':'+maps.length),{...options,mapId});maps.push(result);score[result.winner]++;
+   const mapId=order?.maps[maps.length]?.id;
+   const result=simulateMatch(mode,day,current,hashSeed(seed+':'+maps.length),{...options,rules,mapId,vetoes:order?.vetoes,firstVeto:order?.firstVeto});maps.push(result);score[result.winner]++;
    const updated=new Map(applyMatchConditions(current.flatMap(team=>team.lineup.map(s=>s.player)),result,false).map(player=>[player.id,player]));
    current=current.map(team=>({...team,lineup:team.lineup.map(slot=>({...slot,player:updated.get(slot.player.id)!}))})) as [MatchSide,MatchSide];
  }
@@ -506,6 +509,8 @@ export function playCompetitionFixture(season:Season,fixtureId:string,day:number
  if(!forfeit&&edition.mode==='MOBA'&&edition.importRegion&&teams.some(team=>mobaImports(team.lineup,edition.importRegion!)>regionalPolicies[edition.importRegion!].limit))
    throw Error('A escalação MOBA supera o limite regional de dois importados.');
  const unavailable=teams.map(team=>team.lineup.length!==5);
+ edition.rules??=options.rules??rulesFor(patchAt(edition.mode,edition.startDay??game.day,seed));
+ options={...options,rules:edition.rules,trends:season.trends??={}};
  let result:SeriesResult;
  if(forfeit){
    const own=teams.find(team=>team.id==='career');
@@ -523,6 +528,10 @@ export function playCompetitionFixture(season:Season,fixtureId:string,day:number
    score[winner]=Math.floor(game.bestOf/2)+1;
    result={winner:teams[winner].id,score,maps:[],completedDay:day,administrative:'ineligible-lineup'};
  }else result=simulateSeries(teams,edition.mode,day,game.bestOf,hashSeed(seed+':'+game.id),options);
+ for(const map of result.maps){
+   if(map.meta)map.meta.official=true;
+   observeRegion(season.trends!,map,edition.prestige!=='Regional');
+ }
  game.result=result;game.status='completed';
  progressSeason(season,edition,day);
  return result;

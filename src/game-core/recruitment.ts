@@ -7,6 +7,7 @@ import {contractExpectationsSchema,type SquadRole} from './contract-expectations
 import type {MobaRegion} from './moba-eligibility.ts';
 
 export type Player = {
+  proficiency?:import('./competitive-meta.ts').Proficiency;
   id: number;
   nickname: string;
   name: string;

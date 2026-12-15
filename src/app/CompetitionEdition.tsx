@@ -75,6 +75,14 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
    <header className={'event-hero '+(edition.qualifierTarget?'event-hero-qualifier':edition.prestige==='Regional'?'event-hero-local':'event-hero-global')}>
      <div><span className="event-kicker">{edition.prestige} · {edition.region}</span>
        <h1>{competitionLabel(edition.name)}</h1>
+       {edition.rules&&<details><summary>Regulamento · {edition.rules.patch.version} · fixo até a final</summary>
+         <p>{edition.rules.patch.kind} · {formatCareerDay(edition.rules.patch.day)}</p>
+         {edition.mode==='FPS'?<p>{edition.rules.maps.map(map=>map.name).join(' · ')}</p>:
+           <p>{edition.rules.catalog.length} campeões · {edition.rules.catalog.filter(c=>edition.rules!.patch.boost[c.id]).map(c=>{
+             const value=edition.rules!.patch.boost[c.id];
+             return c.name+' '+(value>0?'+':'')+value;
+           }).join(' · ')}</p>}
+       </details>}
        <p>{modalityLabel(edition.mode)} · Temporada {season.year} · {eventStatus(edition,day)}</p>
        <p>{formatCareerDay(edition.startDay)} a {formatCareerDay(edition.endDay)}</p>
      </div>

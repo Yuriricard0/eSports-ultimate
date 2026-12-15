@@ -1,4 +1,5 @@
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
+import {periods,formats,type Period,type ScrimFormat} from '../game-core/scrims';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -17,6 +18,13 @@ import {attributeLabels} from './player-labels';
 
 const weekdays=new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'});
 const weekday=(day:number)=>weekdays.format(new Date(Date.UTC(2027,2,14+day)));
+
+function scrimScore(result:NonNullable<TrainingEvent['result']>,opponent:string){
+ const maps=[result,...result.practiceMaps??[]].filter(m=>m.teams[1].id===opponent);
+ if(!maps.length)return '';
+ const wins=maps.filter(m=>m.winner===0).length;
+ return maps[0].teams[1].name+' · '+wins+' × '+(maps.length-wins);
+}
 
 function useTrainingPreview(careerId:string,start:number,selection:{modelId:string}|{slot:TrainingSlot}|null,weekData:Week|null){
  const key=selection?JSON.stringify(selection):'';
@@ -41,6 +49,9 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
  const [kind,setKind]=useState<Activity>('individual');
  const [intensity,setIntensity]=useState<Intensity>('normal');
  const [objective,setObjective]=useState('');
+ const [period,setPeriod]=useState<Period>('morning');
+ const [format,setFormat]=useState<ScrimFormat>('bo3');
+ const [answer,setAnswer]=useState('');
  const [opponent,setOpponent]=useState('');
  const [lineupId,setLineupId]=useState('');
  const [scheduledIds,setScheduledIds]=useState<number[]|null>(null);
@@ -63,6 +74,9 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
  const selected=favorites.find(row=>row.id===lineupId);
  const selectedIds=lineupId==='scheduled'?scheduledIds:selected?.playerIds;
  const editDay=start+(editing??0);
+ const invitations=data?.invites?.filter(i=>i.day===editDay)??[];
+ const available=data?.opponents.filter(team=>!invitations.some(i=>i.opponent===team.id))??[];
+ const adding=data?.events.some(row=>row.mode===mode&&row.day===editDay&&row.blocks?.length);
  const active=contracts.filter(row=>!row.academy&&(!row.end_day||row.end_day>=editDay));
  const scrimLineup=careerLineup(roster,selectedIds?active.map(row=>({...row,starter:Number(selectedIds.includes(row.player_id))})):active);
  const scrimIds=scrimLineup.map(slot=>slot.player.id);
@@ -74,7 +88,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
  const template=data?.models.find(model=>model.id===modelId);
  const modelIssues=useTrainingPreview(career.id,start,template?{modelId:template.id}:null,data);
  const scrimSelected=editing!==null&&kind==='scrim'&&!!opponent&&scrimIds.length===5;
- const scrimIssues=useTrainingPreview(career.id,editDay,scrimSelected?{slot:{offset:0,kind:'scrim',intensity:'normal',objective:'',opponent,players:scrimIds}}:null,data);
+ const scrimIssues=useTrainingPreview(career.id,editDay,scrimSelected?{slot:{offset:0,kind:'scrim',intensity:'normal',objective:'',opponent,period,format,players:scrimIds}}:null,data);
  const preview=(template?.slots??[]).map(slot=>({day:start+slot.offset,slot,reason:modelIssues?.find(issue=>issue.offset===slot.offset)?.reason}));
  const recent=data?.events.filter(row=>row.mode===mode&&row.done&&row.day>=career.day-6&&row.day<=career.day)??[];
  const recentMatches=data?.schedule.filter(row=>row.mode===mode&&row.done&&row.day>=career.day-6&&row.day<=career.day)??[];
@@ -87,12 +101,15 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
  };
  const beginEdit=(offset:number,event?:TrainingEvent)=>{
    setEditing(offset);setKind(event?.kind??'individual');setIntensity(event?.intensity??'normal');
-   setObjective(event?.objective??'');setOpponent(event?.opponent??'');
+   setObjective(event?.objective??'');setOpponent('');setAnswer('');
+   setPeriod(event?.blocks?.[0]?.period==='morning'?'afternoon':'morning');
+   setFormat('bo3');
    setScheduledIds(event?.players??null);
    setLineupId(event?.players?'scheduled':'');
  };
- const modelSlots:TrainingSlot[]=events.filter(row=>!row.done&&row.day>=career.day).map(({day,kind,intensity,objective,opponent,players})=>({
-   offset:day-start,kind,intensity,objective,opponent,players,
+ const multiple=events.some(row=>!row.done&&(row.blocks?.length??0)>1);
+ const modelSlots:TrainingSlot[]=events.filter(row=>!row.done&&row.day>=career.day).map(({day,kind,intensity,objective,opponent,period,format,players})=>({
+   offset:day-start,kind,intensity,objective,opponent,period,format,players,
  }));
  const chemistry=teamChemistry(scrimLineup,editDay);
  const substitutions=scrimLineup.filter(member=>!official.some(slot=>slot.player.id===member.player.id));
@@ -124,12 +141,15 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
          {officialEvents.map(row=><p key={row.kind+row.fixture}>{modalityLabel(row.mode)} · {competitionLabel(row.name)} · {row.done?'Realizado':'Agendado'}</p>)}
          {event?<><p><strong>{activityNames[event.kind]}</strong> · {intensityNames[event.intensity]}</p>
            <p>{event.done?'Realizado':blocked?'Conflito de agenda':day<career.day?'Não realizado':'Planejado'}</p>
-           {event.opponentName&&<p>Adversário · {event.opponentName}</p>}
+           {event.blocks?.map(block=>{
+             return <p key={block.period}><strong>{periods[block.period]} · {formats[block.format]}</strong><br/>{event.result?scrimScore(event.result,block.opponent):data.opponents.find(t=>t.id===block.opponent)?.name??block.opponent}</p>;
+           })}
+           {!event.blocks&&event.opponentName&&<p>Adversário · {event.opponentName}</p>}
            {event.objective&&<p>{event.objective}</p>}
-           {event.result&&<p>Resultado · {event.result.score.join(' × ')}</p>}
+           {event.result&&!event.blocks&&<p>Resultado · {event.result.score.join(' × ')}</p>}
            {!event.done&&day>=career.day&&<>
-             {!blocked&&<button disabled={busy} onClick={()=>beginEdit(offset,event)}>Editar</button>}
-             <button disabled={busy} onClick={()=>void run(()=>updateTrainingEvent(career.id,day,'cancel'))}>Cancelar atividade</button>
+             {!blocked&&(!event.blocks||event.blocks.length===1&&event.blocks[0].period!=='day')&&<button disabled={busy} onClick={()=>beginEdit(offset,event)}>{event.blocks?'Convidar para o outro período':'Editar'}</button>}
+             <button disabled={busy} onClick={()=>void run(()=>updateTrainingEvent(career.id,day,'cancel'))}>{event.blocks?'Cancelar scrims do dia':'Cancelar atividade'}</button>
              {!blocked&&day===career.day&&<button className="primary" disabled={busy} onClick={()=>void run(async()=>{
                await onUpdated(await updateTrainingEvent(career.id,day,'complete'));
                if(event.kind==='scrim')onScrim?.(mode,day);
@@ -138,16 +158,23 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
          </>:day>=career.day&&!blocked?<button disabled={busy} onClick={()=>beginEdit(offset)}>Planejar atividade</button>:null}
        </article>;
      })}</div>
+     {answer&&<p role="status">{answer}</p>}
      {editing!==null&&<form className="panel training-editor" onSubmit={event=>{
        event.preventDefault();
        void run(async()=>{
-         await planTrainingEvent(career.id,editDay,{offset:0,kind,intensity,objective,opponent,players:scrimIds});
+         const accepted=await planTrainingEvent(career.id,editDay,{offset:0,kind,intensity,objective,opponent,period,format,players:scrimIds});
+         if(kind==='scrim'){
+           const name=available.find(t=>t.id===opponent)?.name;
+           setAnswer(name+(accepted?' aceitou o convite.':' recusou o horário.'));
+           if(!accepted){setOpponent('');return;}
+         }
          setEditing(null);
        });
      }}>
        <h3>Atividade de {formatCareerDay(editDay)}</h3>
+       {kind!=='rest'&&kind!=='scrim'&&<p>Ao concluir esta atividade, cada atleta do elenco treina a prioridade definida na Central do meta, em Elenco e treino.</p>}
        <div className="world-filters">
-         <label>Atividade<select value={kind} onChange={event=>setKind(event.target.value as Activity)}>
+         <label>Atividade<select disabled={adding} value={kind} onChange={event=>setKind(event.target.value as Activity)}>
            {Object.entries(activityNames).map(([key,name])=><option key={key} value={key}>{name}</option>)}
          </select></label>
          {kind!=='rest'&&<label>Intensidade<select value={intensity} onChange={event=>setIntensity(event.target.value as Intensity)}>
@@ -155,8 +182,14 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
          </select></label>}
          <label>Objetivo<input maxLength={100} value={objective} onChange={event=>setObjective(event.target.value)}/></label>
          {kind==='scrim'&&<>
+           <label>Horário<select disabled={adding} value={period} onChange={e=>setPeriod(e.target.value as Period)}>
+             {Object.entries(periods).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+           </select></label>
+           <label>Formato<select disabled={period==='day'} value={period==='day'?'block':format} onChange={e=>setFormat(e.target.value as ScrimFormat)}>
+             {Object.entries(formats).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+           </select></label>
            <label>Adversário<select required value={opponent} onChange={event=>setOpponent(event.target.value)}><option value="">Selecione</option>
-             {data.opponents.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
+             {available.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}
            </select></label>
            <label>Escalação da scrim<select value={lineupId} onChange={event=>setLineupId(event.target.value)}>
              <option value="">Titulares atuais</option>{scheduledIds&&<option value="scheduled">Escalação agendada</option>}
@@ -164,10 +197,16 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
            </select></label>
          </>}
        </div>
+       {kind==='scrim'&&<aside className="scrim-invitations">
+         <strong>{invitations.length}/3 convites para esta data · Mesmo país e liga</strong>
+         <p>Um rival por turno. O período completo rende três mapas, o dia inteiro rende seis contra o mesmo time. Mais mapas aumentam a fadiga.</p>
+         {invitations.map(i=><p key={i.opponent}>{periods[i.period]} · {data.opponents.find(t=>t.id===i.opponent)?.name??i.opponent} · {i.accepted?'Convite aceito':'Recusado'}</p>)}
+         {invitations.length>=3?<p>Limite atingido. Escolha outra data.</p>:!available.length&&<p>Sem outros adversários elegíveis.</p>}
+       </aside>}
        {kind==='scrim'&&<p>{scrimLineup.length} de 5 atletas · Overall coletivo {estimatedStrength(roster,scrimLineup.map(row=>row.player))??'indisponível'} · Entrosamento {chemistry??'indisponível'} · {substitutions.length?substitutions.map(row=>row.player.nickname).join(', '):'Sem substituições'}.</p>}
        {scrimSelected&&<p role="status">{scrimIssues===null?'Verificando disponibilidade…':scrimIssues[0]?.reason??'Escalações e data disponíveis para a scrim.'}</p>}
        <button type="button" onClick={()=>setEditing(null)}>Fechar edição</button>
-       <button className="primary" disabled={busy||kind==='scrim'&&(!scrimSelected||scrimIssues?.length!==0)}>Salvar atividade</button>
+       <button className="primary" disabled={busy||kind==='scrim'&&(!scrimSelected||scrimIssues?.length!==0)}>{kind==='scrim'?'Enviar convite':'Salvar atividade'}</button>
      </form>}
      <details><summary>Modelos de semana</summary>
        <div className="world-filters">
@@ -176,10 +215,11 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
          </select></label>
          <label>Nome do modelo<input value={modelName} maxLength={40} onChange={event=>setModelName(event.target.value)}/></label>
        </div>
-       <button disabled={busy||!modelSlots.length||!modelName.trim()} onClick={()=>void run(()=>saveTrainingModel(career.id,modelName,modelSlots))}>Salvar semana como modelo</button>
+       {multiple&&<p>Modelos permitem uma scrim por dia. Agende o segundo turno separadamente.</p>}
+       <button disabled={busy||multiple||!modelSlots.length||!modelName.trim()} onClick={()=>void run(()=>saveTrainingModel(career.id,modelName,modelSlots))}>Salvar semana como modelo</button>
        {!!preview.length&&<section aria-label="Prévia da semana"><h3>{template?.name}</h3><ul>{preview.map(({day,slot,reason})=><li key={day}>{formatCareerDay(day)} · {activityNames[slot.kind]} · {reason??intensityNames[slot.intensity]}</li>)}</ul>
          <p role="status">{modelIssues===null?'Verificando agenda e escalações…':modelIssues.find(issue=>issue.offset===-1)?.reason??(modelIssues.length?'Revise as datas indicadas antes de aplicar o modelo.':'Semana disponível para aplicação.')}</p></section>}
-       <button disabled={busy||!modelId||start<career.day||modelIssues?.length!==0} onClick={()=>void run(()=>applyTrainingModel(career.id,modelId,start))}>Aplicar na semana</button>
+       <button disabled={busy||!modelId||start<career.day||modelIssues?.length!==0} onClick={()=>void run(async()=>{if(!await applyTrainingModel(career.id,modelId,start))setError('Um convite foi recusado. A semana não foi aplicada. Confira os convites na data do treino.');})}>Aplicar na semana</button>
        <button disabled={busy||!modelId||!modelName.trim()} onClick={()=>void run(()=>updateTrainingModel(career.id,modelId,'rename',modelName))}>Renomear</button>
        <button disabled={busy||!modelId} onClick={()=>void run(async()=>{await updateTrainingModel(career.id,modelId,'delete');setModelId('');})}>Excluir modelo</button>
      </details>
@@ -210,7 +250,7 @@ export function TrainingWeek({career,players,contracts,training,onUpdated,onScri
      </details>
      <details><summary>Histórico de scrims</summary>
        {data.events.some(row=>row.kind==='scrim'&&row.result)?<ul>{data.events.filter(row=>row.kind==='scrim'&&row.result).slice().reverse().map(row=><li key={row.mode+':'+row.day}>
-         {formatCareerDay(row.day)} · {modalityLabel(row.mode)} · {row.opponentName??row.opponent} · {row.result!.score.join(' × ')}
+         {formatCareerDay(row.day)} · {modalityLabel(row.mode)} · {row.blocks?row.blocks.map(b=>scrimScore(row.result!,b.opponent)).join(' / '):(row.opponentName??row.opponent)+' · '+row.result!.score.join(' × ')}
        </li>)}</ul>:<p>Nenhuma scrim realizada.</p>}
      </details>
    </>}

@@ -96,14 +96,34 @@ export function sponsorSpecialty(id:string){
 export function commercialRecognition(day:number,exposure:number,partners:number){
  return Math.min(100,10+Math.min(30,Math.floor((day-1)/45))+Math.min(40,Math.floor(exposure/4))+Math.min(20,partners*2));
 }
-export function refreshSponsorOffers(run:Run,read:Read,careerId:string,day:number,reputation:number,mode?:string,region?:string,recognition=reputation){
+export function refreshSponsorOffers(run:Run,read:Read,careerId:string,day:number,reputation:number,mode?:string,region?:string,recognition=reputation,seed=0){
  run("UPDATE web_sponsors SET state='expired' WHERE career_id=? AND state='pending' AND expires_day<?",[careerId,day]);
  const cycle=Math.floor((day-1)/30);
- for(const brand of [...brands,...specialistBrands.filter(brand=>(brand.mode&&brand.mode===mode)||(brand.region&&brand.region===region&&recognition<55))]){
-   if(brand.key==='nova'&&recognition<45)continue;
-   if(reputation<brand.minimum||read("SELECT 1 FROM web_sponsors WHERE career_id=? AND company=? AND state='accepted' AND accepted_day+duration-1>=?",[careerId,brand.name,day]))continue;
-   run("INSERT OR IGNORE INTO web_sponsors(career_id,id,company,payment,duration,min_reputation,offered_day,expires_day,state) VALUES(?,?,?,?,?,?,?,?,'pending')",
-     [careerId,'s'+cycle+':'+brand.key,brand.name,brand.base+Math.min(100,Math.round(reputation*.65+recognition*.35))*brand.rate,brand.duration,brand.minimum,day,(cycle+1)*30]);
+ // Existing offers (including offers from previous versions) keep their original terms.
+ if(read('SELECT 1 FROM web_sponsors WHERE career_id=? AND offered_day BETWEEN ? AND ? LIMIT 1',[careerId,cycle*30+1,(cycle+1)*30]))return;
+ const active=Number(read("SELECT COUNT(*) n FROM web_sponsors WHERE career_id=? AND state='accepted' AND accepted_day+duration-1>=?",[careerId,day])?.n);
+ const score=Math.min(100,Math.round(reputation*.65+recognition*.35));
+ const limit=Math.min(2-active,score>=58?2:1);
+ if(limit<=0)return;
+ // One deterministic draw per cycle. Menu visits never consume the simulation RNG.
+ const draw=(salt:string)=>{
+   let value=(seed^Math.imul(cycle+1,2654435761))>>>0;
+   for(const ch of salt)value=Math.imul(value^ch.charCodeAt(0),16777619)>>>0;
+   return (Math.imul(value^(value>>>16),2246822507)>>>0)/4294967296;
+ };
+ if(cycle>0&&draw('window')>Math.min(.95,.4+score*.007))return;
+ const eligible=[...brands,...specialistBrands.filter(b=>b.mode===mode&&!!mode||b.region===region&&!!region&&recognition<55)]
+   .filter(b=>reputation>=b.minimum&&(b.key!=='nova'||recognition>=45)&&
+     !read("SELECT 1 FROM web_sponsors WHERE career_id=? AND company=? AND state='accepted' AND accepted_day+duration-1>=?",[careerId,b.name,day]))
+   .sort((a,b)=>draw(a.key)-draw(b.key));
+ // A new club needs a cash option before it can afford a full roster.
+ if(cycle===0)eligible.sort((a,b)=>Number(!sponsorCashOnlyValue('s:'+a.key,1))-Number(!sponsorCashOnlyValue('s:'+b.key,1)));
+ for(const brand of eligible.slice(0,limit)){
+   const units=Math.max(1,Math.min(5,Math.floor(score/20)));
+   const id='s'+cycle+(sponsorKit(brand.key)?':q'+units:'')+':'+brand.key;
+   const amount=Math.round((brand.base+score*brand.rate)*(.55+score/100));
+   run("INSERT INTO web_sponsors(career_id,id,company,payment,duration,min_reputation,offered_day,expires_day,state) VALUES(?,?,?,?,?,?,?,?,'pending')",
+     [careerId,id,brand.name,Math.max(1,amount),brand.duration,brand.minimum,day,(cycle+1)*30]);
  }
 }
 export function acceptSponsor(run:Run,read:Read,careerId:string,id:string,reputation:number){

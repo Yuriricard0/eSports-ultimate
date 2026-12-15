@@ -14,7 +14,7 @@ export function marketUsage(seasons:Season[],day:number,players:Pick<Player,'id'
  const teams=new Map<string,{day:number;played:Map<number,number>}[]>();
  for(const season of seasons)for(const edition of season.editions)for(const fixture of edition.fixtures){
    const result=fixture.result;
-   if(!result||result.completedDay>day||result.completedDay<day-90)continue;
+   if(!result||result.administrative||result.completedDay>day||result.completedDay<day-90)continue;
    for(const team of [fixture.home,fixture.away]){
      const played=new Map<number,number>();
      for(const map of result.maps){

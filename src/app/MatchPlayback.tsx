@@ -1,3 +1,4 @@
+import {MetaRecap} from './MetaHub';
 import {useMemo,useState} from 'react';
 import {isMode,modalities,modalityLabel} from '../game-core/modalities';
 import {tacticalMaps} from '../game-core/match-tactics';
@@ -28,6 +29,7 @@ export function MatchPlayback({maps,label,firstWatch=false,onPlayer,onTraining,o
    <header className="theater-heading"><div><small>{label}</small><h1>Pós-jogo</h1></div><button onClick={()=>replay(index)}>Rever transmissão</button></header>
    {children}
    {maps.length>1&&<nav className="advance-actions" aria-label="Selecionar jogo da série">{maps.map((map,i)=><button key={i} aria-pressed={index===i} onClick={()=>setIndex(i)}>{noun} {i+1} · {map.score.join(' × ')}</button>)}</nav>}
+   <MetaRecap result={current}/>
    <MatchResultView key={index} result={current} onPlayer={onPlayer}/>
    <div className="advance-actions">{onTraining&&<button onClick={onTraining}>Planejar treinamento →</button>}{onRoster&&<button onClick={onRoster}>Consultar elenco →</button>}</div>
  </article>;

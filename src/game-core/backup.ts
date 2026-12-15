@@ -40,6 +40,8 @@ const tables={
   web_lineup_favorites:['career_id','id','name','players'],
   web_negotiations:['id','career_id','player_id','opened_day','expires_day','state','bonus','salary','days','counter_bonus','counter_salary','reason'],
   web_transfer_quotes:['career_id','negotiation_id','organization','team','fee'],
+  web_offer_delivery:['career_id','negotiation_id','reply_day','offered_fee'],
+  web_talent_chats:['career_id','player_id','sent','reply_day','interested'],
   web_negotiation_terms:['career_id','negotiation_id','squad_role','estimated_fee','asking_fee'],
   web_contract_closures:['career_id','player_id','start_day','day','reason'],
   web_salary_rates:['career_id','player_id','start_day','day','salary'],
@@ -50,6 +52,9 @@ const tables={
   web_player_training:['career_id','player_id','academy','focus','changed_day'],
   web_training_focus_overrides:['career_id','player_id','focus'],
   web_training_weeks:['career_id','id','name','data'],
+  web_meta_releases:['career_id','mode','day','data'],
+  web_academy_cups:['career_id','season','data'],
+  web_scrim_invites:['career_id','day','opponent','period','accepted'],
   web_training_events:['career_id','mode','day','data','done','result'],
   web_matches:['career_id','id','opponent_team_id','mode','day','seed','result'],
   web_competition_config:['career_id','data'],
@@ -174,6 +179,8 @@ export function validateWebBackup(read:Select,each:Each=(sql,bind,visit)=>read(s
     catch{throw Error('Não foi possível ler a lista de atletas do backup.');}
     if(!Array.isArray(players)||players.some(player=>!player||!Number.isSafeInteger(player.id)||player.id===0))
       throw Error('O backup contém uma lista de atletas inválida.');
+    if(new Set(players.map(player=>player.id)).size!==players.length)
+      throw Error('O backup contém identificadores de atletas repetidos na mesma carreira.');
   });
   if(names.has('web_competition_seasons'))each('SELECT number,data FROM web_competition_seasons',[],row=>{
     const season=JSON.parse(String(row.data));
@@ -212,7 +219,7 @@ export function restoreWebBackup(read:Select,run:Execute,newId:()=>string,career
           row.name=favoriteName(row.name);
           row.players=JSON.stringify(favoriteIds(JSON.parse(String(row.players))));
         }
-        if(table==='web_transfer_quotes'||table==='web_negotiation_terms')row.negotiation_id=id+':'+String(row.negotiation_id);
+        if(table==='web_transfer_quotes'||table==='web_negotiation_terms'||table==='web_offer_delivery')row.negotiation_id=id+':'+String(row.negotiation_id);
         if(table==='web_matches')row.id=id+':'+String(row.id);
         run('INSERT INTO '+table+'('+columns.join(',')+') VALUES('+columns.map(()=>'?').join(',')+')',
           [id,...columns.slice(1).map(key=>row[key] as Value)]);

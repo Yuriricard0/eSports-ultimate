@@ -98,10 +98,10 @@ export const getAcademyEvaluation=(id:string)=>request<AcademyEvaluation>('acade
 export const specializeYouthCoach=(careerId:string,enabled:boolean)=>request<boolean>('youth-coach',{careerId,enabled});
 export const startTryout=(careerId:string,playerId:number,days:number)=>request<boolean>('start-tryout',{careerId,playerId,days});
 export const dismissTryout=(careerId:string,playerId:number,startDay:number)=>request<boolean>('dismiss-tryout',{careerId,playerId,startDay});
-export type TrainingWeek={gear:import('../game-core/equipment').EquipmentAssignment[];stock:number;coach:boolean;trips:{mode:string;departure:number;arrival:number;destination:string}[];events:TrainingEvent[];models:WeekModel[];opponents:{id:string;name:string}[];facilities:Record<string,number>;
+export type TrainingWeek={invites:import('../game-core/scrims').Invitation[];gear:import('../game-core/equipment').EquipmentAssignment[];stock:number;coach:boolean;trips:{mode:string;departure:number;arrival:number;destination:string}[];events:TrainingEvent[];models:WeekModel[];opponents:{id:string;name:string}[];facilities:Record<string,number>;
  schedule:{day:number;mode:Mode;name:string;done:boolean;fixture:string;kind:'official'|'friendly'}[]};
 export type TrainingAgendaItem={day:number;mode:Mode;kind:Activity};
-export const getDashboardTalentAgenda=(id:string)=>request<{trials:{player_id:number;end_day:number}[];observations:number}>('dashboard-talent-agenda',id);
+export const getDashboardTalentAgenda=(id:string)=>request<import('../game-core/career-agenda').TalentAgenda>('dashboard-talent-agenda',id);
 export const getTrainingWeek=(id:string)=>request<TrainingWeek>('training-week',id);
 export const getTrainingAgenda=(id:string)=>request<TrainingAgendaItem[]>('training-agenda',id);
 export const planTrainingEvent=(careerId:string,start:number,slot:TrainingSlot)=>request<boolean>('training-event-plan',{careerId,start,slot});
@@ -127,7 +127,10 @@ export const listMatchArchive=(careerId:string,kind:import('../game-core/match-a
 export const archivedMatch=(careerId:string,kind:'friendly'|'scrim',id:string)=>
  request<import('../game-core/matches').MatchResult>('match-archive-record',{careerId,kind,id});
 export const prepareFriendly=(careerId:string,opponentId:string)=>request<StoredMatch>('prepare-match',{careerId,opponentId});
-export const playMatch=(careerId:string,id:string,strategy?:Strategy,mapId?:string)=>request<{career:Career;result:MatchResult}>('play-match',{careerId,id,strategy,mapId});
+export const metaRules=(careerId:string,fixtureId?:string)=>request<import('../game-core/patches').Rulebook>('meta-rules',{careerId,fixtureId});
+export const metaState=(careerId:string,season?:number)=>request<import('../game-core/meta-report').MetaState>('meta-state',{careerId,season});
+export const trainSpecialty=(careerId:string,playerId:number,focus:string)=>request<Career>('meta-focus',{careerId,playerId,focus});
+export const playMatch=(careerId:string,id:string,strategy?:Strategy,mapId?:string,ban?:string)=>request<{career:Career;result:MatchResult}>('play-match',{careerId,id,strategy,mapId,ban});
 export const cancelMatch=(careerId:string,id:string)=>request<boolean>('cancel-match',{careerId,id});
 export type CompetitionAward={season:number;competition_id:string;team_id:string;organization:string;day:number;name:string;mode:string;prestige:string;prize:number;reputation:number};
 export type CompetitionState={seasons:Season[];config:CompetitionConfig;awards:CompetitionAward[];rankings?:import('../game-core/competition-rankings').CompetitionRankings};
@@ -139,7 +142,7 @@ export function listCompetitions(careerId:string,scope?:'latest'){
 export const startCompetitionSeason=(careerId:string)=>request<Season>('start-season',careerId);
 export const enrollCompetition=(careerId:string,id:string)=>request<Season>('enroll-competition',{careerId,id});
 export const saveCompetitionConfig=(careerId:string,config:CompetitionConfig)=>request<boolean>('competition-config',{careerId,config});
-export const playCompetitiveFixture=(careerId:string,id:string,strategy?:Strategy,forfeit=false)=>request<{career:Career;season:Season}>('play-competition',{careerId,id,strategy,forfeit});
+export const playCompetitiveFixture=(careerId:string,id:string,strategy?:Strategy,forfeit=false,ban?:string,veto?:string)=>request<{career:Career;season:Season}>('play-competition',{careerId,id,strategy,forfeit,ban,veto});
 export type Sponsor={id:string;company:string;payment:number;duration:number;min_reputation:number;offered_day:number;expires_day:number;state:'pending'|'accepted'|'rejected'|'expired';accepted_day:number};
 export type FinanceState={balance:number;reputation:number;recognition:number;periodStart:number;periodEnd:number;income:number;expenses:number;result:number;payroll:number;outstanding:number;openingBalance:number;ledgerTotal:number;projection:import('../game-core/finance-projection').FinanceProjection;
  realized:ReturnType<typeof import('../game-core/finance-projection').realizedCash>;investments:{event_key:string;day:number;amount:number;description:string}[];
@@ -153,13 +156,18 @@ export const rejectSponsorship=(careerId:string,id:string)=>request<boolean>('sp
 export const improveFacility=(careerId:string,kind:FacilityKind,expectedLevel:number)=>request<Career>('facility-upgrade',{careerId,kind,expectedLevel});
 export const buyEquipment=(careerId:string,sku:string,quantity:number,expectedPrice:number)=>request<Career>('equipment-buy',{careerId,sku,quantity,expectedPrice,orderId:crypto.randomUUID()});
 export const assignEquipment=(careerId:string,playerId:number,category:string,sku:string)=>request<Career>('equipment-assign',{careerId,playerId,category,sku});
+export const getAcademyCup=(id:string)=>request<import('../game-core/academy-cup').AcademyCup>('academy-cup',id);
+export const playAcademyCup=(id:string)=>request<import('../game-core/academy-cup').AcademyCup>('play-academy-cup',id);
 export const moveToAcademy=(careerId:string,playerId:number,academy:boolean)=>request<Career>('assign-academy',{careerId,playerId,academy});
 export const chooseTraining=(careerId:string,playerId:number,focus:TrainingFocus)=>request<Career>('set-training',{careerId,playerId,focus});
 export const listImportedPlayers=(id:string)=>request<Player[]>('imported-players',id);
 export const listWorldPlayers=(id:string)=>request<Player[]|null>('world-players',id);
 export const getDynamicWorld=(id:string)=>request<import('../game-core/dynamic-world').DynamicWorld>('dynamic-world',id);
+export type TalentChat={player_id:number;sent:number;reply_day:number;interested:boolean|null};
+export const talentChats=(careerId:string)=>request<TalentChat[]>('talent-chats',{careerId});
+export const contactTalent=(careerId:string,playerId:number)=>request<TalentChat[]>('contact-talent',{careerId,playerId});
 export const listNegotiations=(careerId:string)=>request<Negotiation[]>('negotiations',careerId);
-export const sendOffer=(careerId:string,playerId:number,offer:Offer,replyTo?:string)=>request<NegotiationState>('submit-offer',{careerId,playerId,offer,replyTo});
+export const sendOffer=(careerId:string,playerId:number,offer:Offer,replyTo?:string)=>request<NegotiationState>('submit-offer',{careerId,playerId,offer,replyTo,viaInbox:true});
 export const finishOffer=(careerId:string,id:string)=>request<Career>('confirm-offer',{careerId,id});
 export const cancelOffer=(careerId:string,id:string)=>request<boolean>('cancel-offer',{careerId,id});
 export const listSaleOptions=(careerId:string,playerId:number)=>request<SaleOption[]>('sale-options',{careerId,playerId});
@@ -188,6 +196,6 @@ export const listIncomingApproaches=(careerId:string)=>request<import('../game-c
 export const listIncomingApproachHistory=(careerId:string)=>request<import('../game-core/market-interest').Approach[]>('incoming-approach-history',careerId);
 export const declineApproach=(careerId:string,playerId:number,team:string,offerDay?:number)=>request<boolean>('decline-approach',{careerId,playerId,team,offerDay});
 
-export const loadMarketOverview=(careerId:string)=>request<{registrations:ReturnType<typeof import('../game-core/competition-registration').registrationWindows>;region:import('../game-core/moba-eligibility').MobaRegion|null;payroll:number;targets:number[];usage:Array<[number,import('../game-core/market-overview').MarketUsage]>}>('market-overview',careerId);
+export const loadMarketOverview=(careerId:string)=>request<{bids:Array<{player_id:number;waiting:number|null}>;registrations:ReturnType<typeof import('../game-core/competition-registration').registrationWindows>;region:import('../game-core/moba-eligibility').MobaRegion|null;payroll:number;targets:number[];usage:Array<[number,import('../game-core/market-overview').MarketUsage]>}>('market-overview',careerId);
 export const setMarketTarget=(careerId:string,playerId:number,tracked:boolean)=>request<number[]>('market-target',{careerId,playerId,tracked});
 import type {TravelPolicy,TravelRecord,Trip} from '../game-core/operations';

@@ -137,6 +137,11 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
    assert.equal(restored.length,2);const copy=restored.find((c:Career)=>c.id!==id)!;assert.ok(copy);
    assert.equal(copy.day,career.day);assert.equal(copy.balance,financial.balance);assert.equal(copy.createdVersion,career.createdVersion);
    assert.equal((await request('competition-state',copy.id)).seasons.length,seasonCount);
+   const originalMeta=await request('meta-state',{careerId:id,season:1});
+   const restoredMeta=await request('meta-state',{careerId:copy.id,season:1});
+   assert.ok(originalMeta.releases.length>=3&&originalMeta.samples.length>0);
+   assert.equal(JSON.stringify(restoredMeta),JSON.stringify(originalMeta));
+   for(const sample of originalMeta.samples)assert.ok(originalMeta.releases.some((p:{version:string})=>p.version===sample.version));
    assert.deepEqual(JSON.parse(JSON.stringify(await request('training',copy.id))),JSON.parse(JSON.stringify(training)));
    assert.deepEqual(JSON.parse(JSON.stringify(await request('news',{careerId:copy.id,filter:{pageSize:50}}))),JSON.parse(JSON.stringify(currentNews)));
    const archiveFilter={channel:'public',retrospectives:true};

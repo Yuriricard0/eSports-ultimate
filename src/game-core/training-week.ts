@@ -1,3 +1,4 @@
+import {periods,formats,type Period,type ScrimFormat,type ScrimBlock} from './scrims.ts';
 import type {Mode} from './attributes.ts';
 import type {MatchResult} from './matches.ts';
 
@@ -5,10 +6,14 @@ export const activityNames={individual:'Treino individual',team:'Treino coletivo
 export type Activity=keyof typeof activityNames;
 export const intensityNames={light:'Leve',normal:'Moderada',high:'Alta'};
 export type Intensity=keyof typeof intensityNames;
-export type TrainingSlot={offset:number;kind:Activity;intensity:Intensity;objective:string;opponent?:string;players?:number[]};
+export type TrainingSlot={offset:number;kind:Activity;intensity:Intensity;objective:string;opponent?:string;players?:number[];period?:Period;format?:ScrimFormat;blocks?:ScrimBlock[]};
 export type WeekModel={id:string;name:string;slots:TrainingSlot[]};
 export type TrainingEvent=Omit<TrainingSlot,'offset'>&{mode:Mode;day:number;opponentName?:string;result:MatchResult|null;done:boolean};
 export const trainingWeekSchema=`
+CREATE TABLE IF NOT EXISTS web_scrim_invites(
+ career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,day INTEGER NOT NULL,opponent TEXT NOT NULL,period TEXT NOT NULL,
+ accepted INTEGER NOT NULL,PRIMARY KEY(career_id,day,opponent)
+);
 CREATE TABLE IF NOT EXISTS web_training_weeks(
  career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,id TEXT NOT NULL,name TEXT NOT NULL,data TEXT NOT NULL,
  PRIMARY KEY(career_id,id)
@@ -30,6 +35,10 @@ export function validateWeekSlots(values:unknown):TrainingSlot[]{
    if(slot.kind==='scrim'){
      if(typeof row.opponent!=='string'||!row.opponent||!Array.isArray(row.players)||row.players.length!==5||
        !row.players.every(Number.isSafeInteger)||new Set(row.players).size!==5)throw Error('Selecione um adversário e cinco atletas distintos para a scrim.');
+     if(row.period!==undefined||row.format!==undefined){
+       if(!Object.hasOwn(periods,row.period)||!Object.hasOwn(formats,row.format))throw Error('Período ou formato inválido.');
+       slot.period=row.period;slot.format=row.period==='day'?'block':row.format;
+     }
      slot.opponent=row.opponent;slot.players=row.players;
    }
    return slot;

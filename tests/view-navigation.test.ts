@@ -252,11 +252,14 @@ test('perfil rápido fecha sem perder busca nem ordenação na lista',()=>{
 test('ranked em ascensão exige histórico e mantém a classificação original',async()=>{
  const base={name:'Jogador',mode:'MOBA',role:'mid',country:'BR',birthDay:-7000,overall:70,status:'ranked'};
  const players=[{...base,id:1,nickname:'Em Progresso',developmentHistory:[{day:60,overall:69}],rankedPerformance:{points:1000,winRate:50}},
-   {...base,id:2,nickname:'Sem Histórico',rankedPerformance:{points:2000,winRate:50}}];
+   {...base,id:2,country:'US',nickname:'Sem Histórico',rankedPerformance:{points:2000,winRate:50}}];
  const app=appHarness({getSoloQueue:async()=>({seasons:[],comparison:{from:113,to:120,climbers:[{id:1,mode:'MOBA',position:2,rise:1}]}}),loadMarketOverview:async()=>({targets:[],usage:[]}),listRankedWatch:async()=>({ids:[],history:[]})},[],'Players',{career:{id:'a',mode:'MOBA',day:120},players,contracts:[],organizations:{},view:'ranked'});
  app.render();await app.flush();app.control('Em ascensão').props.onChange({target:{checked:true}});app.render();
  assert.match(app.text(),/#2 ·\s*Em Progresso/);
  assert.doesNotMatch(app.text(),/Sem Histórico/);
+ app.control('País da ranked').props.onChange({target:{value:'BR'}});app.render();
+ assert.match(app.text(),/#2 ·\s*Em Progresso/);
+ assert.match(app.text(),/posição\s+no ranking mundial/);
 });
 
 test('filtros e ordenação da lista sobrevivem à volta e respeitam a carreira e a tela',()=>{
@@ -295,6 +298,7 @@ test('Central conta apenas decisões disponíveis no dia da carreira',async()=>{
  },[],'CareerDashboard',{career:{id:'a',mode:'MOBA',day:10},players:[],contracts:[],navigate:(screen:string)=>destinations.push(screen)});
  app.render();await app.flush();
  assert.match(app.text(),/3\s+decisões pendentes/);
+ assert.match(app.text(),/Vence uma proposta de patrocínio/);
  app.button('Negociações (').props.onClick();
  assert.deepEqual(destinations,['market:pending']);
 });

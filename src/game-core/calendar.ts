@@ -83,9 +83,8 @@ export function advanceCareerDay(run:Run,read:Read,all:All,careerId:string,expec
     if(!career)throw Error('Carreira não encontrada.');
     if(career.day!==expectedDay)throw Error('O calendário já foi atualizado. Confira a nova data.');
     const day=expectedDay+days;
-    beforePayroll?.(expectedDay,day);
-    let balance=Number(read('SELECT balance FROM careers WHERE id=?',[careerId])?.balance);
-    let paid=0;
+    let balance=Number(career.balance),paid=0;
+    const scheduled=new Map<number,Values[]>();
     const contracts=all(`SELECT c.* FROM web_contracts c WHERE career_id=? AND end_day>=? AND start_day<=?
       AND NOT EXISTS(SELECT 1 FROM web_contract_closures x WHERE x.career_id=c.career_id AND x.player_id=c.player_id AND x.start_day=c.start_day)`,[careerId,expectedDay,day]);
     for(const contract of contracts){
@@ -98,23 +97,40 @@ export function advanceCareerDay(run:Run,read:Read,all:All,careerId:string,expec
           [careerId,Number(contract.player_id),start,periodStart,due]).reduce((sum,row)=>sum+Number(row.amount),0);
         const amount=Math.max(0,salaryDue(all,careerId,contract,periodStart,due)-recorded);
         if(amount===0)continue;
-        run('INSERT INTO web_payroll(career_id,player_id,start_day,due_day,amount) VALUES(?,?,?,?,?)',
-          [careerId,Number(contract.player_id),start,due,amount]);
+        const batch=scheduled.get(due)??[];
+        batch.push([careerId,Number(contract.player_id),start,due,amount]);
+        scheduled.set(due,batch);
       }
     }
-    const unpaid=all('SELECT * FROM web_payroll WHERE career_id=? AND paid<amount ORDER BY due_day,player_id,start_day',[careerId]);
-    let outstanding=0;
-    for(const entry of unpaid){
-      const due=Number(entry.amount)-Number(entry.paid);
-      const payment=Math.min(balance,due);
-      if(payment>0){
-        run('UPDATE web_payroll SET paid=paid+? WHERE career_id=? AND player_id=? AND start_day=? AND due_day=?',
-          [payment,careerId,Number(entry.player_id),Number(entry.start_day),Number(entry.due_day)]);
-        recordCash(run,careerId,'salary:'+entry.player_id+':'+entry.start_day+':'+entry.due_day+':'+(Number(entry.paid)+payment),day,'salary',-payment,'Pagamento de salário do atleta '+entry.player_id+'; vencimento dia '+entry.due_day+'.');
+    // Stop at each payday. With arrears, retry daily so a later deposit can
+    // settle a debt only on the date when the money actually becomes available.
+    let outstanding=Number(read('SELECT COALESCE(SUM(amount-paid),0) total FROM web_payroll WHERE career_id=? AND paid<amount',[careerId])?.total??0);
+    let from=expectedDay;
+    for(let date=expectedDay+1;date<=day;date++){
+      const batch=scheduled.get(date);
+      if(!batch&&!outstanding&&date<day)continue;
+      beforePayroll?.(from,date);
+      from=date;
+      balance=Number(read('SELECT balance FROM careers WHERE id=?',[careerId])?.balance);
+      if(!batch&&!outstanding)continue;
+      for(const entry of batch??[]){
+        run('INSERT INTO web_payroll(career_id,player_id,start_day,due_day,amount) VALUES(?,?,?,?,?)',entry);
       }
-      balance-=payment;
-      paid+=payment;
-      outstanding+=due-payment;
+      const unpaid=all('SELECT * FROM web_payroll WHERE career_id=? AND due_day<=? AND paid<amount ORDER BY due_day,player_id,start_day',[careerId,date]);
+      outstanding=0;
+      for(const entry of unpaid){
+        const due=Number(entry.amount)-Number(entry.paid);
+        const payment=Math.min(balance,due);
+        if(payment>0){
+          run('UPDATE web_payroll SET paid=paid+? WHERE career_id=? AND player_id=? AND start_day=? AND due_day=?',
+            [payment,careerId,Number(entry.player_id),Number(entry.start_day),Number(entry.due_day)]);
+          recordCash(run,careerId,'salary:'+entry.player_id+':'+entry.start_day+':'+entry.due_day+':'+(Number(entry.paid)+payment),date,'salary',-payment,'Pagamento de salário do atleta '+entry.player_id+'; vencimento dia '+entry.due_day+'.');
+        }
+        balance-=payment;
+        paid+=payment;
+        outstanding+=due-payment;
+      }
+      run('UPDATE careers SET balance=? WHERE id=?',[balance,careerId]);
     }
     const expired=contracts.filter(contract=>Number(contract.end_day)<day);
     run('UPDATE web_contracts SET starter=0 WHERE career_id=? AND starter=1 AND end_day<?',[careerId,day]);

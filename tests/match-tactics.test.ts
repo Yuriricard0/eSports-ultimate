@@ -1,3 +1,5 @@
+import {samplePlayer} from '../src/game-core/moba-tracking.ts';
+import {roundPositions} from '../src/app/arena-projection.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {definitions,roles,type Mode} from '../src/game-core/attributes.ts';
@@ -102,5 +104,79 @@ test('CS2 usa afinidade real, registra todos os rounds e varia mapas sem repetir
        if(action.kind==='anchor'||action.kind==='utility')assert.ok(round.alive.includes(athlete.playerId));
      }
    }
+ }
+});
+
+test('todos os mapas FPS reproduzem dez trajetórias e vida coerente com o round',()=>{
+ for(const map of tacticalMaps){
+   const match=simulateMatch('FPS',7,[side('FPS','career',1),side('FPS','rival',100)],107,{mapId:map.id});
+   for(const frame of match.roundFrames!){
+     const start=roundPositions(map,frame,match.stats,0,0)!;
+     const mid=roundPositions(map,frame,match.stats,0,.5)!;
+     const end=roundPositions(map,frame,match.stats,frame.moments!.length-1,0)!;
+     assert.equal(start.length,10);
+     assert.equal(new Set(start.map(p=>p.stat.playerId)).size,10);
+     for(const actors of [start,mid,end])actors.forEach((a,i)=>{
+       for(const b of actors.slice(0,i))assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=24,map.id+' · marcadores sobrepostos');
+     });
+     start.forEach((p,i)=>{
+       assert.equal(p.hp,100);
+       assert.ok(p.x!==mid[i].x||p.y!==mid[i].y);
+       assert.equal(end[i].hp>0,frame.alive.includes(p.stat.playerId));
+       assert.ok(end[i].x>=0&&end[i].x<=640&&end[i].y>=0&&end[i].y<=400);
+     });
+     assert.equal(roundPositions(map,{...frame,tracks:undefined},match.stats,0,0),undefined);
+   }
+ }
+});
+
+test('FPS reproduz cada acerto, recuo e eliminação sem revelar o resultado antes do contato',()=>{
+ for(const map of tacticalMaps){
+   const teams:[MatchSide,MatchSide]=[side('FPS','home',1),side('FPS','away',100)];
+   const match=simulateMatch('FPS',1,teams,975,{mapId:map.id});
+   const kills=match.stats.map(()=>0);
+   for(const frame of match.roundFrames!){
+     const contact=frame.moments!.findIndex(m=>m.label==='Contato');
+     const hp=match.stats.map(()=>100);
+     const death=new Map<number,number>();
+     for(const [time,source,target,damage] of frame.hits!){
+       assert.notEqual(match.stats[source].team,match.stats[target].team);
+       assert.ok((death.get(source)??100)>=time);
+       assert.ok(damage>0&&hp[target]>=damage);
+       hp[target]-=damage;
+       if(!hp[target]){death.set(target,time);kills[source]++;}
+     }
+     assert.deepEqual(hp,frame.tracks!.map(t=>t[2]));
+     const snapshot=(fraction:number)=>roundPositions(map,frame,match.stats,contact,fraction)!;
+     const mid=snapshot(.5);
+     assert.ok(mid.some(p=>p.hp>0&&p.hp<100));
+     for(const [i,actor] of mid.entries()){
+       const damage=frame.hits!.filter(h=>h[0]<=50&&h[2]===i).reduce((sum,h)=>sum+h[3],0);
+       assert.equal(actor.hp,100-damage);
+     }
+     assert.deepEqual(snapshot(1).map(p=>p.hp),hp);
+     assert.deepEqual(snapshot(.5),mid);
+   }
+   assert.deepEqual(kills,match.stats.map(p=>p.kills));
+ }
+});
+
+test('MOBA aplica os acertos registrados no relógio da partida e preserva a recuperação na volta à base',()=>{
+ for(const seed of [3,7,43,96]){
+   const teams:[MatchSide,MatchSide]=[side('MOBA','home',1),side('MOBA','away',100)];
+   const match=simulateMatch('MOBA',1,teams,seed);
+   const hits=match.mobaHits!;
+   assert.ok(hits.every(([at,source,target,damage],i)=>damage>0&&(!i||at>=hits[i-1][0])&&match.stats[source].team!==match.stats[target].team));
+   match.mobaTracks!.forEach((track,i)=>{
+     const received=hits.filter(hit=>hit[2]===i);
+     assert.ok(track.samples.every((sample,j)=>!j||sample[0]>track.samples[j-1][0]));
+     for(const time of new Set(received.map(hit=>hit[0]))){
+       const before=samplePlayer(track,time-.01).hp;
+       const damage=received.filter(hit=>hit[0]===time).reduce((sum,hit)=>sum+hit[3],0);
+       assert.equal(samplePlayer(track,time).hp,before-damage);
+     }
+     assert.ok(track.samples.some(s=>s[3]>0&&s[3]<100));
+   });
+   assert.deepEqual(simulateMatch('MOBA',1,teams,seed).mobaHits,hits);
  }
 });

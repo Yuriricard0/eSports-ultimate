@@ -16,7 +16,7 @@ import {ReinforcementPreview,SigningPresentation} from './Reinforcement';
 
 const money=(cents:number)=>'$ '+(cents/100).toLocaleString('pt-BR',{maximumFractionDigits:2});
 const labels:Record<Negotiation['state'],string>={
-  accepted:'Aceita',counter:'Contraproposta',rejected:'Recusada',expired:'Expirada',cancelled:'Cancelada',signed:'Assinada',
+  waiting:'Em análise',accepted:'Aceita',counter:'Contraproposta',rejected:'Recusada',expired:'Expirada',cancelled:'Cancelada',signed:'Assinada',
 };
 const incomingLabels:Record<Approach['state'],string>={open:'Aguardando sua resposta',declined:'Recusada',signed:'Concluída',expired:'Expirada'};
 function deadline(expires:number,today:number,pending:boolean){
@@ -25,7 +25,7 @@ function deadline(expires:number,today:number,pending:boolean){
  if(!pending||left<0)return date;
  return date+(left===0?' · último dia para responder':' · '+left+' dia'+(left===1?'':'s')+' para responder');
 }
-const filters=['Todas','Recebidas','Enviadas','Aguardando resposta','Contrapropostas','Vencem em até 3 dias','Concluídas','Recusadas ou expiradas'] as const;
+const filters=['Todas','Recebidas','Enviadas','Em análise','Aguardando resposta','Contrapropostas','Vencem em até 3 dias','Concluídas','Recusadas ou expiradas'] as const;
 
 export function MarketNegotiations({career,players,contracts,payroll,region,registrations=[],draft,onClearDraft,onFinish,onUpdated,onSent,initialPending=false}:{
   career:Career;players:Player[];contracts:Contract[];registrations?:ReturnType<typeof registrationWindows>;payroll?:number;region?:MobaRegion|null;draft:Player|null;onClearDraft:()=>void;onFinish:(id:string)=>Promise<void>;
@@ -58,6 +58,7 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
   const matches=(direction:'Recebidas'|'Enviadas',pending:boolean,counter:boolean,expires:number,state:string)=>{
     switch(filter){
       case 'Recebidas':case 'Enviadas':return filter===direction;
+      case 'Em análise':return state==='waiting';
       case 'Aguardando resposta':return pending;
       case 'Contrapropostas':return counter;
       case 'Vencem em até 3 dias':return pending&&expires-career.day<=3;
@@ -120,7 +121,12 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
         setFilter('Enviadas');
         onSent();
         closeForm();
-      },'Proposta registrada. Confira a resposta nas negociações.')}/>}
+      },'Proposta enviada. A resposta chega em Mensagens após 1 a 3 dias da carreira.')}/>}
+    <div className="deal-summary">
+      <button aria-pressed={filter==='Em análise'} onClick={()=>setFilter('Em análise')}><strong>{negotiations.filter(n=>n.state==='waiting').length}</strong>Com os atletas</button>
+      <button aria-pressed={filter==='Aguardando resposta'} onClick={()=>setFilter('Aguardando resposta')}><strong>{negotiations.filter(open).length+incoming.filter(n=>n.state==='open'&&n.expires>=career.day).length}</strong>Aguardando sua decisão</button>
+      <button aria-pressed={filter==='Contrapropostas'} onClick={()=>setFilter('Contrapropostas')}><strong>{negotiations.filter(n=>n.state==='counter').length}</strong>Contrapropostas</button>
+    </div>
     <section className="panel">
       <div className="players-heading"><h2>Central de negociações</h2>
         <label>Mostrar <select aria-label="Filtrar negociações" value={filter} onChange={event=>setFilter(event.target.value as typeof filter)}>
@@ -144,15 +150,15 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
         const candidate=open(row)?players.find(player=>player.id===row.player_id):undefined;
         const offer={bonus,salary,days:row.days,transferFee:row.transfer_fee};
         return <details key={row.id}>
-          <summary>{nicknames.get(row.player_id)??'Atleta '+row.player_id} · Enviada · {labels[row.state]}</summary>
+          <summary>{nicknames.get(row.player_id)??'Atleta '+row.player_id} · Enviada · {labels[row.state]}{row.state==='waiting'&&row.reply_day?' · retorno em '+formatCareerDay(row.reply_day):''}</summary>
           <p>{row.reason}</p>
           <p>Luvas {money(bonus)} · Salário {money(salary)} a cada 30 dias · {row.days} dias</p>
           {row.squad_role&&<p>Papel prometido: {squadRoleNames[row.squad_role]}</p>}
           {!!row.estimated_fee&&<p>Valor estimado na proposta {money(row.estimated_fee)} · Preço solicitado {money(row.asking_fee??row.estimated_fee)}</p>}
-          {!!row.transfer_fee&&row.state!=='rejected'&&<p>{row.state==='signed'?'Valor efetivo':'Taxa a pagar na assinatura'} {money(row.transfer_fee)}</p>}
+          {!!row.transfer_fee&&row.state!=='rejected'&&row.state!=='cancelled'&&<p>{row.state==='waiting'?'Valor oferecido':row.state==='signed'?'Valor efetivo':'Taxa a pagar na assinatura'} {money(row.transfer_fee)}</p>}
           {(open(row)||row.state==='signed')&&<CostSummary offer={offer}/>}
           {candidate&&<ReinforcementPreview career={career} players={players} contracts={contracts} payroll={payroll} region={region} player={candidate} offer={offer}/>}
-          <p>Prazo {deadline(row.expires_day,career.day,open(row))}</p>
+          {row.state==='waiting'?<button disabled={busy} onClick={()=>void run(()=>cancelOffer(career.id,row.id),'Proposta retirada.')}>Retirar proposta</button>:row.state!=='cancelled'&&<p>{row.state==='rejected'?'Resposta':'Prazo'} {deadline(row.expires_day,career.day,open(row))}</p>}
           {open(row)&&<>
             <button className="primary" disabled={busy||career.day>row.expires_day} onClick={()=>void run(async()=>{
               await onFinish(row.id);

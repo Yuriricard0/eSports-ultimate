@@ -1,3 +1,6 @@
+import {AthleteMeta} from './MetaHub';
+import {metaRules} from '../persistence/repository';
+import type {Rulebook} from '../game-core/patches';
 import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useRef,useState} from 'react';
 import {PlayerPortrait} from './PlayerPortrait';
@@ -29,6 +32,12 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
  const [rankedHistory,setRankedHistory]=useState<RankedObservation[]>([]);
  const day=career?.day??1;
  const careerId=career?.id;
+ const [rules,setRules]=useState<Rulebook>();
+ useEffect(()=>{
+   let active=true;
+   if(careerId&&career?.mode===player.mode&&typeof metaRules==='function')metaRules(careerId).then(r=>{if(active)setRules(r);}).catch(()=>{if(active)setRules(undefined);});
+   return ()=>{active=false;};
+ },[careerId,day,player.mode,career?.mode]);
  useEffect(()=>{
    const key=careerId+':'+player.id+':'+day;
    if(!full||!careerId||rankedLoaded.current===key)return;
@@ -62,6 +71,7 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
    <p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p>
    <p><strong>Traços conhecidos</strong> · {knownPerks.map(perk=>perk.name).join(', ')||'Nenhum'}</p>
    <button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Voltar ao perfil rápido':'Ver perfil completo'}</button>
+   {!externalProspect&&rules?.patch.mode===player.mode&&rules&&<AthleteMeta player={player} rules={rules} day={day}/>}
    {full&&externalProspect&&<section><h3>Observações de scouting</h3><RankedHistory history={rankedHistory}/><p>A avaliação técnica individual fica disponível no tryout.</p></section>}
    {full&&!externalProspect&&<div className="full-player-data">
      <p>Potencial estimado {player.estimateLow??'—'}–{player.estimateHigh??'—'} · {prospect(age,player.estimateLow,player.estimateHigh,player.overall)}

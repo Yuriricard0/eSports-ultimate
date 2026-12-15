@@ -7,8 +7,8 @@ type Run=(sql:string,bind:Bind)=>void;
 type Read=(sql:string,bind:Bind)=>Record<string,unknown>|undefined;
 type Candidate=Pick<Player,'id'|'overall'|'mode'|'role'|'status'|'organization'|'personality'|'personalObjective'>&{team?:string|null};
 export type Offer={bonus:number;salary:number;days:number;transferFee?:number;squadRole?:SquadRole};
-export type NegotiationState='accepted'|'counter'|'rejected'|'expired'|'cancelled'|'signed';
-export type Negotiation={id:string;player_id:number;opened_day:number;expires_day:number;state:NegotiationState;
+export type NegotiationState='waiting'|'accepted'|'counter'|'rejected'|'expired'|'cancelled'|'signed';
+export type Negotiation={reply_day?:number;id:string;player_id:number;opened_day:number;expires_day:number;state:NegotiationState;
   bonus:number;salary:number;days:number;counter_bonus:number;counter_salary:number;reason:string;transfer_fee?:number;
   squad_role?:SquadRole|null;estimated_fee?:number|null;asking_fee?:number|null};
 
@@ -22,6 +22,14 @@ CREATE TABLE IF NOT EXISTS web_negotiations (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS web_one_open_offer ON web_negotiations(career_id,player_id)
  WHERE state IN ('accepted','counter');
+CREATE TABLE IF NOT EXISTS web_offer_delivery(
+ career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,
+ negotiation_id TEXT PRIMARY KEY REFERENCES web_negotiations(id) ON DELETE CASCADE,reply_day INTEGER NOT NULL,offered_fee INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS web_talent_chats(
+ career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,player_id INTEGER NOT NULL,
+ sent INTEGER NOT NULL,reply_day INTEGER NOT NULL,interested INTEGER NOT NULL,PRIMARY KEY(career_id,player_id)
+);
 CREATE TABLE IF NOT EXISTS web_transfer_quotes (
  career_id TEXT NOT NULL REFERENCES careers(id) ON DELETE CASCADE,
  negotiation_id TEXT PRIMARY KEY REFERENCES web_negotiations(id) ON DELETE CASCADE,
@@ -57,7 +65,7 @@ export function respondToOffer(player:Pick<Player,'overall'|'personality'|'perso
     counterBonus:Math.max(offer.bonus,minBonus),counterSalary:Math.max(offer.salary,minSalary)};
 }
 
-export function submitOffer(run:Run,read:Read,careerId:string,id:string,player:Candidate,offer:Offer,context?:{reputation:number;replyTo?:string;askingFee?:number}){
+export function submitOffer(run:Run,read:Read,careerId:string,id:string,player:Candidate,offer:Offer,context?:{reputation:number;replyTo?:string;askingFee?:number;viaInbox?:boolean}){
   if(player.status)throw Error('Atleta indisponível para negociação.');
   const offeredFee=offer.transferFee??0;
   if(!Number.isSafeInteger(offeredFee)||offeredFee<0||offeredFee>1000000000)throw Error('Confira o valor da transferência.');
@@ -81,18 +89,21 @@ export function submitOffer(run:Run,read:Read,careerId:string,id:string,player:C
     if(read('SELECT 1 FROM web_current_contracts WHERE career_id=? AND player_id=? AND end_day>=?',[careerId,player.id,day]))throw Error('Este atleta já tem contrato.');
     if(Number(career.balance)<offer.bonus+offer.salary+offeredFee)throw Error('Saldo insuficiente para a transferência, as luvas e o primeiro salário.');
     run("UPDATE web_negotiations SET state='expired' WHERE career_id=? AND expires_day<? AND state IN ('accepted','counter')",[careerId,day]);
+    if(read("SELECT 1 FROM web_offer_delivery d JOIN web_negotiations n ON n.id=d.negotiation_id WHERE d.career_id=? AND n.player_id=? AND n.state<>'cancelled' AND d.reply_day>?",[careerId,player.id,day]))throw Error('Aguarde a resposta do atleta antes de negociar novamente.');
     if(context?.replyTo){
       if(!read("SELECT 1 FROM web_negotiations WHERE career_id=? AND id=? AND player_id=? AND state='counter' AND expires_day>=?",[careerId,context.replyTo,player.id,day]))throw Error('A contraproposta não está mais disponível.');
       run("UPDATE web_negotiations SET state='cancelled' WHERE career_id=? AND id=?",[careerId,context.replyTo]);
     }
     if(read("SELECT 1 FROM web_negotiations WHERE career_id=? AND player_id=? AND state IN ('accepted','counter')",[careerId,player.id]))throw Error('Já existe negociação aberta com este atleta.');
+    const replyDay=context?.viaInbox?day+1+Number(!!player.organization)+Math.abs(player.id+day)%2:day;
     const validDays=answer.state==='rejected'?0:answer.state==='counter'?3:player.organization?7:5;
     run('INSERT INTO web_negotiations VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id,careerId,player.id,day,day+validDays,answer.state,offer.bonus,offer.salary,offer.days,answer.counterBonus,answer.counterSalary,answer.reason]);
+      [id,careerId,player.id,day,replyDay+validDays,answer.state,offer.bonus,offer.salary,offer.days,answer.counterBonus,answer.counterSalary,answer.reason]);
+    if(context?.viaInbox)run('INSERT INTO web_offer_delivery VALUES(?,?,?,?)',[careerId,id,replyDay,offeredFee]);
     run('INSERT INTO web_transfer_quotes VALUES(?,?,?,?,?)',[careerId,id,player.organization??'',player.team??'',fee]);
     run("INSERT INTO web_negotiation_terms VALUES(?,?,NULLIF(?,''),?,?)",[careerId,id,offer.squadRole??'',estimatedFee,requiredFee]);
     run('COMMIT',[]);
-    return answer.state;
+    return context?.viaInbox?'waiting':answer.state;
   }catch(error){
     run('ROLLBACK',[]);
     throw error;
@@ -103,6 +114,7 @@ export function confirmOffer(run:Run,read:Read,careerId:string,id:string,player:
   const row=read('SELECT * FROM web_negotiations WHERE career_id=? AND id=? AND player_id=?',[careerId,id,player.id]);
   const day=Number(read('SELECT day FROM careers WHERE id=?',[careerId])?.day);
   if(!row)throw Error('Proposta não encontrada.');
+  if(read('SELECT 1 FROM web_offer_delivery WHERE career_id=? AND negotiation_id=? AND reply_day>?',[careerId,id,day]))throw Error('Aguarde a resposta do atleta.');
   if(row.state==='expired'||day>Number(row.expires_day))throw Error('A proposta expirou.');
   if(row.state!=='accepted'&&row.state!=='counter')throw Error('A proposta não pode ser fechada.');
   const quote=read('SELECT * FROM web_transfer_quotes WHERE career_id=? AND negotiation_id=?',[careerId,id]);

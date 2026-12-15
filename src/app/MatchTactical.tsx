@@ -1,3 +1,8 @@
+import type {Rulebook} from '../game-core/patches';
+import {extraMaps} from '../game-core/patches';
+import {mastery,individualPool,adaptation} from '../game-core/competitive-meta';
+import {MapThumb} from './MetaHub';
+import {roundPositions,separateMarkers} from './arena-projection';
 import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import './broadcast.css';
@@ -14,31 +19,76 @@ import {formatCareerDay} from '../game-core/calendar';
 export function strategyLabel(mode:Mode,strategy:Strategy){
  return (strategyNames[mode] as Partial<Record<Strategy,string>>)[strategy]??'Equilibrada';
 }
-export function MatchPreparation({mode,opponent,ownLineup=[],matches,strategy,onStrategy,mapId,onMap,asOfDay}:{
+export function MatchPreparation({rules,ban,onBan,veto,onVeto,mode,opponent,lineup,ownLineup=[],matches,strategy,onStrategy,mapId,onMap,asOfDay}:{
+ rules?:Rulebook;ban?:string;onBan?:(key:string)=>void;veto?:string;onVeto?:(key:string)=>void;
  mode:Mode;opponent:string;lineup:MatchStarter[];ownLineup?:MatchStarter[];matches:MatchResult[];strategy:Strategy;onStrategy:(strategy:Strategy)=>void;mapId?:string;onMap?:(id:string)=>void;asOfDay:number;
 }){
  const history=useMemo(()=>opponentHistory(matches,opponent,mode,asOfDay),[matches,opponent,mode,asOfDay]);
- const map=mode==='FPS'?tacticalMaps.find(row=>row.id===mapId):undefined;
+ const rotation=mode==='FPS'&&rules?rules.maps:tacticalMaps;
+ const map=mode==='FPS'?rotation.find(row=>row.id===mapId):undefined;
  const own={id:'career',name:'',code:'',logo:'',lineup:ownLineup};
  const full=ownLineup.length===5;
  const suggestion=full?preferredStrategy(own,mode,map):undefined;
  const fit=full?strategyFit(own,mode,strategy):0;
  const period=(first:number,last:number)=>first===last?formatCareerDay(first):formatCareerDay(first)+' a '+formatCareerDay(last);
  const point=(value:number)=>value.toLocaleString('pt-BR',{maximumFractionDigits:2,signDisplay:'exceptZero'});
+ const compare=rules&&full&&lineup.length===5;
+ const average=(slots:MatchStarter[],id:string)=>Math.round(slots.reduce((sum,s)=>sum+mastery(s.player,id),0)/slots.length);
  return <section className="match-preparation">
+   {rules&&<p><strong>{rules.patch.version}</strong> · {rules.patch.kind} · {formatCareerDay(rules.patch.day)} · {mode==='FPS'?rotation.map(m=>m.name).join(' / '):'Escolhas automáticas conforme domínio, prioridade de treino e composição.'}</p>}
    <div className="world-filters">
      <label>Estratégia<select value={strategy} onChange={event=>onStrategy(event.target.value as Strategy)}>
        {Object.entries(strategyNames[mode]).map(([id,name])=><option key={id} value={id}>{name}</option>)}
      </select></label>
+     {mode==='MOBA'&&rules&&onBan&&<label>Ban prioritário<select value={ban} onChange={e=>onBan(e.target.value)}>
+       <option value="">Automático · maior ameaça</option>
+       {rules.catalog.map(c=>{
+         const rival=lineup.find(s=>s.role===c.role)?.player;
+         return <option key={c.id} value={c.id}>{c.name} · {roleNames[c.role]}{rival?' · '+rival.nickname+' '+mastery(rival,c.id):''}</option>;
+       })}
+     </select></label>}
+     {mode==='FPS'&&onVeto&&<label>Veto de mapa<select value={veto} onChange={e=>onVeto(e.target.value)}>
+       <option value="">Automático</option>{rotation.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+     </select></label>}
    </div>
+   {compare&&rules&&<details className="meta-duel" open>
+     <summary>{mode==='MOBA'?'Especialidades por função':'Domínio por mapa'} · {rules.patch.version}</summary>
+     {mode==='MOBA'?<>
+       <p>Compare as duas melhores opções por atleta. O ban selecionado aparece riscado. O draft também considera a composição e o adversário.</p>
+       <div className="meta-comparison">{ownLineup.map(slot=>{
+         const rival=lineup.find(s=>s.role===slot.role);
+         return <article key={slot.role}><small>{roleNames[slot.role]}</small>
+           {[slot,rival].map((s,i)=>s&&<div key={s.player.id}>
+             <strong>{i?'Rival':'Seu time'} · {s.player.nickname}</strong>
+             <small>Adaptação {adaptation(s.player,rules.patch,asOfDay)}%</small>
+             {individualPool(s.player,rules).slice(0,2).map(c=>{
+               const buff=rules.patch.boost[c.id]??0;
+               const label=c.name+' · '+c.skill+(buff?' ('+point(buff)+')':'');
+               return <span key={c.id}>{ban===c.id?<del>{label}</del>:label}</span>;
+             })}
+           </div>)}
+         </article>;
+       })}</div>
+     </>:<>
+       <p>Média de domínio dos titulares em cada mapa. A vantagem técnica também depende da estratégia.</p>
+       <div className="meta-comparison">{rotation.map(m=>{
+         const ours=average(ownLineup,m.id),theirs=average(lineup,m.id);
+         return <article key={m.id}><strong>{m.name}</strong>
+           <span>Seu time · {ours}</span><meter min={0} max={100} value={ours} aria-label={m.name+' · seu time'}/>
+           <span>Rival · {theirs}</span><meter min={0} max={100} value={theirs} aria-label={m.name+' · rival'}/>
+           <small data-edge={Math.sign(ours-theirs)}>{m.id===veto?'Veto selecionado':ours===theirs?'Equilíbrio':'Diferença '+point(ours-theirs)}</small>
+         </article>;
+       })}</div>
+     </>}
+   </details>}
    {mode==='FPS'&&onMap&&<div className="arena-picker" role="group" aria-label="Mapa">
      <button type="button" aria-pressed={!mapId} onClick={()=>onMap('')}>
        <svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.5">
          <path d="M3 8h4c7 0 10 16 17 16h5m-5-5 5 5-5 5M3 24h4q3 0 6-4m6-8q3-4 5-4h5m-5-5 5 5-5 5"/>
        </svg><span>Automática</span>
      </button>
-     {tacticalMaps.map(row=><button key={row.id} type="button" aria-pressed={mapId===row.id} onClick={()=>onMap(row.id)}>
-       <img src={import.meta.env.BASE_URL+'arenas/atlas/'+row.id+'.webp'} loading="lazy" alt=""/>
+     {rotation.map(row=><button key={row.id} type="button" aria-pressed={mapId===row.id} onClick={()=>onMap(row.id)}>
+       {extraMaps.some(m=>m.id===row.id)?<MapThumb map={row}/>:<img src={import.meta.env.BASE_URL+'arenas/atlas/'+row.id+'.webp'} loading="lazy" alt=""/>}
        <span>{row.name}</span>
      </button>)}
    </div>}
@@ -103,27 +153,45 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  const moba=frame?.frame,fps=mobaReplay?undefined:frames[index];
  const momentIndex=selectedMoment&&selectedMoment.round===fps?.round?selectedMoment.index:0;
  const moment=fps?.moments?.[momentIndex];
- const alive=moment?.alive??fps?.alive;
+ const contact=moment?.label==='Contato'&&!!fps?.hits;
+ const interval=contact?3000:fps?.hits&&momentIndex===0?1850:1100;
  const map=result.mapSnapshot??tacticalMaps.find(item=>item.id===result.mapId);
  const at=frame?.at??fps?.round;
  const tracked=Boolean(mobaReplay&&result.mobaTracks?.length);
  const clock=(at??0)*60+elapsed;
  const nextMinute=playback.timeline[index+1]?.at;
+ const interpolate=!light&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ const movingRound=!!fps?.tracks&&!!map&&(interpolate||contact);
  const positions=useMemo(()=>{
+   if(fps&&map)return roundPositions(map,fps,result.stats,momentIndex,interpolate||contact?elapsed/interval:0,interpolate);
    if(!tracked)return undefined;
-   const interpolate=!light&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-   return result.mobaTracks!.map(track=>{
+   const actors=result.mobaTracks!.map(track=>{
      const stat=result.stats.find(item=>item.playerId===track.playerId)!;
      return {...samplePlayer(track,clock,interpolate),stat};
    });
- },[tracked,result,clock,light]);
+   return result.mobaHits?separateMarkers(actors,58):actors;
+ },[tracked,result,clock,interpolate,fps,map,momentIndex,elapsed,interval,contact]);
+ const alive=positions?positions.filter(p=>p.hp>0).map(p=>p.stat.playerId):moment?.alive??fps?.alive;
  const currentEvents=at===undefined?[]:playback.byTime.get(at)??[];
  const currentActions=result.roleActions?.filter(action=>action.at===at)??[];
  const roundComplete=Boolean(fps&&(!moment||momentIndex===fps.moments!.length-1));
  const playedRounds=frames.slice(0,index+Number(roundComplete));
- const boardScore=moment?.score??(fps?currentEvents.find(event=>event.kind==='round')?.score??
+ const liveScore=useMemo(()=>{
+   if(!result.mobaHits||!result.mobaTracks)return;
+   const kills=[0,0];
+   for(const [i,track] of result.mobaTracks.entries()){
+     for(const [time,,,hp] of track.samples){
+       if(time>clock)break;
+       if(!hp)kills[1-result.stats[i].team]++;
+     }
+   }
+   return kills;
+ },[result,clock]);
+ const boardScore=liveScore??moment?.score??(fps?currentEvents.find(event=>event.kind==='round')?.score??
    [0,1].map(side=>playedRounds.filter(item=>item.winner===side).length):currentEvents.at(-1)?.score??(tracked?[0,0]:undefined));
  const playNext=Boolean(fps?.moments?.[momentIndex+1]);
+ const detailed=!!result.mobaHits;
+ const tick=tracked?(detailed?40:80):movingRound&&playNext?40:interval/speed;
  const finished=count===0||(index===count-1&&!playNext);
  useEffect(()=>{
    if(finished&&onFinished&&notified.current!==result){
@@ -135,22 +203,34 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
    if(!playing||finished)return;
    const timer=setTimeout(()=>{
      if(tracked&&at!==undefined&&nextMinute!==undefined){
-       const next=elapsed+2*speed;
+       // Give the closing exchange time to play out even between distant MOBA markers.
+       const fighting=detailed&&playback.timeline[index+1]?.frame?.objective===undefined&&nextMinute*60-clock<=44;
+       const next=elapsed+(fighting?0.5:tick/40)*speed;
        if(next<(nextMinute-at)*60){setElapsed(next);return;}
        setElapsed(0);
      }
+     if(movingRound&&playNext&&elapsed+40*speed<interval){setElapsed(elapsed+40*speed);return;}
+     if(fps)setElapsed(0);
      if(fps&&playNext)setSelectedMoment({round:fps.round,index:momentIndex+1});
      else{setSelectedMoment(null);setStep(index+1);}
-   },tracked?80:1100/speed);
+   },tick);
    return()=>clearTimeout(timer);
- },[playing,finished,index,fps,playNext,momentIndex,speed,tracked,at,nextMinute,elapsed]);
+ },[playing,finished,index,fps,playNext,momentIndex,speed,tracked,at,nextMinute,elapsed,movingRound,interval,tick,detailed,playback,clock]);
  if(!count)return <p className="broadcast-empty" role="status">Visão tática disponível em partidas com marcos registrados.</p>;
 
  const caption=fps?'Round '+fps.round+' · Ponto '+(fps.site===0?'A':'B'):
-   (tracked?Math.floor(clock/60)+':'+String(clock%60).padStart(2,'0'):at+' min')+(moba&&!elapsed?' · '+laneNames[moba.lane]:'');
+   (tracked?Math.floor(clock/60)+':'+String(Math.floor(clock%60)).padStart(2,'0'):at+' min')+(moba&&!elapsed?' · '+laneNames[moba.lane]:'');
  const stage=tracked&&frame?.closing!=='victory'?phaseLabels[mobaPhaseAt(clock/60)]:moba?phaseLabels[moba.phase]:frame?.closing==='victory'?'Fim de jogo':frame?.closing==='comeback'?'Virada':tracked?'Saída da base':moment?.label??'Resultado da rodada';
- const eventTitle=moba?.objective?'Objetivo conquistado · '+objectiveNames[moba.objective]:moba?'Confronto na zona':stage;
- const eventTeam=moba?.team??(roundComplete?fps?.winner:undefined);
+ const hitTime=contact?elapsed/interval*100:clock;
+ const log=contact?fps?.hits:result.mobaHits;
+ let recentHit;
+ if(log)for(let i=log.length-1;i>=0;i--){
+   if(log[i][0]>hitTime)continue;
+   if(hitTime-log[i][0]<(contact?16:8))recentHit=log[i];
+   break;
+ }
+ const eventTitle=recentHit?'Dano recebido':moba?.objective?'Objetivo conquistado · '+objectiveNames[moba.objective]:moba?'Confronto na zona':stage;
+ const eventTeam=recentHit?result.stats[recentHit[2]].team:moba?.team??(roundComplete?fps?.winner:undefined);
  const completedObjectives=playback.timeline.slice(0,index+1).flatMap(item=>item.frame?.objective?[item.frame]:[]);
  const move=(next:number,showResult=false,substep=0)=>{
    const target=frames[next];
@@ -187,7 +267,7 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
  );
  return <section className="tactical-board broadcast" aria-label="Transmissão tática 2D" data-light={light} data-discipline={result.mode}>
    <div className="broadcast-heading">
-     <div><span className="broadcast-kicker">{modalityLabel(result.mode)}</span>
+     <div><span className="broadcast-kicker">{modalityLabel(result.mode)} {result.meta?.patch.version}</span>
        <h3>{arenaName}</h3>
      </div>
      {controls}
@@ -216,21 +296,22 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
        </div>}
        <figcaption><strong>{caption}</strong>{moba?.objective&&!elapsed?' · Objetivo: '+objectiveNames[moba.objective]:''}
          {fps?' · Bomba '+(moment?.bomb??fps.bomb):''}
-         <small>{tracked?'Vida e posições registradas pelo motor.':mobaReplay?'Destaques por zona registrada.':'Local das eliminações indisponível.'}</small>
+         <small>{tracked?'Vida e posições registradas pelo motor.':mobaReplay?'Destaques por zona registrada.':positions?'Trajetórias e vida simuladas por round.':'Local das eliminações indisponível.'}</small>
        </figcaption>
      </figure>
      {result.teams.map((team,side)=><section key={team.id} className={'tactical-side side-'+side} aria-label={'Jogadores de '+team.name}>
        <h4>{fps?(side===fps.attack?'Ataque':'Defesa'):(team.code||team.name)}
-         {alive&&<span>{playback.rosters[side].filter(stat=>alive.includes(stat.playerId)).length} vivos</span>}
+         {fps?.purchases&&<small>{fps.purchases[side].kit} · {fps.purchases[side].start} cr</small>}
+         {alive&&<span>{playback.rosters[side].filter(stat=>alive.includes(stat.playerId)).length} de {playback.rosters[side].length} em jogo</span>}
        </h4>
        <ul>{playback.rosters[side].map(stat=>{
          const eliminated=Boolean(alive&&!alive.includes(stat.playerId));
          return <li key={stat.playerId} data-eliminated={eliminated}>
            {stat.portraitIndex!==undefined&&<PlayerPortrait index={stat.portraitIndex}/>}
            <div><strong>{stat.nickname}</strong><span className="broadcast-player-meta">
-             <small>{roleNames[stat.role]??stat.role}</small>
-             {positions&&<span>{positions.find(p=>p.stat.playerId===stat.playerId)?.hp}% de vida</span>}
-             {alive&&<span className="broadcast-player-state">{eliminated?'Eliminado':'Vivo'}</span>}
+             <small>{result.meta?.picks.find(p=>p.playerId===stat.playerId)?.champion.name??roleNames[stat.role]??stat.role}</small>
+             {positions&&!eliminated&&<span>{positions.find(p=>p.stat.playerId===stat.playerId)?.hp}% de vida</span>}
+             {alive&&(!positions||eliminated)&&<span className="broadcast-player-state">{eliminated?(tracked&&frame?.closing!=='victory'?'Aguardando retorno':'Eliminado'):'Vivo'}</span>}
            </span></div>
          </li>;
        })}</ul>
@@ -262,7 +343,7 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
    <div className="broadcast-notes">
      <section className="broadcast-event" aria-label="Acontecimentos do marco" data-team={eventTeam}>
        <h4>{eventTitle}{eventTeam!==undefined&&<span>{result.teams[eventTeam].code||result.teams[eventTeam].name}</span>}</h4>
-       {moment&&moment.text?<p>{moment.text}</p>:!moment&&currentEvents.length?<ul>{currentEvents.map((event,i)=><li key={i}>{event.text}</li>)}</ul>:<p>Sem acontecimentos adicionais neste marco.</p>}
+       {recentHit?<p>{result.stats[recentHit[1]].nickname} causou <strong>{recentHit[3]} de dano</strong> a {result.stats[recentHit[2]].nickname}.</p>:moment&&moment.text?<p>{moment.text}</p>:!moment&&currentEvents.length?<ul>{currentEvents.map((event,i)=><li key={i}>{event.text}</li>)}</ul>:<p>Sem acontecimentos adicionais neste marco.</p>}
        {roundComplete&&fps&&<p className="broadcast-round-result">Vitória no round · {result.teams[fps.winner].name}</p>}
        {fps?.utility!=null&&<p className="broadcast-utility">Utilitário registrado · {result.teams[fps.utility].name}</p>}
        {!!currentActions.length&&(!moment||roundComplete)&&<details><summary>Ações dos atletas neste marco</summary><ul>{currentActions.map((action,i)=><li key={i}>
@@ -274,8 +355,8 @@ export function TacticalBoard({result,autoPlay=false,onFinished}:{result:MatchRe
 
        <label>Marco da partida <input type="range" min={1} max={count} value={index+1} aria-valuetext={(index+1)+' de '+count+' · '+caption}
          onChange={event=>move(Number(event.target.value)-1)}/></label>
-       {!!fps?.moments?.length&&<ChoiceGroup label="Momentos do round" options={fps.moments.map((row,i)=>({value:i,label:row.label}))} value={momentIndex}
-         onChange={i=>{setPlaying(false);setSelectedMoment({round:fps.round,index:i});}}/>}
+       {!!fps?.moments?.length&&<ChoiceGroup label="Momentos do round" options={fps.moments.slice(0,autoPlay?momentIndex+1:undefined).map((row,i)=>({value:i,label:row.label}))} value={momentIndex}
+         onChange={i=>{setPlaying(false);setElapsed(0);setSelectedMoment({round:fps.round,index:i});}}/>}
        <div className="broadcast-actions">
          <ChoiceGroup label="Velocidade do replay" options={speeds} value={speed} onChange={setSpeed}/>
          <button aria-pressed={light} onClick={()=>{
