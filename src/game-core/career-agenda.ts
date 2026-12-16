@@ -69,16 +69,19 @@ export function competitionCalendar(career:Pick<Career,'day'>,season:Season|unde
 }
 
 type SponsorOffer={state:string;accepted_day:number;duration:number;expires_day:number;min_reputation:number};
-export function sponsorDeadline(sponsors:SponsorOffer[],day:number,reputation:number){
+export function availableSponsors<T extends SponsorOffer>(sponsors:T[],day:number,reputation:number){
  const occupied=sponsors.filter(s=>s.state==='accepted'&&s.accepted_day+s.duration-1>=day);
- if(occupied.length>=2)return;
- const pending=sponsors.filter(s=>s.state==='pending'&&s.expires_day>=day&&s.min_reputation<=reputation);
+ if(occupied.length>=2)return [];
+ return sponsors.filter(s=>s.state==='pending'&&s.expires_day>=day&&s.min_reputation<=reputation);
+}
+export function sponsorDeadline(sponsors:SponsorOffer[],day:number,reputation:number){
+ const pending=availableSponsors(sponsors,day,reputation);
  if(!pending.length)return;
  const deadline=Math.min(...pending.map(s=>s.expires_day));
  return {deadline,count:pending.filter(s=>s.expires_day===deadline).length,total:pending.length};
 }
 
-export type TalentAgenda={sponsorship?:ReturnType<typeof sponsorDeadline>;trials:{player_id:number;end_day:number}[];observations:number;
+export type TalentAgenda={fanGoal?:{season:number;expectation:import('./news-social.ts').FanExpectation};sponsorship?:ReturnType<typeof sponsorDeadline>;trials:{player_id:number;end_day:number}[];observations:number;
  offers?:{id:string;player_id:number;expires_day:number;state:'accepted'|'counter'}[]};
 export function organizationSchedule(career:Career,seasons:Season[],matches:StoredMatch[],contracts:Contract[],
  players:{id:number;nickname:string;mode:string}[],training:{mode:Mode;day:number;kind:Activity}[],

@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
 import type {SaleOption} from '../game-core/market';
@@ -11,6 +11,8 @@ const money=(value:number)=>'$ '+(value/100).toLocaleString('pt-BR');
 export function RosterContracts({career,player,contract,action,onClose,onUpdated,suggestedSalary,onRenewed}:{
  career:Career;player:Player;contract:Contract;action:'renew'|'sell'|'release';onClose:()=>void;onUpdated:(career:Career)=>Promise<void>;suggestedSalary?:number;onRenewed?:(player:Player)=>void;
 }){
+ const panel=useRef<HTMLElement>(null);
+ useEffect(()=>{panel.current?.scrollIntoView({block:'nearest'});},[]);
  const [salary,setSalary]=useState(String(Math.max(contract.salary,suggestedSalary??0)/100));
  const [squadRole,setSquadRole]=useState<SquadRole>(contract.squad_role??(contract.academy?'prospect':contract.starter?'starter':'reserve'));
  const [days,setDays]=useState(365);
@@ -28,7 +30,7 @@ export function RosterContracts({career,player,contract,action,onClose,onUpdated
    catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
    finally{setBusy(false);}
  };
- return <section className="panel" aria-label="Gerenciar contrato">
+ return <section ref={panel} className="panel" aria-label="Gerenciar contrato">
    <div className="players-heading"><h2>{action==='renew'?'Renovar contrato':action==='sell'?'Propostas de compra':'Dispensar jogador'} · {player.nickname}</h2>
      <button disabled={busy} onClick={onClose}>{action==='sell'?'Fechar':'Cancelar'}</button></div>
    {error&&<p role="alert">{error}</p>}

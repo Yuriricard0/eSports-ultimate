@@ -12,13 +12,17 @@ import {CompetitionEdition,EventMark,eventStatus} from './CompetitionEdition';
 import {useViewPreference} from './view-preferences';
 
 const sections=['Todas','Em andamento','Em breve','Minha organização','Internacionais','Favoritas','Resultados'] as const;
-export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonStarted,onNavigate,onPlayer,initialEditionId='',initialSeason=0}:{career:Career;onNavigate?:(screen:'calendar'|'roster'|'finances'|'training')=>void;onPlayer?:(id:number)=>void;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string)=>void;onSeasonStarted?:()=>Promise<void>;initialEditionId?:string;initialSeason?:number}){
+function focusEntry(node:HTMLElement|null){node?.scrollIntoView({block:'center'});}
+
+export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonStarted,onNavigate,onPlayer,initialEditionId='',initialSeason=0,destination}:{destination?:string;career:Career;onNavigate?:(screen:'calendar'|'roster'|'finances'|'training')=>void;onPlayer?:(id:number)=>void;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string)=>void;onSeasonStarted?:()=>Promise<void>;initialEditionId?:string;initialSeason?:number}){
  const [state,setState]=useState<CompetitionState|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
- const [initialTab,setInitialTab]=useState<'Regulamento'|'Agenda'>();
- const [review,setReview]=useState('');
+ const entryId=destination==='competition-entry'?initialEditionId:'';
+ const [initialTab,setInitialTab]=useState<'Regulamento'|'Agenda'|'Tabela'|undefined>(
+   destination==='competition-rules'?'Regulamento':destination==='competition-table'?'Tabela':destination==='competition-agenda'?'Agenda':undefined);
+ const [review,setReview]=useState(entryId);
  const prefix=career.id+':competitions:';
  const [year,setYear]=useViewPreference(prefix+'season',initialSeason);
- const [selected,setEdition]=useViewPreference(prefix+'edition',initialEditionId);
+ const [selected,setEdition]=useViewPreference(prefix+'edition',entryId?'':initialEditionId);
  const [section,setSection]=useViewPreference<typeof sections[number]>(prefix+'section','Todas');
  const [mode,setMode]=useViewPreference(prefix+'mode',''),[region,setRegion]=useViewPreference(prefix+'region','');
  const [favorites,setFavorites]=useState<string[]>(()=>{
@@ -30,7 +34,12 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
  const awardPageSize=20;
  const awardPages=Math.max(1,Math.ceil((state?.awards.length??0)/awardPageSize));
  const activeAwardPage=Math.min(awardPage,awardPages-1);
- useEffect(()=>{if(initialEditionId)setEdition(initialEditionId);},[initialEditionId]);
+ useEffect(()=>{
+   if(initialEditionId){
+     setEdition(entryId?'':initialEditionId);
+     if(initialSeason)setYear(initialSeason);
+   }
+ },[initialEditionId,initialSeason,entryId]);
  useEffect(()=>{let active=true;listCompetitions(career.id).then(data=>{if(active)setState(data);}).catch(reason=>{if(active)setError(String(reason));});return()=>{active=false;};},[career]);
  useEffect(()=>{
    if(!state?.seasons[0]?.editions.some(e=>e.entryWindow))return;
@@ -119,7 +128,7 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
          const trips=tripEstimates(career,event,event.startDay);
          const enrolled=event.participants.some(team=>team.id==='career');
          const open=career.day>=window.opens&&career.day<=window.closes;
-         return [<article key={event.id} className="panel">
+         return [<article key={event.id} className="panel" ref={entryId===event.id?focusEntry:undefined}>
            <h3>{competitionLabel(event.name)}</h3>
            <p>{event.prestige} · {money(event.prize)} para o campeão</p>
            <p>Torneio de {formatCareerDay(event.startDay)} a {formatCareerDay(event.endDay)}.</p>

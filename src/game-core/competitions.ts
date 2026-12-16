@@ -352,6 +352,7 @@ export function competitiveFpsRanking(previous?:Season){
    .sort((a,b)=>b.points-a.points||a.organization.localeCompare(b.organization));
 }
 
+export const leaguePlayoffPlaces=4;
 export function standings(edition:Competition):Standing[]{
  const rows=edition.participants.map(p=>({team:p.id,played:0,wins:0,losses:0,difference:0}));
  const results=edition.fixtures.filter(g=>g.phase==='regular'&&g.result);
@@ -450,7 +451,7 @@ export function progressBracket(edition:Competition){
  for(let index=0;index<2;index++){
    const previous=games.filter(g=>g.phase===phases[index]);
    if(!previous.length||previous.some(g=>!g.result)||games.some(g=>g.phase===phases[index+1]))continue;
-   const ids=phases[index]==='regular'?standings(edition).slice(0,4).map(r=>r.team):previous.map(g=>g.result!.winner);
+   const ids=phases[index]==='regular'?standings(edition).slice(0,leaguePlayoffPlaces).map(r=>r.team):previous.map(g=>g.result!.winner);
    const next=phases[index+1],pairs=next==='final'?[[ids[0],ids[1]]]:phases[index]==='regular'?[[ids[0],ids[3]],[ids[1],ids[2]]]:[[ids[0],ids[1]],[ids[2],ids[3]]];
    const day=Math.max(...previous.map(g=>g.day))+7;
    pairs.forEach(([home,away],pair)=>games.push({id:edition.id+':'+next+':'+pair,competitionId:edition.id,season:edition.season,home,away,day,phase:next,round:index+2,bestOf:next==='final'?edition.finalBestOf:3,status:'scheduled',result:null}));

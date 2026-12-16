@@ -27,9 +27,13 @@ function deadline(expires:number,today:number,pending:boolean){
 }
 const filters=['Todas','Recebidas','Enviadas','Em análise','Aguardando resposta','Contrapropostas','Vencem em até 3 dias','Concluídas','Recusadas ou expiradas'] as const;
 
-export function MarketNegotiations({career,players,contracts,payroll,region,registrations=[],draft,onClearDraft,onFinish,onUpdated,onSent,initialPending=false}:{
+function focusRow(node:HTMLDetailsElement|null){
+  if(node){node.open=true;node.scrollIntoView({block:'nearest'});}
+}
+
+export function MarketNegotiations({career,players,contracts,payroll,region,registrations=[],draft,onClearDraft,onFinish,onUpdated,onSent,initialPending=false,focusDeal}:{
   career:Career;players:Player[];contracts:Contract[];registrations?:ReturnType<typeof registrationWindows>;payroll?:number;region?:MobaRegion|null;draft:Player|null;onClearDraft:()=>void;onFinish:(id:string)=>Promise<void>;
-  onUpdated:(career:Career)=>Promise<void>;onSent:()=>void;initialPending?:boolean;
+  onUpdated:(career:Career)=>Promise<void>;onSent:()=>void;initialPending?:boolean;focusDeal?:string;
 }){
   const [negotiations,setNegotiations]=useState<Negotiation[]>([]);
   const [incoming,setIncoming]=useState<Approach[]>([]);
@@ -101,7 +105,7 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
       }}/>}
     {!!renewals.length&&<section className="panel market-offers">
       <h2>Pedidos de renovação</h2>
-      {renewals.map(row=><details key={row.player_id+':'+row.start_day+':'+row.day}>
+      {renewals.map(row=><details key={row.player_id+':'+row.start_day+':'+row.day} ref={focusDeal==='renew:'+row.player_id?focusRow:undefined}>
         <summary>{nicknames.get(row.player_id)??'Atleta '+row.player_id} · {formatCareerDay(row.day)}</summary>
         <p>Evoluiu {row.gain.toLocaleString('pt-BR')} pontos de Overall e disputou {row.played} de {row.available} séries oficiais avaliadas.</p>
         <p>Salário de referência {money(row.suggested_salary)} a cada 30 dias.</p>
@@ -127,7 +131,7 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
         </select></label></div>
       {!rows.length&&!received.length&&<p className="muted">Nenhuma negociação neste filtro.</p>}
       <div className="market-offers">
-      {received.map(row=><details key={row.team+':'+row.playerId+':'+row.day}>
+      {received.map(row=><details key={row.team+':'+row.playerId+':'+row.day} ref={focusDeal==='incoming:'+row.day+':'+row.organization+':'+row.playerId?focusRow:undefined}>
         <summary>{nicknames.get(row.playerId)??'Atleta '+row.playerId} · Recebida · {incomingLabels[row.state]}</summary>
         <p>{row.name} · {row.state==='signed'?'Valor efetivo':'Preço oferecido'} {money(row.fee)}</p>
         <p>Prazo {deadline(row.expires,career.day,row.state==='open')}</p>
@@ -142,7 +146,7 @@ export function MarketNegotiations({career,players,contracts,payroll,region,regi
         const salary=counterTerms?row.counter_salary:row.salary;
         const candidate=open(row)?players.find(player=>player.id===row.player_id):undefined;
         const offer={bonus,salary,days:row.days,transferFee:row.transfer_fee};
-        return <details key={row.id}>
+        return <details key={row.id} ref={focusDeal==='offer:'+row.id?focusRow:undefined}>
           <summary>{nicknames.get(row.player_id)??'Atleta '+row.player_id} · Enviada · {labels[row.state]}{row.state==='waiting'&&row.reply_day?' · retorno em '+formatCareerDay(row.reply_day):''}</summary>
           <p>{row.reason}</p>
           <p>Luvas {money(bonus)} · Salário {money(salary)} a cada 30 dias · {row.days} dias</p>

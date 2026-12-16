@@ -189,6 +189,7 @@ export type TravelState={options:Trip[];bookings:(TravelRecord&{scheduled:boolea
 export const getTravelState=(careerId:string)=>request<TravelState>('travel-state',{careerId});
 export const saveTravelPolicy=(careerId:string,policy:TravelPolicy)=>request<TravelPolicy>('travel-policy',{careerId,policy});
 export const bookTravel=(careerId:string,trip:Trip)=>request<Career>('travel-book',{careerId,fixtureId:trip.fixtureId,standard:trip.standard,total:trip.total,matchDay:trip.matchDay});
+export const advancePlan=(careerId:string,expectedDay:number)=>request<import('../game-core/smart-advance').Commitment[]>('advance-plan',{careerId,expectedDay});
 export const advanceDays=(careerId:string,expectedDay:number,days:number)=>
  request<{report:CalendarResult;career:Career}>('advance',{careerId,expectedDay,days});
 

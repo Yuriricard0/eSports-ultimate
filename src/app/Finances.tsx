@@ -31,6 +31,8 @@ function SponsorName({offer}:{offer:FinanceState['sponsors'][number]}){
  const hue=[...offer.company].reduce((sum,char)=>sum+char.charCodeAt(0),0)%360;
  return <h3 className="sponsor-name"><span aria-hidden="true" style={{background:`hsl(${hue} 47% 28%)`}}>{offer.company.slice(0,2).toUpperCase()}</span>{offer.company}</h3>;
 }
+function focusSponsor(node:HTMLElement|null){node?.scrollIntoView({block:'nearest'});}
+
 export function Finances({career,players,onUpdated,onCalendar,sponsorId}:{sponsorId?:string;career:Career;players:Player[];onUpdated:(career:Career)=>Promise<void>;onCalendar:()=>void}){
  const [filter,setFilter]=useState(''),[scope,setScope]=useState('');
  const [data,setData]=useState<FinanceState|null>(null),[season,setSeason]=useState(0),[page,setPage]=useState(0);
@@ -132,7 +134,7 @@ export function Finances({career,players,onUpdated,onCalendar,sponsorId}:{sponso
          const kit=equipmentCatalog.find(item=>item.id===sponsorKit(s.id));
          const cash=sponsorCashOnlyValue(s.id,s.payment);
          const total=paymentPeriods(1,s.duration,0,s.duration).reduce((sum,p)=>sum+Math.round(cash*(p.day-p.start+1)/30),0);
-         return <article key={s.id} data-requested={s.id===sponsorId} className={kit?'product-contract':'cash-contract'}>{s.id===sponsorId&&<b>Selecionada na caixa de entrada</b>}<SponsorName offer={s}/>
+         return <article key={s.id} ref={s.id===sponsorId?focusSponsor:undefined} data-requested={s.id===sponsorId} className={kit?'product-contract':'cash-contract'}>{s.id===sponsorId&&<b>Proposta selecionada</b>}<SponsorName offer={s}/>
          <div className="offer-terms"><span>{kit?cash?'Dinheiro + produtos':'Somente produtos':'Patrocínio financeiro'} · {s.duration} dias</span>
          <strong>{cash?money(cash)+' / 30 dias':sponsorKitCount(s.id)+' kits exclusivos'}</strong>
          <small>{cash?money(total)+' em todo o contrato':'Sem pagamento em dinheiro'}</small></div>

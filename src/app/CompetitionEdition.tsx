@@ -34,7 +34,7 @@ const scheduled=(a:Fixture,b:Fixture)=>a.day-b.day||a.id.localeCompare(b.id);
 
 export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFavorite,back,openFixture,openOrganization,openEdition,onPlayer,initialTab,preferenceKey=''}:{
  edition:Competition;season:Season;seasons:Season[];day:number;favorite:boolean;toggleFavorite:()=>void;back:()=>void;
- openFixture:(id:string)=>void;openOrganization?:(id:string)=>void;openEdition:(edition:Competition)=>void;preferenceKey?:string;onPlayer?:(id:number)=>void;initialTab?:'Regulamento'|'Agenda';
+ openFixture:(id:string)=>void;openOrganization?:(id:string)=>void;openEdition:(edition:Competition)=>void;preferenceKey?:string;onPlayer?:(id:number)=>void;initialTab?:'Regulamento'|'Agenda'|'Tabela';
 }){
  const [tab,setTab]=useViewPreference<typeof tabs[number]>(preferenceKey+':'+edition.id+':tab','Visão geral');
  useEffect(()=>{if(initialTab)setTab(initialTab);},[initialTab]);

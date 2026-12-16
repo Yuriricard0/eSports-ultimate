@@ -13,7 +13,7 @@ export const delegatedInterviewAnswer='A organização agradece o interesse. A e
 export type Interview={id:string;question:string;day:number;mode?:string;fixtureId?:string;playerId?:number;competitionId?:string;season?:number};
 export type InboxDecision={id:string;label:string;deadline:number;target:string;playerId?:number;fixtureId?:string};
 export type Inbox={interviews:Interview[];decisions:InboxDecision[]};
-export type NewsDigest={expiredOffers?:{id:string;player_id:number;expires_day:number}[];stories:NewsItem[];decisions:InboxDecision[]};
+export type NewsDigest={income:number;expenses:number;expiredOffers?:{id:string;player_id:number;expires_day:number}[];stories:NewsItem[];decisions:InboxDecision[]};
 
 export function interviewCandidates(day:number,seasons:Season[],stories:NewsItem[],handled:Set<string>):Interview[]{
  const candidates:Interview[]=[];
@@ -86,16 +86,26 @@ export function groupInboxDecisions(items:InboxDecision[]){
  return groups;
 }
 
-export function digestStories(stories:NewsItem[]){
+export function digestStories(records:NewsItem[]){
+ // A final and its title can have separate articles linking to the same match.
+ const unique=new Map<string,NewsItem>();
+ for(const story of records){
+   if(story.kind==='rumor'||story.channel==='social')continue;
+   const key=story.fixtureId?'fixture:'+story.fixtureId:'story:'+story.id;
+   if(!unique.has(key)||story.origin==='series')unique.set(key,story);
+ }
+ const stories=[...unique.values()];
  const buckets=[
    stories.filter(story=>story.origin==='series'||story.origin==='round'),
-   stories.filter(story=>story.category==='Mercado'),
-   stories.filter(story=>story.organizationId==='career'&&(story.origin==='champion'||story.origin==='organization'||story.id.startsWith('growth:'))),
+   stories.filter(story=>story.visual?.kind==='transfer'&&story.kind!=='rumor'),
+   stories.filter(story=>story.organizationId==='career'||story.relatedOrganizationIds?.includes('career')),
+   stories.filter(story=>story.origin==='patch'),
  ];
  const selected=new Set(buckets.flatMap(bucket=>bucket.slice(0,2)));
+ for(const bucket of buckets)if(bucket.length>2&&selected.size<8)selected.add(bucket[2]);
  for(const story of stories){
    if(selected.size>=8)break;
    selected.add(story);
  }
- return [...selected];
+ return [...selected].sort((a,b)=>b.day-a.day);
 }

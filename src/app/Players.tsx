@@ -35,7 +35,7 @@ function playerAge(player:Player,day:number){
 }
 export {roleNames} from './player-labels';
 
-export function Players({career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,onTryout,initialPlayerId,initialScouting=false,initialNegotiations=false,pendingOffers=false}:{
+export function Players({career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,onTryout,initialPlayerId,initialScouting=false,initialNegotiations=false,pendingOffers=false,focusDeal,initialRenewalId}:{
   career:Career;
   players:Player[];
   contracts:Contract[];
@@ -45,7 +45,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   onStarter:(id:number)=>Promise<void>;
   onUpdated:(career:Career)=>Promise<void>;
   initialPlayerId?:number|null;
-  initialNegotiations?:boolean;pendingOffers?:boolean;
+  initialNegotiations?:boolean;pendingOffers?:boolean;focusDeal?:string;initialRenewalId?:number;
   onTryout?:(id:number)=>void;
   initialScouting?:boolean;
 }) {
@@ -97,7 +97,10 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const weekly=useMemo(()=>new Map(solo?.comparison?.climbers.map(row=>[row.id,row])),[solo]);
   const watchedIds=useMemo(()=>new Set(watch?.ids),[watch?.ids]);
   const [mode,setMode]=useViewPreference(scope+'mode',rankedView||view==='market'?career.mode:'');
-  const [contractAction,setContractAction]=useState<{player:Player;action:'renew'|'sell'|'release'}|null>(null);
+  const [contractAction,setContractAction]=useState<{player:Player;action:'renew'|'sell'|'release'}|null>(()=>{
+    const player=players.find(p=>p.id===initialRenewalId);
+    return player&&view==='roster'?{player,action:'renew'}:null;
+  });
   const [availability,setAvailability]=useViewPreference(scope+'availability','');
   const [country,setCountry]=useViewPreference(scope+'country','');
   const [role,setRole]=useViewPreference(scope+'role','');
@@ -172,7 +175,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   const [overview,setOverview]=useState<Awaited<ReturnType<typeof loadMarketOverview>>|null>(null);
   const [marketError,setMarketError]=useState('');
   const [targetsOnly,setTargetsOnly]=useState(false);
-  const [showNegotiations,setShowNegotiations]=useState(initialNegotiations);
+  const [showNegotiations,setShowNegotiations]=useState(initialNegotiations||!!focusDeal);
   const [showLoans,setShowLoans]=useState(false);
   const [quickId,setQuickId]=useState<number|null>(null);
   const [savingTarget,setSavingTarget]=useState(false);
@@ -253,7 +256,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   if(market&&(showNegotiations||offer))return <div className="market-negotiations-page">
     <h1>Mercado de transferências</h1>
     {marketToolbar}
-    <MarketNegotiations initialPending={pendingOffers} career={career} players={players} contracts={contracts} payroll={overview?.payroll} region={overview?.region} registrations={overview?.registrations} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
+    <MarketNegotiations focusDeal={focusDeal} initialPending={pendingOffers||!!focusDeal} career={career} players={players} contracts={contracts} payroll={overview?.payroll} region={overview?.region} registrations={overview?.registrations} draft={offer} onClearDraft={()=>setOffer(null)} onFinish={onFinish}
       onUpdated={onUpdated} onSent={()=>setShowNegotiations(true)}/>
   </div>;
   return <div className={market?'market-workspace':undefined}>

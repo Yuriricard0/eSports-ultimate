@@ -2,6 +2,8 @@ import type {Career} from './career.ts';
 import {regionalLeague,type Competition,type Season} from './competitions.ts';
 import {eligibleRegionalChallengers} from './competition-pyramid.ts';
 
+export const regionalAccessRequirement='A primeira organização elegível conquista acesso direto. A segunda pode disputar a permanência.';
+
 export function competitionPath(season:Season,career:Pick<Career,'mode'|'country'|'entry'>){
  const editions=season.editions.filter(event=>event.mode===career.mode);
  const event=(key:string|undefined)=>editions.find(row=>row.key===key);
@@ -29,7 +31,7 @@ export function competitionPath(season:Season,career:Pick<Career,'mode'|'country
    const position=season.fpsRanking?.findIndex(row=>row.organization==='career')??-1;
    add('Major',major,season.fpsRanking?(position<0?'Sem posição no corte de abertura.':'Posição no corte de abertura: '+(position+1)+'º.')+' Oito vagas. Os resultados desta temporada contam para o próximo corte.':major?.qualification??'Participação conforme a lista registrada desta edição.');
  }else{
-   if(access&&access!==elite)add('Divisão de acesso',access,season.pyramid?'A primeira organização elegível conquista acesso direto. A segunda pode disputar a permanência.':'Acesso conforme o regulamento desta edição.');
+   if(access&&access!==elite)add('Divisão de acesso',access,season.pyramid?regionalAccessRequirement:'Acesso conforme o regulamento desta edição.');
    const candidates=elite&&access&&season.pyramid?eligibleRegionalChallengers(elite,access):[];
    const survival=event(season.pyramid?.playIn);
    if(survival&&enrolled(survival))add('Disputa de permanência',survival,survival.champion?(survival.champion==='career'?'Vitória na série de acesso e permanência.':'A adversária venceu a série de acesso e permanência.'):'A série decide a vaga para a próxima temporada.');

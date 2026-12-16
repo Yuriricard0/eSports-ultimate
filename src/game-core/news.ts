@@ -123,11 +123,16 @@ export function currentPlayerSituation(player:Player,contracts:Contract[],organi
  if(player.status==='retired')return 'Aposentado';if(player.status==='ranked')return 'Ranked · amador';return 'Livre no mercado';
 }
 
+export function latestFanGoal(read:Read,careerId:string){
+ const mark=read("SELECT value,day,entity_id FROM web_news_marks WHERE career_id=? AND kind='fan-expectation' ORDER BY day DESC,CAST(entity_id AS INTEGER) DESC LIMIT 1",[careerId]);
+ return mark?{season:Number(mark.entity_id),expectation:Number(mark.value) as FanExpectation,day:Number(mark.day)}:undefined;
+}
+
 export function socialSettings(read:Read,careerId:string,showProgress=false){
  const row=read("SELECT value FROM web_news_marks WHERE career_id=? AND kind='social-limit' AND entity_id='feed'",[careerId]);
- const mark=read("SELECT value,day,entity_id FROM web_news_marks WHERE career_id=? AND kind='fan-expectation' ORDER BY day DESC,CAST(entity_id AS INTEGER) DESC LIMIT 1",[careerId]);
- const expectation=Number(mark?.value??0) as FanExpectation;
- const season=showProgress&&mark?read('SELECT s.data,c.mode,c.day FROM web_competition_seasons s JOIN careers c ON c.id=s.career_id WHERE s.career_id=? AND s.number=?',[careerId,Number(mark.entity_id)]):undefined;
+ const mark=latestFanGoal(read,careerId);
+ const expectation=mark?.expectation??0;
+ const season=showProgress&&mark?read('SELECT s.data,c.mode,c.day FROM web_competition_seasons s JOIN careers c ON c.id=s.career_id WHERE s.career_id=? AND s.number=?',[careerId,mark.season]):undefined;
  const progress=season?fanProgress(JSON.parse(String(season.data)),String(season.mode),Number(season.day),expectation,Number(mark!.day)):undefined;
  return {limit:Number(row?.value??2),expectation,progress};
 }

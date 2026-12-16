@@ -8,7 +8,7 @@ import {nextAnniversary} from '../game-core/calendar';
 import {marketTargetsSchema,marketUsage} from '../game-core/market-overview';
 import {observeRanked,talentSchema} from '../game-core/talent-development';
 import {academyEvaluationSchema,athleteSnapshot,tryoutAvailable,tryoutDurations} from '../game-core/academy-evaluation';
-import {trainingWeekSchema,validateWeekSlots,type TrainingSlot} from '../game-core/training-week';
+import {activityNames,trainingWeekSchema,validateWeekSlots,type TrainingSlot} from '../game-core/training-week';
 import {resetSoloPoints,soloQueueSchema,soloSeasonDays,soloStandings,weeklyClimbers,type WeeklyRankings} from '../game-core/solo-queue';
 import {loanSchema,loanPeriods,activeLoans,loanPlayers,loanContracts,type Loan} from '../game-core/loans';
 import {eligibleMobaLineup,isMobaImport,leagueMobaRegion,mobaImports,regionalPolicies} from '../game-core/moba-eligibility';
@@ -18,6 +18,7 @@ import {schema,careerInput,deleteCareer,validateSaveName,saveVersionSchema,type 
 import {careerCreationVersion} from '../version';
 import {contractSchema,selectStarter,terms,type Contract,type Player} from '../game-core/recruitment';
 import {contractFixtures,contractParticipation,expectationDelta,expiryLevel,renewalBaseline,renewalGrounds,type SquadRole} from '../game-core/contract-expectations';
+import {sportingDeadlines,type Commitment} from '../game-core/smart-advance';
 import {sponsorDeadline} from '../game-core/career-agenda';
 import {advanceCareerDay,calendarVersion,migrateCalendar,salaryDue} from '../game-core/calendar';
 import {cashProjection,paymentPeriods,realizedCash,type ScheduledCash} from '../game-core/finance-projection';
@@ -58,8 +59,8 @@ import {checkCompetitionStarters,competitionLineup,lockCompetitionRosters,rivalC
 import {commercialRecognition,initializeFinance,refreshSponsorOffers,acceptSponsor,rejectSponsor,paySponsors,upgradeFacility,facilityEfficiency,recordCash,type FacilityLevels} from '../game-core/finance';
 import {syncAiAccounts,payAiSalaries,aiCommercialProfiles,aiCanBuy,aiPurchase,aiHire,aiReceiveTransfer,aiReleasePayroll} from '../game-core/ai-finance';
 import {managementSchema,managementPlans,planManagement,reviewManagement,managementCandidateScore} from '../game-core/ai-management';
-import {newsSchema,synchronizeNews,listNews,relatedNews,dailyActivity,processMoodEvent,recordDevelopmentNews,recordFanExpectation,recordNews,type NewsItem} from '../game-core/news';
-import {delegatedInterviewAnswer,digestStories,interviewAnswers,interviewCandidates,type InboxDecision,type InterviewTone} from '../game-core/news-communications';
+import {latestFanGoal,newsSchema,synchronizeNews,listNews,relatedNews,dailyActivity,processMoodEvent,recordDevelopmentNews,recordFanExpectation,recordNews,type NewsItem} from '../game-core/news';
+import {delegatedInterviewAnswer,digestStories,interviewAnswers,interviewCandidates,type InterviewTone} from '../game-core/news-communications';
 import {recordedRivalries} from '../game-core/news-stories';
 import {dynamicWorldSchema,extendCatalog,planWorldClub,popularityAdjustment,popularityRules,updatePopularity,type DynamicWorld} from '../game-core/dynamic-world';
 import {migrateZeroSigningBonus} from '../game-core/contract-migration';
@@ -484,6 +485,42 @@ async function handleRequest(event:MessageEvent){
    sql:'INSERT OR IGNORE INTO web_career_entry VALUES(?,?,?,?)',
    bind:[careerId,entry.leagueId,entry.kind,entry.displacedTeamId],
  });
+ const inboxDecisions=(current:Career,seasons:Season[],planning=false)=>{
+   const decisions:Commitment[]=[];
+   const owned=ownedIds(current.id);
+   for(const bid of approaches(current.id,current.day)){
+     if(bid.seller==='career'&&bid.state==='open'&&bid.day<=current.day&&bid.expires>=current.day&&owned.has(bid.playerId)){
+       decisions.push({notify:true,id:'incoming:'+bid.day+':'+bid.organization+':'+bid.playerId,label:'Proposta recebida pelo atleta',deadline:bid.expires,target:'roster',playerId:bid.playerId});
+     }
+   }
+   const renewals=new Set(all(`SELECT r.player_id FROM web_renewal_requests r JOIN web_current_contracts c
+     ON c.career_id=r.career_id AND c.player_id=r.player_id AND c.start_day=r.start_day
+     WHERE r.career_id=? AND r.state='pending' AND r.day<=?`,[current.id,current.day]).map(row=>Number(row.player_id)));
+   for(const row of actionableOffers(current.id,current.day)){
+     decisions.push({notify:true,id:'offer:'+row.id,label:row.state==='counter'?'Contraproposta de jogador':'Proposta aceita pelo jogador',deadline:Number(row.expires_day),target:'market:negotiations',playerId:Number(row.player_id)});
+   }
+   for(const row of all("SELECT id,company,expires_day,min_reputation FROM web_sponsors WHERE career_id=? AND expires_day>=? AND state='pending'",[current.id,current.day])){
+     if(planning&&Number(row.min_reputation)>(current.reputation??40))continue;
+     decisions.push({id:'sponsor:'+row.id,label:'Proposta de patrocínio · '+row.company,deadline:Number(row.expires_day),target:'finances'});
+   }
+   for(const contract of contractsFor(current.id)){
+     const renewal=renewals.has(contract.player_id);
+     if(contract.end_day>=current.day&&(planning||renewal||contract.end_day<=current.day+7))decisions.push({notify:renewal,id:'expiry:'+contract.player_id,label:renewal?'Pedido de renovação · fim do contrato':'Contrato perto do vencimento',deadline:contract.end_day,target:'roster',playerId:contract.player_id});
+   }
+   for(const edition of seasons[0]?.editions??[]){
+     const window=edition.entryWindow;
+     if(window?.eligible&&window.opens<=current.day&&window.closes>=current.day&&!edition.participants.some(team=>team.id==='career')){
+       decisions.push({notify:true,id:'registration:'+edition.id,label:'Inscrição · '+edition.name,deadline:window.closes,target:'competition:'+seasons[0].number+':'+edition.id});
+     }
+     if(!planning)for(const fixture of edition.fixtures){
+       if(isScheduledFixture(fixture)&&fixture.day<=current.day+3&&(fixture.home==='career'||fixture.away==='career')){
+         decisions.push({id:'fixture:'+fixture.id,label:'Confronto oficial · '+edition.name,deadline:fixture.day,target:'calendar',fixtureId:fixture.id});
+       }
+     }
+   }
+   decisions.sort((a,b)=>a.deadline-b.deadline||a.label.localeCompare(b.label)||a.id.localeCompare(b.id));
+   return decisions;
+ };
  const startSeason=async(input:string)=>{
  const current=get(input)!;if(!current)throw Error('Carreira não encontrada.');
  const old=latestSeason(read,input);
@@ -771,6 +808,7 @@ async function handleRequest(event:MessageEvent){
  }else if(action==='dashboard-talent-agenda'){
  const {day,reputation}=get(input)!;
  result={
+   fanGoal:latestFanGoal(read,input),
    sponsorship:sponsorDeadline(db.selectObjects("SELECT state,accepted_day,duration,expires_day,min_reputation FROM web_sponsors WHERE career_id=? AND state IN ('pending','accepted')",[input]) as unknown as Parameters<typeof sponsorDeadline>[0],day,reputation??40),
    offers:actionableOffers(input,day),
    trials:all("SELECT player_id,end_day FROM web_tryouts WHERE career_id=? AND state='active' AND end_day>=? ORDER BY end_day,player_id",[input,day]),
@@ -1085,41 +1123,11 @@ async function handleRequest(event:MessageEvent){
      });
      result=true;
    }else{
-     const decisions:InboxDecision[]=[];
-     const owned=ownedIds(current.id);
-     for(const bid of approaches(current.id,current.day)){
-       if(bid.seller==='career'&&bid.state==='open'&&bid.day<=current.day&&bid.expires>=current.day&&owned.has(bid.playerId)){
-         decisions.push({id:'incoming:'+bid.day+':'+bid.organization+':'+bid.playerId,label:'Proposta recebida pelo atleta',deadline:bid.expires,target:'roster',playerId:bid.playerId});
-       }
-     }
-     const renewals=new Set(all(`SELECT r.player_id FROM web_renewal_requests r JOIN web_current_contracts c
-       ON c.career_id=r.career_id AND c.player_id=r.player_id AND c.start_day=r.start_day
-       WHERE r.career_id=? AND r.state='pending' AND r.day<=?`,[current.id,current.day]).map(row=>Number(row.player_id)));
-     for(const row of actionableOffers(current.id,current.day)){
-       decisions.push({id:'offer:'+row.id,label:row.state==='counter'?'Contraproposta de jogador':'Proposta aceita pelo jogador',deadline:Number(row.expires_day),target:'market:negotiations',playerId:Number(row.player_id)});
-     }
-     for(const row of all("SELECT id,company,expires_day FROM web_sponsors WHERE career_id=? AND expires_day>=? AND state='pending'",[current.id,current.day])){
-       decisions.push({id:'sponsor:'+row.id,label:'Proposta de patrocínio · '+row.company,deadline:Number(row.expires_day),target:'finances'});
-     }
-     for(const contract of contractsFor(current.id)){
-       const renewal=renewals.has(contract.player_id);
-       if(contract.end_day>=current.day&&(renewal||contract.end_day<=current.day+7))decisions.push({id:'expiry:'+contract.player_id,label:renewal?'Pedido de renovação · fim do contrato':'Contrato perto do vencimento',deadline:contract.end_day,target:'roster',playerId:contract.player_id});
-     }
-     for(const edition of seasons[0]?.editions??[]){
-       const window=edition.entryWindow;
-       if(window?.eligible&&window.opens<=current.day&&window.closes>=current.day&&!edition.participants.some(team=>team.id==='career')){
-         decisions.push({id:'registration:'+edition.id,label:'Inscrição · '+edition.name,deadline:window.closes,target:'competition:'+seasons[0].number+':'+edition.id});
-       }
-       for(const fixture of edition.fixtures){
-         if(isScheduledFixture(fixture)&&fixture.day<=current.day+3&&(fixture.home==='career'||fixture.away==='career')){
-           decisions.push({id:'fixture:'+fixture.id,label:'Confronto oficial · '+edition.name,deadline:fixture.day,target:'calendar',fixtureId:fixture.id});
-         }
-       }
-     }
-     decisions.sort((a,b)=>a.deadline-b.deadline||a.label.localeCompare(b.label)||a.id.localeCompare(b.id));
+     const decisions=inboxDecisions(current,seasons);
      result=action==='news-digest'?{
+       ...read('SELECT COALESCE(SUM(MAX(amount,0)),0) income,COALESCE(SUM(MAX(-amount,0)),0) expenses FROM web_cash_events WHERE career_id=? AND day>? AND day<=?',[current.id,from,current.day]),
        expiredOffers:all("SELECT id,player_id,expires_day FROM web_negotiations WHERE career_id=? AND state='expired' AND expires_day>=? AND expires_day<? ORDER BY expires_day,id",[current.id,from,current.day]),
-       stories:digestStories(stories.filter(item=>item.kind||item.id.startsWith('growth:'))),decisions}:{interviews,decisions};
+       stories:digestStories(stories.filter(item=>item.kind||item.origin==='patch'||item.visual?.kind==='transfer'||item.fixtureId||item.organizationId==='career'||item.id.startsWith('growth:'))),decisions}:{interviews,decisions};
    }
  }
  }else if(action==='finance-state'){
@@ -1429,6 +1437,40 @@ async function handleRequest(event:MessageEvent){
    const seasons=all('SELECT data FROM web_competition_seasons WHERE career_id=?',[careerId]).map(row=>JSON.parse(String(row.data)) as Season);
    result=[...events,...competitionMilestones(seasons,input.playerId)];
  }
+ }else if(action==='advance-plan'){
+   const current=get(input.careerId);
+   if(!current||current.day!==input.expectedDay)throw Error('O calendário mudou. Confira a data da carreira.');
+   const {id,day}=current,season=latestSeason(read,id);
+   const stops=sportingDeadlines(season,day);
+   const sponsors=all("SELECT state,accepted_day,duration,expires_day,min_reputation FROM web_sponsors WHERE career_id=? AND state IN ('pending','accepted')",[id]);
+   const sponsorship=sponsorDeadline(sponsors as unknown as Parameters<typeof sponsorDeadline>[0],day,current.reputation??40);
+   for(const decision of inboxDecisions(current,season?[season]:[],true)){
+     if(decision.id.startsWith('sponsor:')){
+       if(!sponsorship||decision.deadline!==sponsorship.deadline)continue;
+       decision.target=decision.id;
+     }
+     stops.push(decision);
+   }
+   for(const row of all("SELECT id,day FROM web_matches WHERE career_id=? AND result=''",[id]))
+     stops.push({id:'friendly:'+row.id,deadline:Number(row.day),label:'Amistoso preparado',target:'friendly'});
+   for(const row of all("SELECT mode,day,data FROM web_training_events WHERE career_id=? AND day>=? AND done=0 ORDER BY day",[id,day])){
+     const slot=JSON.parse(String(row.data)) as TrainingSlot;
+     stops.push({id:'training:'+row.mode+':'+row.day,deadline:Number(row.day),label:activityNames[slot.kind],target:'training'});
+   }
+   for(const trial of all("SELECT player_id,end_day FROM web_tryouts WHERE career_id=? AND ((state='active' AND end_day>=?) OR (state='completed' AND end_day=?))",[id,day,day]))
+     stops.push({id:'trial:'+trial.player_id,deadline:Number(trial.end_day),playerId:Number(trial.player_id),label:'Fim do período de testes',target:'academy'});
+   for(const loan of activeLoans(loansFor(id),day))
+     stops.push({id:'loan:'+loan.player_id,deadline:loan.end_day,playerId:loan.player_id,label:'Fim do empréstimo',target:'market'});
+   const bookings=travelRecords(id);
+   if(travelPolicy(current).mode!=='automatic'){
+     const seen=new Set<string>();
+     for(const trip of travelOptions(current,season,day,bookings).sort((a,b)=>a.departure-b.departure)){
+       if(seen.has(trip.fixtureId))continue;
+       seen.add(trip.fixtureId);
+       stops.push({id:'trip:'+trip.fixtureId,deadline:trip.departure,label:'Viagem · '+trip.edition,target:'operations'});
+     }
+   }
+   result=stops.sort((a,b)=>a.deadline-b.deadline||Number(!!b.fixtureId)-Number(!!a.fixtureId)||a.id.localeCompare(b.id));
  }else if(action==='advance'){
  const observe=(self as typeof self & {observeCalendarStage?:(stage:string,milliseconds:number)=>void}).observeCalendarStage;
  let lastTime=observe?performance.now():0;

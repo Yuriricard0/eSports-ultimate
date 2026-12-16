@@ -13,7 +13,9 @@ const suggestions:Record<OperationsArea,{screen:string;label:string}>={
  equipment:{screen:'shop',label:'Revisar inventário e setups'},
 };
 
-export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUpdated:(career:Career)=>Promise<void>;navigate:(screen:string)=>void}){
+function focusTrip(node:HTMLLIElement|null){node?.scrollIntoView({block:'center'});}
+
+export function CareerOperations({career,onUpdated,navigate,initialTrip}:{initialTrip?:string;career:Career;onUpdated:(career:Career)=>Promise<void>;navigate:(screen:string)=>void}){
  const [state,setState]=useState<TravelState|null>(null),[draft,setDraft]=useState<TravelPolicy>(()=>defaultTravelPolicy(career.mode));
  const [budget,setBudget]=useState('0');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -30,7 +32,7 @@ export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUp
    catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
    finally{setBusy(false);}
  };
- const quote=(trip:Trip)=><li key={trip.fixtureId+trip.standard}>
+ const quote=(trip:Trip,index:number)=><li ref={index===0&&initialTrip===trip.fixtureId?focusTrip:undefined} key={trip.fixtureId+trip.standard}>
    <strong>{trip.edition} · {trip.standard}</strong>
    {state?.policy.mode==='recommend'&&state.policy.standard===trip.standard&&<strong> · Recomendado</strong>}
    <p>{countries[career.country]} → {trip.destination} · {trip.travelers} atletas · {trip.arrival-trip.departure} dia(s) em trânsito</p>
@@ -73,7 +75,7 @@ export function CareerOperations({career,onUpdated,navigate}:{career:Career;onUp
      </li>)}</ul>
      <h4>Próximas viagens elegíveis</h4>
      <p className="muted">Somente eventos presenciais com datas livres. Os custos são do grupo inteiro. O trânsito bloqueia treinos da modalidade. Caixa compartilhado · {money(state.balance)}</p>
-     {!state.options.length?<p>Nenhuma viagem disponível.</p>:<ul>{[...state.options].sort((a,b)=>a.matchDay-b.matchDay||
+     {!state.options.length?<p>Nenhuma viagem disponível.</p>:<ul>{[...state.options].sort((a,b)=>Number(b.fixtureId===initialTrip)-Number(a.fixtureId===initialTrip)||a.matchDay-b.matchDay||
        (state.policy.mode==='manual'?0:Number(b.standard===state.policy.standard)-Number(a.standard===state.policy.standard))||a.total-b.total).slice(0,12).map(quote)}</ul>}
      {!!state.bookings.length&&<details><summary>Histórico de reservas e decisões automáticas</summary><ul>{state.bookings.map(trip=><li key={trip.fixtureId}>
        {formatCareerDay(trip.bookedDay)} · {trip.edition} · {trip.standard} · {money(trip.total)} · {trip.automatic?'Automática':'Manual'}

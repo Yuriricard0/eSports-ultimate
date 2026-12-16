@@ -1,2 +1,2 @@
 export const careerCreationVersion='1.7.0';
-export const gameVersion='v1.10.0';
+export const gameVersion='v2.1.0';

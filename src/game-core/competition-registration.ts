@@ -49,7 +49,7 @@ export function rivalCompetitionLineup(edition:Competition,players:Player[],team
  return edition.mode==='MOBA'&&edition.importRegion?registeredMobaLineup(pool,team,day,edition.importRegion):rivalLineup(pool,team,edition.mode,day);
 }
 
-export function checkCompetitionStarters(edition:Competition,lineup:MatchStarter[]){
+export function checkCompetitionStarters(edition:Pick<Competition,'mode'|'importRegion'>,lineup:MatchStarter[]){
  const overImport=edition.mode==='MOBA'&&!!edition.importRegion&&mobaImports(lineup,edition.importRegion)>regionalPolicies[edition.importRegion].limit;
  const missingRoles=roles[edition.mode].filter(role=>!lineup.some(slot=>slot.role===role));
  const valid=lineup.length===5&&new Set(lineup.map(slot=>slot.player.id)).size===5&&
@@ -61,7 +61,7 @@ export function activeMainContracts(contracts:Contract[],day:number){
  return contracts.filter(row=>!row.academy&&row.start_day<=day&&(!row.end_day||row.end_day>=day));
 }
 
-export function competitionLineup(edition:Competition,players:Player[],contracts:Contract[],day:number){
+export function competitionLineup(edition:Pick<Competition,'mode'|'importRegion'|'registration'>,players:Player[],contracts:Contract[],day:number){
  const pool=players.filter(player=>player.mode===edition.mode);
  const active=activeMainContracts(contracts,day);
  const locked=edition.registration&&new Set(edition.registration.players);

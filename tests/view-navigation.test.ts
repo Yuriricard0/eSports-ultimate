@@ -286,21 +286,21 @@ test('filtros e ordenação da lista sobrevivem à volta e respeitam a carreira 
 
 test('Central conta apenas decisões disponíveis no dia da carreira',async()=>{
  const finance={reputation:40,sponsors:[
-   {state:'pending',expires_day:20,min_reputation:30},
+   {id:'solar',company:'Solar',state:'pending',expires_day:20,min_reputation:30},
    {state:'pending',expires_day:20,min_reputation:70},
  ]};
  const destinations:string[]=[];
  const app=appHarness({
    listCompetitions:async()=>({seasons:[{editions:[{mode:'MOBA',name:'Liga',participants:[],fixtures:[{id:'g1',home:'career',away:'rival',day:10}]}]}]}),
    listMatches:async()=>[],
-   listNegotiations:async()=>[{state:'counter',expires_day:11},{state:'accepted',expires_day:9}],
+   advancePlan:async()=>[{id:'fixture:g1',fixtureId:'g1',deadline:10,label:'Liga'}, {id:'offer:n',playerId:7,label:'Contraproposta',deadline:11},{id:'offer:old',deadline:9}],
    listFinances:async()=>finance,
  },[],'CareerDashboard',{career:{id:'a',mode:'MOBA',day:10},players:[],contracts:[],navigate:(screen:string)=>destinations.push(screen)});
  app.render();await app.flush();
- assert.match(app.text(),/3\s+decisões pendentes/);
- assert.match(app.text(),/Vence uma proposta de patrocínio/);
- app.button('Negociações (').props.onClick();
- assert.deepEqual(destinations,['market:pending']);
+ assert.match(app.text(),/Decisões pendentes\s+3/);
+ assert.match(app.text(),/Patrocínio · Solar/);
+ app.button('Contraproposta').props.onClick();
+ assert.deepEqual(destinations,['market:offer:n']);
 });
 
 test('Central apresenta as duas partidas pendentes e abre a escolhida pelo ID após reabrir',async()=>{

@@ -1,3 +1,6 @@
+import {AdvanceProgress} from './AdvanceSummary';
+import {advanceLimit,runAdvance,type AdvanceReport,type Progress} from '../game-core/smart-advance';
+import {advancePlan} from '../persistence/repository';
 import {MetaHub} from './MetaHub';
 import {CareerBar,CareerShortcuts} from './CareerBar';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
@@ -50,24 +53,31 @@ export function App(){
  const [openRankedScouting,setOpenRankedScouting]=useState(false);
  const [newsDestination,setNewsDestination]=useState('');
  const [newsSearchArticle,setNewsSearchArticle]=useState<SearchHit['article']>();
+ const dealId=(target:string)=>/^market:(offer|incoming|renew):/.test(target)?target.slice(7):undefined;
  const navigateNews=(target:string)=>{
    setNewsSearchArticle(undefined);
    setNewsDestination(target);
    if(target==='friendly'){openRoom();return;}
    if(target.startsWith('sponsor:')){setScreen('finances');return;}
    if(target==='news:messages'){setScreen('news');return;}
+   if(target.startsWith('roster:renew:')){setScreen('roster');return;}
+   if(dealId(target)){setScreen('market');return;}
    if(target==='market:negotiations'||target==='market:pending'){setScreen('market');return;}
    if(target==='academy:staff'||target.startsWith('academy:tryout:')){setScreen('academy');return;}
    setOpenRankedScouting(target==='ranked:scouting');
    if(target==='ranked:scouting'){setScreen('ranked');return;}
    if(target.startsWith('organization:')){setNewsOrganization(target.slice(13));setScreen('organizations');return;}
-   if(target.startsWith('competition:')){const [,season,...id]=target.split(':');setNewsCompetition({id:id.join(':'),season:Number(season)});setScreen('competitions');return;}
+   if(target.startsWith('trip:')){setScreen('calendar');return;}
+   if(/^competition(?:-table|-agenda|-rules|-entry)?:/.test(target)){const [,season,...id]=target.split(':');setNewsCompetition({id:id.join(':'),season:Number(season)});setScreen('competitions');return;}
    setNewsOrganization('');setNewsCompetition({id:'',season:0});setScreen(target);
  };
  const [newsPlayer,setNewsPlayer]=useState<number|null>(null);
  const openNewsPlayer=(id:number)=>setNewsPlayer(id);
+ const openArticle=(article:NonNullable<SearchHit['article']>)=>{
+   setNewsSearchArticle(article);setNewsDestination('article:'+article.id);setScreen('news');
+ };
  const openSearchHit=(hit:SearchHit)=>{
-   if(hit.article){setNewsSearchArticle(hit.article);setNewsDestination('article:'+hit.article.id);setScreen('news');}
+   if(hit.article)openArticle(hit.article);
    else if(hit.target.startsWith('player:'))openNewsPlayer(Number(hit.id));
    else navigateNews(hit.target);
  };
@@ -86,7 +96,9 @@ export function App(){
  const [saveNotice,setSaveNotice]=useState('');
  const [lastId,setLastId]=useState(()=>localStorage.getItem('uem:last-career')??'');
  const [advancing,setAdvancing]=useState(false);
- const [calendarReport,setCalendarReport]=useState<{id:string;report:CalendarResult}|null>(null);
+ const [calendarReport,setCalendarReport]=useState<{id:string;report:CalendarResult|AdvanceReport}|null>(null);
+ const [progress,setProgress]=useState<Progress|null>(null);
+ const advancingRef=useRef(false),cancelAdvance=useRef(false);
  const [anniversary,setAnniversary]=useState<{id:string;day:number;age:number}|null>(null);
  const [pendingDeletion,setPendingDeletion]=useState<Career|null>(null);
  const [deleting,setDeleting]=useState(false);
@@ -96,6 +108,7 @@ export function App(){
  const [contractState,setContractState]=useState<{careerId:string;rows:Contract[]}|null>(null);
  const [ready,setReady]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[screen,setScreen]=useState('menu'),[saves,setSaves]=useState<Career[]>([]),[career,setCareer]=useState<Career|null>(null),[step,setStep]=useState(0),[baseCatalog,setCatalog]=useState<WorldCatalog|null>(null);
  const [dynamic,setDynamic]=useState<{id:string;world:DynamicWorld}|null>(null);
+ useEffect(()=>{if(screen!=='calendar')setCalendarReport(null);},[screen]);
  const activeWorld=dynamic&&dynamic.id===career?.id?dynamic.world:undefined;
  const catalog=useMemo(()=>baseCatalog&&activeWorld?extendCatalog(baseCatalog,activeWorld.clubs):baseCatalog,[baseCatalog,activeWorld]);
  useEffect(()=>{
@@ -125,6 +138,7 @@ export function App(){
  useEffect(()=>{let active=true;if(career)getDynamicWorld(career.id).then(world=>{if(active)setDynamic({id:career.id,world});}).catch(error=>{if(active)setError(String(error));});return()=>{active=false;};},[career?.id]);
  const currentIdentity=(candidate:Career)=>candidate.identity??{...defaultIdentity,primary:candidate.color,symbol:candidate.symbol};
  const openCareer=(candidate:Career)=>{
+   cancelAdvance.current=true;setCalendarReport(null);
    setNewsSearchArticle(undefined);
    activeCareerId.current=candidate.id;
    setNewsPlayer(null);
@@ -177,23 +191,41 @@ export function App(){
      if(activeCareerId.current===career.id)setContractState({careerId:career.id,rows});
    }catch(error){setError(error instanceof Error?error.message:String(error));}
  };
- const advance=async(days:number)=>{
-   if(!career||advancing)return;
-   setAdvancing(true);
-   setCalendarReport(null);
-   setError('');
+ const advance=async(days:number|'next')=>{
+   if(!career||advancingRef.current)return;
+   advancingRef.current=true;cancelAdvance.current=false;
+   setAdvancing(true);setCalendarReport(null);setError('');
+   const limit=days==='next'?advanceLimit:days;
+   const active=()=>activeCareerId.current===career.id;
+   let saved=career;
+   let partial:AdvanceReport|undefined;
    try{
-     const {career:updated,report}=await advanceDays(career.id,career.day,days);
-     const [rows,players,legacy]=await Promise.all([listContracts(updated.id),listWorldPlayers(updated.id),listImportedPlayers(updated.id)]);
-     if(activeCareerId.current===updated.id){
-       setWorld({id:updated.id,rows:players});setImported({id:updated.id,rows:legacy});setCareer(updated);
-       setContractState({careerId:updated.id,rows});setCalendarReport({id:updated.id,report});
-       const birthday=nextAnniversary(updated.foundedDay,career.day+1);
-       if(birthday&&birthday.day<=updated.day)setAnniversary({id:updated.id,...birthday});
+     if(days!==1)setProgress({from:career.day,day:career.day,limit});
+     const {career:updated,report}=days===1?await advanceDays(career.id,career.day,1):
+       await runAdvance(career,limit,advanceDays,advancePlan,()=>cancelAdvance.current||!active(),setProgress,
+         (current,summary)=>{saved=current;partial=summary;});
+     saved=updated;
+     const birthday=nextAnniversary(updated.foundedDay,career.day+1);
+     if(active()&&birthday&&birthday.day<=updated.day)setAnniversary({id:updated.id,...birthday});
+     await refreshRoster(updated);
+     if(active()){
+       if(days!==1)setScreen('calendar');
+       setCalendarReport({id:updated.id,report});
      }
-     setSaves(await listCareers());
-   }catch(error){setError(error instanceof Error?error.message:String(error));}
-   finally{setAdvancing(false);}
+   }catch(error){
+     if(active()){
+       const message=error instanceof Error?error.message:String(error);
+       if(saved.day>career.day){
+         setCareer(saved);
+         try{await refreshRoster(saved);}catch{/* Keep the last committed date visible. */}
+         if(active()){
+           setScreen('calendar');
+           if(partial)setCalendarReport({id:saved.id,report:partial});
+           setError(message+' Último dia salvo em '+formatCareerDay(saved.day)+'.');
+         }
+       }else setError(message);
+     }
+   }finally{advancingRef.current=false;setAdvancing(false);setProgress(null);}
  };
  const update=(key:string,value:string)=>setForm({...form,[key]:value});
  const start=async()=>{setBusy(true);setError('');try{const c=await createCareer({...form,identity:draftIdentity});openCareer(c);setSaves(await listCareers());}catch(e){setError(String(e));}finally{setBusy(false);}};
@@ -216,6 +248,7 @@ export function App(){
  };
  const emblem=(c:Career)=><Emblem identity={currentIdentity(c)} code={c.code}/>;
  return <div className={screen==='menu'?'opening':screen==='wizard'?'application career-stage':'application career-hub'}>
+ {progress&&career&&<AdvanceProgress progress={progress} stop={()=>{cancelAdvance.current=true;}}/>}
  {!careerPage&&saveStatus&&<div className="save-status" role="status">{saveStatus}</div>}
  {career&&anniversary?.id===career.id&&!['menu','wizard','saves','settings','credits','editor','broadcast'].includes(screen)&&
    <div className="career-anniversary" role="status">{emblem(career)} Feliz aniversário, {career.name}! {anniversary.age} {anniversary.age===1?'ano de fundação':'anos de fundação'}.
@@ -311,7 +344,7 @@ export function App(){
  </main>:
  <div className={'layout command-layout career-workspace screen-'+screen}><a className="workspace-skip" href="#career-content">Ir para o conteúdo</a>
  {!career&&<nav className="guest-directory" aria-label="Exploração do mundo"><button onClick={()=>setScreen('organizations')}>Organizações</button><button onClick={()=>setScreen('leagues')}>Ligas e circuitos</button></nav>}
-<main ref={roomRef} id="career-content" tabIndex={-1} className="content">{screen==='broadcast'&&<header className="theater-bar"><strong>UEM <small>Central de transmissão</small></strong><div>{globalThis.document?.fullscreenEnabled&&<button onClick={()=>{const op=document.fullscreenElement?document.exitFullscreen():roomRef.current?.closest('.screen-broadcast')?.requestFullscreen();op?.catch(()=>setError('O navegador não permitiu alternar a tela cheia.'));}}>Tela cheia</button>}<button onClick={()=>setScreen('matches')}>Histórico</button><button onClick={()=>setScreen('dashboard')}>Voltar à carreira →</button></div></header>}{career&&screen==='calendar'&&<button onClick={()=>navigateNews('timeline')}>Linha do tempo →</button>}{career&&screen==='roster'&&<button onClick={()=>{setNewsPlayer(null);navigateNews('players');}}>Consultar jogadores →</button>}{screen==='organizations'||screen==='leagues'?catalog?<WorldDirectory key={(career?.id??'guest')+screen+newsOrganization} catalog={catalog} players={players} view={screen} initialOrganizationId={newsOrganization} onNavigate={setScreen} career={career} contracts={contracts}/>:<p>Catálogo indisponível.</p>:career&&['roster','players','ranked','market'].includes(screen)?!worldReady?<p role="status">Carregando jogadores da carreira…</p>:<Players key={career.id+screen+String(openRankedScouting)+newsDestination} initialNegotiations={newsDestination==='market:negotiations'||newsDestination==='market:pending'} pendingOffers={newsDestination==='market:pending'} onTryout={id=>navigateNews('academy:tryout:'+id)} initialScouting={openRankedScouting} initialPlayerId={null} career={career} players={players} contracts={contracts} organizations={Object.fromEntries((catalog?.organizations??[]).map(org=>[org.id,org.name]))} view={screen} onFinish={sign} onStarter={changeStarter} onUpdated={refreshRoster}/>:career&&screen==='news'?!worldReady?<p role="status">Carregando acontecimentos…</p>:<NewsPageView key={career.id+newsDestination} dynamicWorld={activeWorld} initialMessages={newsDestination==='news:messages'} initialArticle={newsSearchArticle} career={career} players={players} contracts={contracts} catalog={catalog} onPlayer={openNewsPlayer} onFixture={openCompetitionFixture} onNavigate={navigateNews}/>:career&&screen==='uniforms'?<UniformEditor key={career.id} career={career} onUpdated={refreshRoster}/>:career&&screen==='shop'?<EquipmentStore key={career.id} career={career} players={players} onUpdated={refreshRoster}/>:career&&screen==='meta'?<MetaHub key={career.id} career={career} players={players} contracts={contracts} onUpdated={refreshRoster}/>:career&&screen==='finances'?<Finances key={career.id+newsDestination} sponsorId={newsDestination.startsWith('sponsor:')?newsDestination.slice(8):undefined} career={career} players={players} onUpdated={refreshRoster} onCalendar={()=>setScreen('calendar')}/>:career&&screen==='trophies'?<TrophyRoom key={career.id} career={career} onPlayer={openNewsPlayer} onOpenPortal={()=>navigateNews('competitions')} onOpenEdition={(id,season)=>navigateNews('competition:'+season+':'+id)} onOpenFixture={openCompetitionFixture}/>:career&&screen==='competitions'?!worldReady?<p role="status">Carregando participantes…</p>:<Competitions key={career.id+newsCompetition.id} career={career} onNavigate={navigateNews} onPlayer={openNewsPlayer} initialEditionId={newsCompetition.id} initialSeason={newsCompetition.season} onSeasonStarted={async()=>{const world=await getDynamicWorld(career.id);if(activeCareerId.current===career.id)setDynamic({id:career.id,world});if(world.clubs.length)await refreshRoster(career);}} onOpenFixture={openCompetitionFixture} onOpenOrganization={id=>navigateNews(id==='career'?'dashboard':'organization:'+id)}/>:career&&screen==='matches'?<MatchArchive key={career.id} careerId={career.id} onOpen={row=>row.kind==='official'?openCompetitionFixture(row.id):openRoom('',row)} onFriendly={()=>openRoom()}/>:career&&screen==='broadcast'&&archiveRow?<ArchivedPlayback key={archiveRow.kind+archiveRow.id} careerId={career.id} row={archiveRow} firstWatch={scrimDebut} onPlayer={openNewsPlayer} onRoster={()=>setScreen('roster')} onTraining={()=>setScreen('training')}/>:career&&screen==='broadcast'?!worldReady||!catalog?<p role="status">Carregando elencos…</p>:<Matches key={career.id+competitionFixture} fixtureId={competitionFixture||undefined} onTraining={()=>setScreen('training')} onPlayer={openNewsPlayer} onCompetitions={()=>setScreen('competitions')} career={career} players={players} contracts={contracts} catalog={catalog} onUpdated={refreshRoster} onRoster={()=>setScreen('roster')}/>:career&&(screen==='academy'||screen==='training')?!worldReady?<p role="status">Carregando jogadores da carreira…</p>:<Academy key={career.id+screen+newsDestination} onScrim={(mode,day)=>openRoom('',{kind:'scrim',id:mode+':'+day,label:'Scrim'},true)} initialCandidate={newsDestination.startsWith('academy:tryout:')?Number(newsDestination.split(':')[2]):undefined} initialTab={newsDestination.startsWith('academy:tryout:')?'scouting':newsDestination==='academy:staff'?'athletes':undefined} career={career} players={players} contracts={contracts} view={screen} onUpdated={refreshRoster} onMarket={()=>setScreen('market')} onScouting={()=>navigateNews('ranked:scouting')} organizations={Object.fromEntries((catalog?.organizations??[]).map(org=>[org.id,org.name]))}/>:career&&screen==='timeline'?<CareerTimeline key={career.id} career={career} players={players} contracts={contracts}/>:career&&screen==='calendar'?<CareerCalendar key={career.id} onOperationsUpdate={refreshRoster} navigate={navigateNews} onTraining={()=>setScreen('training')} career={career} players={players} contracts={contracts} onRoster={()=>setScreen('roster')} advance={advance} busy={advancing} report={calendarReport?.id===career.id?calendarReport.report:undefined} onMatches={()=>openRoom()} onCompetitions={()=>setScreen('competitions')} onOpenFixture={openCompetitionFixture}/>:career&&screen==='diagnostics'?<CareerDiagnostics key={career.id} careerId={career.id} download={download}/>:career&&screen==='identity'?<><h1>Identidade da organização</h1><EmblemDownload identity={currentIdentity(career)} code={career.code}/><IdentityEditor value={draftIdentity} code={career.code} onChange={setDraftIdentity}/><footer><button disabled={busy} onClick={()=>setScreen('dashboard')}>Cancelar</button><button className="primary" disabled={busy} onClick={commitIdentity}>Salvar identidade</button></footer></>:career&&<CareerDashboard saveStatus={saveStatus} key={career.id} search={<GlobalSearch career={career} players={worldReady?players:[]} catalog={catalog} onSelect={openSearchHit}/>} editIdentity={editIdentity} catalog={catalog} onNewsPlayer={openNewsPlayer} onNewsFixture={openCompetitionFixture} career={career} country={countries[career.country]??career.country} players={players} contracts={contracts} emblem={emblem(career)} leagueName={catalog?.leagues.find(league=>league.id===career.entry?.leagueId)?.name} navigate={screen=>{if(screen==='matches')setCompetitionFixture('');if(screen==='players')setNewsPlayer(null);navigateNews(screen);}} advance={()=>advance(1)} busy={advancing}/>}</main></div>}
+<main ref={roomRef} id="career-content" tabIndex={-1} className="content">{screen==='broadcast'&&<header className="theater-bar"><strong>UEM <small>Central de transmissão</small></strong><div>{globalThis.document?.fullscreenEnabled&&<button onClick={()=>{const op=document.fullscreenElement?document.exitFullscreen():roomRef.current?.closest('.screen-broadcast')?.requestFullscreen();op?.catch(()=>setError('O navegador não permitiu alternar a tela cheia.'));}}>Tela cheia</button>}<button onClick={()=>setScreen('matches')}>Histórico</button><button onClick={()=>setScreen('dashboard')}>Voltar à carreira →</button></div></header>}{career&&screen==='calendar'&&<button onClick={()=>navigateNews('timeline')}>Linha do tempo →</button>}{career&&screen==='roster'&&<button onClick={()=>{setNewsPlayer(null);navigateNews('players');}}>Consultar jogadores →</button>}{screen==='organizations'||screen==='leagues'?catalog?<WorldDirectory key={(career?.id??'guest')+screen+newsOrganization} catalog={catalog} players={players} view={screen} initialOrganizationId={newsOrganization} onNavigate={setScreen} career={career} contracts={contracts}/>:<p>Catálogo indisponível.</p>:career&&['roster','players','ranked','market'].includes(screen)?!worldReady?<p role="status">Carregando jogadores da carreira…</p>:<Players key={career.id+screen+String(openRankedScouting)+newsDestination} initialRenewalId={newsDestination.startsWith('roster:renew:')?Number(newsDestination.slice(13)):undefined} focusDeal={dealId(newsDestination)} initialNegotiations={newsDestination==='market:negotiations'||newsDestination==='market:pending'} pendingOffers={newsDestination==='market:pending'} onTryout={id=>navigateNews('academy:tryout:'+id)} initialScouting={openRankedScouting} initialPlayerId={null} career={career} players={players} contracts={contracts} organizations={Object.fromEntries((catalog?.organizations??[]).map(org=>[org.id,org.name]))} view={screen} onFinish={sign} onStarter={changeStarter} onUpdated={refreshRoster}/>:career&&screen==='news'?!worldReady?<p role="status">Carregando acontecimentos…</p>:<NewsPageView key={career.id+newsDestination} dynamicWorld={activeWorld} initialMessages={newsDestination==='news:messages'} initialArticle={newsSearchArticle} career={career} players={players} contracts={contracts} catalog={catalog} onPlayer={openNewsPlayer} onFixture={openCompetitionFixture} onNavigate={navigateNews}/>:career&&screen==='uniforms'?<UniformEditor key={career.id} career={career} onUpdated={refreshRoster}/>:career&&screen==='shop'?<EquipmentStore key={career.id} career={career} players={players} onUpdated={refreshRoster}/>:career&&screen==='meta'?<MetaHub key={career.id} career={career} players={players} contracts={contracts} onUpdated={refreshRoster}/>:career&&screen==='finances'?<Finances key={career.id+newsDestination} sponsorId={newsDestination.startsWith('sponsor:')?newsDestination.slice(8):undefined} career={career} players={players} onUpdated={refreshRoster} onCalendar={()=>setScreen('calendar')}/>:career&&screen==='trophies'?<TrophyRoom key={career.id} career={career} onPlayer={openNewsPlayer} onOpenPortal={()=>navigateNews('competitions')} onOpenEdition={(id,season)=>navigateNews('competition:'+season+':'+id)} onOpenFixture={openCompetitionFixture}/>:career&&screen==='competitions'?!worldReady?<p role="status">Carregando participantes…</p>:<Competitions key={career.id+newsCompetition.id} career={career} onNavigate={navigateNews} onPlayer={openNewsPlayer} initialEditionId={newsCompetition.id} initialSeason={newsCompetition.season} destination={newsDestination.split(':')[0]} onSeasonStarted={async()=>{const world=await getDynamicWorld(career.id);if(activeCareerId.current===career.id)setDynamic({id:career.id,world});if(world.clubs.length)await refreshRoster(career);}} onOpenFixture={openCompetitionFixture} onOpenOrganization={id=>navigateNews(id==='career'?'dashboard':'organization:'+id)}/>:career&&screen==='matches'?<MatchArchive key={career.id} careerId={career.id} onOpen={row=>row.kind==='official'?openCompetitionFixture(row.id):openRoom('',row)} onFriendly={()=>openRoom()}/>:career&&screen==='broadcast'&&archiveRow?<ArchivedPlayback key={archiveRow.kind+archiveRow.id} careerId={career.id} row={archiveRow} firstWatch={scrimDebut} onPlayer={openNewsPlayer} onRoster={()=>setScreen('roster')} onTraining={()=>setScreen('training')}/>:career&&screen==='broadcast'?!worldReady||!catalog?<p role="status">Carregando elencos…</p>:<Matches key={career.id+competitionFixture} fixtureId={competitionFixture||undefined} onTraining={()=>setScreen('training')} onPlayer={openNewsPlayer} onCompetitions={()=>setScreen('competitions')} career={career} players={players} contracts={contracts} catalog={catalog} onUpdated={refreshRoster} onRoster={()=>setScreen('roster')}/>:career&&(screen==='academy'||screen==='training')?!worldReady?<p role="status">Carregando jogadores da carreira…</p>:<Academy key={career.id+screen+newsDestination} onScrim={(mode,day)=>openRoom('',{kind:'scrim',id:mode+':'+day,label:'Scrim'},true)} initialCandidate={newsDestination.startsWith('academy:tryout:')?Number(newsDestination.split(':')[2]):undefined} initialTab={newsDestination.startsWith('academy:tryout:')?'scouting':newsDestination==='academy:staff'?'athletes':undefined} career={career} players={players} contracts={contracts} view={screen} onUpdated={refreshRoster} onMarket={()=>setScreen('market')} onScouting={()=>navigateNews('ranked:scouting')} organizations={Object.fromEntries((catalog?.organizations??[]).map(org=>[org.id,org.name]))}/>:career&&screen==='timeline'?<CareerTimeline key={career.id} career={career} players={players} contracts={contracts}/>:career&&screen==='calendar'?<CareerCalendar key={career.id} initialTrip={newsDestination.startsWith('trip:')?newsDestination.slice(5):undefined} onArticle={openArticle} dismiss={()=>setCalendarReport(null)} onOperationsUpdate={refreshRoster} navigate={navigateNews} onTraining={()=>setScreen('training')} career={career} players={players} contracts={contracts} onRoster={()=>setScreen('roster')} advance={advance} busy={advancing} report={calendarReport?.id===career.id?calendarReport.report:undefined} onMatches={()=>openRoom()} onCompetitions={()=>setScreen('competitions')} onOpenFixture={openCompetitionFixture}/>:career&&screen==='diagnostics'?<CareerDiagnostics key={career.id} careerId={career.id} download={download}/>:career&&screen==='identity'?<><h1>Identidade da organização</h1><EmblemDownload identity={currentIdentity(career)} code={career.code}/><IdentityEditor value={draftIdentity} code={career.code} onChange={setDraftIdentity}/><footer><button disabled={busy} onClick={()=>setScreen('dashboard')}>Cancelar</button><button className="primary" disabled={busy} onClick={commitIdentity}>Salvar identidade</button></footer></>:career&&<CareerDashboard saveStatus={saveStatus} key={career.id} search={<GlobalSearch career={career} players={worldReady?players:[]} catalog={catalog} onSelect={openSearchHit}/>} editIdentity={editIdentity} catalog={catalog} onNewsPlayer={openNewsPlayer} onNewsFixture={openCompetitionFixture} career={career} country={countries[career.country]??career.country} players={players} contracts={contracts} emblem={emblem(career)} leagueName={catalog?.leagues.find(league=>league.id===career.entry?.leagueId)?.name} navigate={screen=>{if(screen==='matches')setCompetitionFixture('');if(screen==='players')setNewsPlayer(null);navigateNews(screen);}} advance={()=>advance(1)} advanceNext={()=>advance('next')} busy={advancing}/>}</main></div>}
  {consulted&&career&&<PlayerProfilePanel key={consulted.id} player={consulted} players={players} career={career} contracts={contracts} organizations={Object.fromEntries((catalog?.organizations??[]).map(org=>[org.id,org.name]))} onClose={()=>setNewsPlayer(null)}/>}
  {screen!=='menu'&&screen!=='dashboard'&&<footer className="game-version-footer">{gameVersion}</footer>}
  </div>;
