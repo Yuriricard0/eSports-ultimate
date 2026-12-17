@@ -14,19 +14,20 @@ import {useViewPreference} from './view-preferences';
 const sections=['Todas','Em andamento','Em breve','Minha organização','Internacionais','Favoritas','Resultados'] as const;
 function focusEntry(node:HTMLElement|null){node?.scrollIntoView({block:'center'});}
 
-export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonStarted,onNavigate,onPlayer,initialEditionId='',initialSeason=0,destination}:{destination?:string;career:Career;onNavigate?:(screen:'calendar'|'roster'|'finances'|'training')=>void;onPlayer?:(id:number)=>void;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string)=>void;onSeasonStarted?:()=>Promise<void>;initialEditionId?:string;initialSeason?:number}){
+export function Competitions({embedded=false,career,onOpenFixture,onOpenOrganization,onSeasonStarted,onNavigate,onPlayer,initialEditionId='',initialSeason=0,destination}:{embedded?:boolean;destination?:string;career:Career;onNavigate?:(screen:'calendar'|'roster'|'finances'|'training')=>void;onPlayer?:(id:number)=>void;onOpenFixture:(id:string)=>void;onOpenOrganization?:(id:string,team:string,mode:string)=>void;onSeasonStarted?:()=>Promise<void>;initialEditionId?:string;initialSeason?:number}){
  const [state,setState]=useState<CompetitionState|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const entryId=destination==='competition-entry'?initialEditionId:'';
  const [initialTab,setInitialTab]=useState<'Regulamento'|'Agenda'|'Tabela'|undefined>(
    destination==='competition-rules'?'Regulamento':destination==='competition-table'?'Tabela':destination==='competition-agenda'?'Agenda':undefined);
  const [review,setReview]=useState(entryId);
- const prefix=career.id+':competitions:';
+ const prefix=career.id+(embedded?':consult:'+initialEditionId+':':':competitions:');
  const [year,setYear]=useViewPreference(prefix+'season',initialSeason);
  const [selected,setEdition]=useViewPreference(prefix+'edition',entryId?'':initialEditionId);
  const [section,setSection]=useViewPreference<typeof sections[number]>(prefix+'section','Todas');
  const [mode,setMode]=useViewPreference(prefix+'mode',''),[region,setRegion]=useViewPreference(prefix+'region','');
+ const favoriteKey=career.id+':competitions:favorites';
  const [favorites,setFavorites]=useState<string[]>(()=>{
-   try{const stored:unknown=JSON.parse(localStorage.getItem(prefix+'favorites')??'[]');return Array.isArray(stored)?stored.filter((item):item is string=>typeof item==='string'):[];}
+   try{const stored:unknown=JSON.parse(localStorage.getItem(favoriteKey)??'[]');return Array.isArray(stored)?stored.filter((item):item is string=>typeof item==='string'):[];}
    catch{return [];}
  });
  const [training,setTraining]=useState<TrainingAgendaItem[]|null>(null);
@@ -48,12 +49,12 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
    return()=>{active=false;};
  },[career,state]);
  const season=state?.seasons.find(s=>s.number===year)??state?.seasons[0];
- const detailSeason=state?.seasons.find(item=>item.editions.some(event=>event.id===selected));
+ const detailSeason=state?.seasons.find(item=>(!embedded||selected!==initialEditionId||item.number===initialSeason)&&item.editions.some(event=>event.id===selected));
  const edition=detailSeason?.editions.find(event=>event.id===selected);
  const latest=state?.seasons[0],finished=!latest||latest.editions.every(e=>e.champion);
  const toggleFavorite=(key:string)=>{
    const next=favorites.includes(key)?favorites.filter(item=>item!==key):[...favorites,key];
-   setFavorites(next);try{localStorage.setItem(prefix+'favorites',JSON.stringify(next));}catch{}
+   setFavorites(next);try{localStorage.setItem(favoriteKey,JSON.stringify(next));}catch{}
  };
  const regions=[...new Set(state?.seasons.flatMap(item=>item.editions.map(event=>event.region))??[])].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const visible=(season?.editions??[]).filter(event=>(!mode||event.mode===mode)&&(!region||event.region===region)&&(
@@ -66,8 +67,9 @@ export function Competitions({career,onOpenFixture,onOpenOrganization,onSeasonSt
    try{await action();setState(await listCompetitions(career.id));}
    catch(reason){setError(reason instanceof Error?reason.message:String(reason));}finally{setBusy(false);}
  };
+ if(embedded&&!edition)return <p role="status">{error||(!state?'Consultando competição…':'Edição indisponível nesta carreira.')}</p>;
  if(state&&edition&&detailSeason)return <CompetitionEdition key={edition.id} edition={edition} season={detailSeason} seasons={state.seasons} preferenceKey={prefix} onPlayer={onPlayer} initialTab={initialTab}
-   day={career.day} back={()=>{setEdition('');setInitialTab(undefined);}} openEdition={event=>{setInitialTab(undefined);setEdition(event.id);}} openFixture={onOpenFixture} openOrganization={onOpenOrganization}
+   day={career.day} back={embedded?undefined:()=>{setEdition('');setInitialTab(undefined);}} openEdition={event=>{setInitialTab(undefined);setEdition(event.id);}} openFixture={onOpenFixture} openOrganization={onOpenOrganization}
    favorite={favorites.includes(edition.key)} toggleFavorite={()=>toggleFavorite(edition.key)}/>;
  return <>
    <header className="event-hero event-portal-hero"><div><span className="event-kicker">{formatCareerDay(career.day)}</span><h1>Portal de Competições</h1>

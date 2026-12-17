@@ -1,0 +1,48 @@
+.agenda-list{display:grid;gap:7px;margin:14px 0;min-width:0}
+.agenda-entry{display:grid;grid-template-columns:110px minmax(0,1fr) auto;align-items:center;gap:16px;padding:12px 16px;border-radius:8px;background:#111827;border:1px solid #2e384d}
+.agenda-entry>div{display:grid;gap:3px;overflow-wrap:anywhere}
+.agenda-entry time{font-weight:700;font-variant-numeric:tabular-nums}
+.agenda-entry small,.agenda-entry span{color:#c2cfe2}
+.agenda-entry strong{font-size:.96rem;color:#d9e4f4}
+.agenda-entry[data-mode=MOBA]{--discipline:#92c4ff}
+.agenda-entry[data-mode=FPS]{--discipline:#ffb47e}
+.agenda-entry[data-mode]:not([data-mode=""]) strong{color:var(--discipline)}
+.agenda-entry strong::before{content:'';display:inline-block;width:6px;height:12px;margin-right:8px;transform:skewX(-14deg);background:var(--discipline,#96a4bc)}
+.agenda-entry button{padding:7px 12px;font-size:.9rem}
+.agenda-cluster,.agenda-indicator{--accent:#97bdff;--tint:#172841}
+[data-level="Atenção necessária"]{--accent:#ffcc78;--tint:#382a1f}
+[data-level="Conflito real"]{--accent:#ff8098;--tint:#3d1c2b}
+.agenda-cluster{border-radius:10px;border:1px solid #38435a;border-left:3px solid var(--accent);background:linear-gradient(115deg,var(--tint),#101521 80%)}
+.career-hub .agenda-cluster>header{height:auto;background:transparent;display:flex;gap:6px 18px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 16px;font-size:.93rem}
+.agenda-cluster>header strong,.agenda-indicator summary strong{color:var(--accent)}
+.agenda-cluster .agenda-entry{background:#070b1266;border:0;border-top:1px solid #ffffff18;border-radius:0}
+.agenda-entry .agenda-conflict{color:#ff97ab}
+.command .agenda-indicator{padding:7px 9px;border-radius:6px;border-left:3px solid var(--accent);background:linear-gradient(100deg,var(--tint),#141b2b);margin-bottom:7px;font-size:.85rem;line-height:1.35}
+.command .agenda-indicator button{display:block;text-align:left;width:100%;margin-top:5px;font-size:.9rem;white-space:normal;overflow-wrap:anywhere}
+.command .agenda-indicator small{display:block;color:#ff97ab}
+.related-view{color-scheme:dark;margin:auto;background:linear-gradient(150deg,#1a2334,#0c101b 62%);color:#f5f7ff;width:min(1090px,94vw);max-height:90dvh;padding:0 clamp(12px,2vw,25px) 22px;border:1px solid #424e66;border-radius:14px;box-shadow:0 24px 80px #000b;overscroll-behavior:contain;overflow:auto;scroll-padding-top:65px}
+.related-view::backdrop{background:#040715bd}
+body:has(.related-view[open]){overflow:hidden}
+.career-hub .related-view>header{height:auto;position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:10px 0;z-index:3;background:#171f2e;border-bottom:1px solid #41495f;margin-bottom:14px}
+.related-view>header strong{text-transform:uppercase;letter-spacing:.08em;color:#bdc9dd}
+.related-view>header button{background:#341928;border-color:#a53555}
+.related-view h1{font-size:clamp(22px,2vw,34px)}
+button.relation-link,.event-fixtures button.relation-link,.event-participants button.relation-link,.player-table button.relation-link{border:0;background:transparent;box-shadow:none;color:#c6defe;text-decoration:underline;text-decoration-color:#8299bd;text-underline-offset:3px;padding:3px 1px;font-size:inherit;text-align:left;white-space:normal}
+button.relation-link:hover{color:#fff;text-decoration-color:#ff3b66}
+.profile-relations{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin:10px 0}
+.team-editions,.profile-relations details{background:#121a29;border:1px solid #39475e;border-radius:8px;padding:10px 14px}
+.team-editions{margin:12px 0}
+.profile-relations details{margin:0;flex:1 1 214px}
+.team-editions summary,.profile-relations summary{font-weight:600;color:#e0edff;cursor:pointer}
+.team-editions .relation-link{display:block;margin:9px 0 0}
+:is(.related-view,.agenda-list,.agenda-indicator,.profile-relations,.team-editions) :focus-visible,button.relation-link:focus-visible{outline:3px solid #ffbd60;outline-offset:3px}
+@media(max-width:700px){
+ .agenda-entry{grid-template-columns:minmax(0,1fr);gap:7px;padding:11px}
+ .agenda-entry>div:first-child{display:flex;gap:10px;align-items:center}
+ .agenda-entry button{justify-self:start}
+ .related-view{width:96vw;max-width:96vw}
+}
+.career-hub .agenda-filters{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-block:12px}
+.career-hub .agenda-filters select{width:min(100%,290px)}
+.career-hub .agenda-filters label{display:flex;align-items:center;gap:8px;margin:0}
+.career-hub .agenda-filters input{width:17px;height:17px;margin:0}

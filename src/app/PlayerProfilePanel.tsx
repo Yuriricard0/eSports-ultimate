@@ -16,15 +16,16 @@ import {perkById,personalityNames,prospect} from '../game-core/traits';
 import {styleOf} from '../game-core/team-analysis';
 import {personalObjectiveNames,objectiveDetails} from '../game-core/player-identity';
 import {playerMilestones,type PlayerMilestone} from '../game-core/player-milestones';
-import {currentPlayerSituation} from '../game-core/news';
+import {affiliation} from '../game-core/career-links';
+import {TeamCompetitions,type CareerLinks} from './TeamCompetitions';
 import {listPlayerMilestones,listRankedPlayerHistory} from '../persistence/repository';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
 
 const regions=new Intl.DisplayNames(['pt-BR'],{type:'region'});
 
-export function PlayerProfilePanel({player,players,career,contracts,organizations,startFull=false,marketAction,onClose}:{
- player:Player;players:Player[];career?:Career|null;contracts:Contract[];organizations:Record<string,string>;startFull?:boolean;marketAction?:React.ReactNode;onClose:()=>void;
+export function PlayerProfilePanel({links,player,players,career,contracts,organizations,startFull=false,marketAction,onClose}:{
+ links?:CareerLinks;player:Player;players:Player[];career?:Career|null;contracts:Contract[];organizations:Record<string,string>;startFull?:boolean;marketAction?:React.ReactNode;onClose:()=>void;
 }){
  const dialog=useRef<HTMLDialogElement>(null);
  const [full,setFull]=useState(startFull);
@@ -55,6 +56,11 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
  const country=/^[A-Z]{2}$/.test(player.country)?regions.of(player.country):'Região não informada';
  const age=athleteAge(player.birthDay,day);
  const mode=player.mode==='MOBA'||player.mode==='FPS'?player.mode:null;
+ const club=affiliation(player,contracts,day,links?.catalog,links?.loans);
+ const clubId=club.organization;
+ const clubName=clubId==='career'?career?.name:clubId?organizations[clubId]:!career&&player.organization?organizations[player.organization]:undefined;
+ const situation=player.status==='retired'?'Aposentado':player.status==='ranked'?'Ranked · amador':
+   player.onLoan?'Empréstimo':player.organization&&(!player.aiContractEnd||player.aiContractEnd>=day)?'Organização indisponível':'Livre no mercado';
  const externalProspect=player.status==='ranked'&&!contracts.some(row=>row.player_id===player.id);
  const analysis=mode&&!externalProspect?analyzeRoles(player.attributes,mode,player.role):null;
  const markers=playerMarkers(player,age,analysis?.versatility);
@@ -63,10 +69,20 @@ export function PlayerProfilePanel({player,players,career,contracts,organization
    const perk=perkById.get(instance.id);return perk?[perk]:[];
  });
  return <dialog ref={dialog} className={`player-profile-dialog${full?' full-profile':''}`} aria-label={`Perfil de ${player.nickname}`}
-   onCancel={event=>{event.preventDefault();onClose();}}>
+   onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}}}
+   onCancel={event=>{event.preventDefault();event.stopPropagation();onClose();}}>
    <div className="profile-heading"><PlayerPortrait index={player.portraitIndex}/><div><small>{modalityLabel(player.mode)} · {roleNames[player.role]??player.role}</small><h2>{player.nickname}</h2><p>{player.name}</p></div><button autoFocus onClick={onClose}>Fechar perfil</button></div>
    <p>{age} anos · {country}</p>
-   <p className="athlete-status"><strong>Overall {Math.round(player.overall)}</strong> · {currentPlayerSituation(player,contracts,organizations,career?.name??'Minha organização')}{!externalProspect&&condition&&` · Moral ${Math.round(condition.morale)}`}</p>
+   <p className="athlete-status"><strong>Overall {Math.round(player.overall)}</strong> · {clubName&&clubId&&links?<button className="relation-link" onClick={()=>links.open({kind:'club',id:clubId,team:club.team,mode:player.mode})}>{clubName} ↗</button>:clubName??situation}{club.academy&&' · Academy'}{club.loan&&' · Empréstimo'}{!externalProspect&&condition&&` · Moral ${Math.round(condition.morale)}`}</p>
+   {clubId&&<div className="profile-relations">
+     {(club.end||club.salary||club.team)&&<details>
+       <summary>{club.loan?'Empréstimo':club.end||club.salary?'Contrato':'Vínculo atual'}{club.end?' até '+formatCareerDay(club.end):''}</summary>
+       {!club.end&&!club.salary&&<p>Equipe · {clubName}. Prazo e salário indisponíveis.</p>}
+       {!!club.salary&&<p>Salário por período · $ {(club.salary/100).toLocaleString('pt-BR')}</p>}
+       {club.manageable&&links?<button className="relation-link" onClick={()=>links.open({kind:'renew',id:player.id})}>Gerenciar contrato ↗</button>:<small>Somente consulta</small>}
+     </details>}
+     {careerId&&links&&club.team&&<TeamCompetitions careerId={careerId} organization={clubId} team={club.team} mode={player.mode} links={links}/>}
+   </div>}
    {marketAction&&<div className="profile-market-action">{marketAction}</div>}
    {!!markers.length&&<div className="player-markers">{markers.map(marker=><details key={marker.label}><summary>{marker.label}</summary><p>{marker.description}</p></details>)}</div>}
    <p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p>

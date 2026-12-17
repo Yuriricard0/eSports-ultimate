@@ -15,7 +15,7 @@ test('abre e restaura um backup web V1.0 sem metadados de versão',async()=>{
  const connect=()=>workerHarness(db,catalog,{filePath,scratchDirectory:directory});
  try{
    await connect()('list');
-   db.exec(`DROP TABLE web_save_metadata; DROP TABLE web_save_versions;
+   db.exec(`DROP TABLE web_career_philosophy; DROP TABLE web_save_metadata; DROP TABLE web_save_versions;
      INSERT INTO careers VALUES('legacy','Antiga','ANT','BR','MOBA','Normal',21500000,'#ef123b','animals_wolf','2026-10-01',38);
      PRAGMA user_version=10;`);
    db.close();
@@ -23,11 +23,13 @@ test('abre e restaura um backup web V1.0 sem metadados de versão',async()=>{
    db=new DatabaseSync(filePath);
    const request=connect();
    const [original]=await request('list');
+   assert.equal(original.philosophy,'equilibrada');
    assert.equal(original.createdVersion,null);assert.equal(original.lastGameVersion,null);assert.equal(original.foundedDay,null);
    const restored=await request('import',{bytes:bytes.buffer,kind:'web'});
    assert.equal(restored.length,2);
    const copy=restored.find((save:{id:string})=>save.id!=='legacy');
    assert.ok(copy);
+   assert.equal(copy.philosophy,'equilibrada');
    assert.equal(copy.createdVersion,null);
    assert.equal(copy.balance,21500000);
    assert.equal(copy.day,38);assert.equal(copy.lastGameVersion,null);

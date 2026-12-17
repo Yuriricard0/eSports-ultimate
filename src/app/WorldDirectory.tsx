@@ -1,4 +1,7 @@
 import {modalityLabel,modalityOptions} from '../game-core/modalities';
+import {TeamCompetitions,type CareerLinks} from './TeamCompetitions';
+import {activeLoans} from '../game-core/loans';
+import {hasRivalContract} from '../game-core/competition-registration';
 import {useMemo,useState} from 'react';
 import {filterOrganizations,type Organization,type WorldCatalog,type WorldFilter} from '../game-core/world';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -22,14 +25,14 @@ function ClubLogo({club}:{club:Organization}) {
     : <span className="monogram" title="Logo original pendente">{club.code}</span>;
 }
 
-export function WorldDirectory({catalog,players,view,onNavigate,career,contracts=[],initialOrganizationId=''}:{
+export function WorldDirectory({links,embedded=false,initialTeamId='',initialMode='',catalog,players,view,onNavigate,career,contracts=[],initialOrganizationId=''}:{
   catalog:WorldCatalog;players:Player[];view:'organizations'|'leagues';onNavigate:(view:string)=>void;
-  career?:Career|null;contracts?:Contract[];initialOrganizationId?:string;
+  links?:CareerLinks;embedded?:boolean;initialTeamId?:string;initialMode?:string;career?:Career|null;contracts?:Contract[];initialOrganizationId?:string;
 }) {
   const [filter,setFilter]=useViewPreference(`${career?.id??'guest'}:${view}:filters`,defaults);
-  const [page,setPage]=useState(0);
+  const [page,setPage]=useViewPreference((career?.id??'guest')+':'+view+':page',0);
   const [clubId,setClubId]=useState(initialOrganizationId);
-  const [teamId,setTeamId]=useState('');
+  const [teamId,setTeamId]=useState(initialTeamId);
   const [profileId,setProfileId]=useState<number|null>(null);
   const [showStrength,setShowStrength]=useState(false);
   const [strengthMode,setStrengthMode]=useState(career?.mode??'MOBA');
@@ -38,9 +41,15 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
   const displaced=catalog.teams.find(team=>team.id===career?.entry?.displacedTeamId);
   const club=catalog.organizations.find(org=>org.id===clubId);
   const teams=catalog.teams.filter(team=>team.organization===clubId);
-  const team=teams.find(team=>team.id===teamId)??teams[0];
+  const team=teams.find(t=>t.id===teamId)??teams.find(t=>leaguesById.get(t.league)?.discipline===(initialMode||filter.mode))??teams[0];
   const league=team&&leaguesById.get(team.league);
-  const teamPlayers=team ? players.filter(player=>player.team===team.id) : [];
+  const loans=new Map(activeLoans(links?.loans??[],career?.day??1).map(l=>[l.player_id,l.destination]));
+  const owned=new Set(contracts.filter(c=>!c.end_day||c.end_day>=(career?.day??1)).map(c=>c.player_id));
+  const teamPlayers=team?players.filter(player=>{
+    if(owned.has(player.id))return false;
+    if(player.onLoan)return loans.get(player.id)===team.id;
+    return player.team===team.id&&player.organization===clubId&&hasRivalContract(player,career?.day??1);
+  }):[];
   const profile=teamPlayers.find(player=>player.id===profileId);
   const strength=estimatedStrength(teamPlayers);
   const countries=[...new Set(catalog.organizations.map(org=>org.country))].sort((a,b)=>countryName(a).localeCompare(countryName(b),'pt-BR'));
@@ -53,11 +62,13 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
     setTeamId(catalog.teams.find(team=>team.organization===id&&team.league===filter.league)?.id??'');
   };
 
+  if(embedded&&!club)return <p role="status">Organização indisponível no catálogo atual.</p>;
   if(club&&view==='organizations') return <>
-    <button onClick={()=>setClubId('')}>← Organizações</button>
+    {!embedded&&<button onClick={()=>setClubId('')}>← Organizações</button>}
+    {initialTeamId&&initialTeamId!==team?.id&&<p>Equipe histórica indisponível. Exibindo as divisões atuais.</p>}
     <div className="club-profile-title"><ClubLogo club={club}/><div><h1>{club.name}</h1><p>{countryName(club.country)} · Reputação {club.reputation}</p></div></div>
     <div className="world-filters" aria-label="Equipes da organização">
-      {teams.map(row=><button key={row.id} aria-pressed={team?.id===row.id} onClick={()=>setTeamId(row.id)}>
+      {teams.map(row=><button key={row.id} aria-pressed={team?.id===row.id} onClick={()=>{setProfileId(null);setTeamId(row.id);}}>
         {row.name} · {modalityLabel(leaguesById.get(row.league)?.discipline??'')} · {row.academy?'Academia':'Principal'}
       </button>)}
     </div>
@@ -66,13 +77,18 @@ export function WorldDirectory({catalog,players,view,onNavigate,career,contracts
       <p>{league.season}{team.tier>0?' · Tier '+team.tier:''}{team.global_rank>0?' · VRS global #'+team.global_rank:''}</p>
       <ClubDna careerId={career?.id} organization={club.id} players={teamPlayers} day={career?.day??1} reputation={club.reputation} academy={team.academy} hasAcademy={teams.some(item=>item.academy)}/>
       <p>Força estimada: {strength===null?'—':strength.toLocaleString('pt-BR')}</p>
+      {career&&links&&<TeamCompetitions key={team.id} careerId={career.id} organization={club.id} team={team.id} mode={league.discipline} history links={links}/>}
+      <h3>Elenco atual · {modalityLabel(league.discipline)}</h3>
       <ul className="world-roster">{teamPlayers.map(player=><li key={player.id}>
         <PlayerPortrait index={player.portraitIndex}/><div><strong>{player.nickname}</strong><small>{roleNames[player.role]}</small></div><b>OVR {Math.round(player.overall)}</b>
         <button aria-label={`Perfil de ${player.nickname}`} onClick={()=>setProfileId(player.id)}>Perfil →</button>
       </li>)}</ul>
       {!teamPlayers.length&&<p>Elenco indisponível no catálogo.</p>}
     </section>}
-    {profile&&<PlayerProfilePanel key={profile.id} player={profile} players={players} career={career} contracts={contracts}
+    {profile&&<PlayerProfilePanel links={links&&{...links,open:item=>{
+      if(item.kind==='club'&&item.id===club.id)setProfileId(null);
+      else links.open(item);
+    }}} key={profile.id} player={profile} players={players} career={career} contracts={contracts}
       organizations={Object.fromEntries(catalog.organizations.map(org=>[org.id,org.name]))} onClose={()=>setProfileId(null)}/>}
   </>;
 

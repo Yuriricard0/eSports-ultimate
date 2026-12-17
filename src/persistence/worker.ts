@@ -1,3 +1,4 @@
+import {defaultPhilosophy} from '../game-core/philosophy';
 import {academyCup,academyCupSchema} from '../game-core/academy-cup';
 import {learnMatch,practiceMeta} from '../game-core/competitive-meta';
 import {betweenPatches,metaSchema,patchAt,rulesFor,type Rulebook,type Release} from '../game-core/patches';
@@ -71,7 +72,7 @@ function publicPlayer({ceiling:_,temperament:__,perkEvents:___,perkInfluences,..
  return {...player,perks,roleMoraleHistory:discovered?player.roleMoraleHistory:undefined,perkInfluences:publicPerkInfluences(perkInfluences,perks),
    perkHistory:discovered?player.perkHistory:player.perkHistory?.filter(event=>perks.some(perk=>perk.id===event.id))};
 }
-const careerQuery=`SELECT careers.*, w.config,
+const careerQuery=`SELECT careers.*, w.config, p.philosophy,
  (SELECT json_group_array(company) FROM web_sponsors WHERE career_id=careers.id AND state='accepted' AND careers.day BETWEEN accepted_day AND accepted_day+duration-1) AS activeBrands, (SELECT config FROM web_uniforms u WHERE u.career_id=careers.id AND u.variant='home') AS uniformHome,
  (SELECT config FROM web_uniforms u WHERE u.career_id=careers.id AND u.variant='away') AS uniformAway, COALESCE(s.name,'') AS saveName, v.created_version AS createdVersion, m.last_version AS lastGameVersion, m.founded_day AS foundedDay,
  e.league_id AS entryLeague,e.kind AS entryKind,e.displaced_team_id AS displacedTeam,
@@ -79,11 +80,13 @@ const careerQuery=`SELECT careers.*, w.config,
  MIN(100,40+COALESCE((SELECT SUM(reputation) FROM web_competition_awards a WHERE a.career_id=careers.id AND a.organization='career'),0)) AS reputation
  FROM careers LEFT JOIN web_identity w ON w.career_id=careers.id
  LEFT JOIN web_save_names s ON s.career_id=careers.id LEFT JOIN web_career_entry e ON e.career_id=careers.id
+ LEFT JOIN web_career_philosophy p ON p.career_id=careers.id
  LEFT JOIN web_save_metadata m ON m.career_id=careers.id LEFT JOIN web_save_versions v ON v.career_id=careers.id`;
 function hydrate(row:Record<string,unknown>|undefined){
  if(!row)return undefined;
  const {config,entryLeague,entryKind,displacedTeam,uniformHome,uniformAway,activeBrands,...data}=row;
  const career=data as Career&{uniforms?:Uniforms};
+ career.philosophy??=defaultPhilosophy;
  for(const [variant,value] of [['home',uniformHome],['away',uniformAway]] as const)if(typeof value==='string'){
    try{
      const shirt=validateUniform(JSON.parse(value));
@@ -587,6 +590,7 @@ async function handleRequest(event:MessageEvent){
  const world=addRankedProspects(generateWorld(await loadPlayers(),seed),seed).map(player=>withPersonalObjective(player,1));
  atomic(()=>{
    db.exec({sql:'INSERT INTO careers(id,name,code,country,mode,difficulty,balance,color,symbol,created) VALUES(?,?,?,?,?,?,?,?,?,?)',bind:[careerId,c.name,c.code,c.country,c.mode,c.difficulty,c.balance,c.color,c.symbol,new Date().toISOString()]});
+   db.exec({sql:'INSERT INTO web_career_philosophy VALUES(?,?)',bind:[careerId,c.philosophy]});
    db.exec({sql:'INSERT INTO web_save_versions VALUES(?,?)',bind:[careerId,careerCreationVersion]});
    db.exec({sql:'INSERT INTO web_identity VALUES(?,?)',bind:[careerId,JSON.stringify(identity)]});
    db.exec({sql:'INSERT INTO web_save_metadata VALUES(?,?,1)',bind:[careerId,gameVersion]});

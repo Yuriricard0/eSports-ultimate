@@ -1,3 +1,4 @@
+import {philosophyFor} from './philosophy.ts';
 import type {Career} from './career.ts';
 import type {Player,Contract} from './recruitment.ts';
 import type {Commitment} from './smart-advance.ts';
@@ -80,6 +81,11 @@ export function careerGoal({career,players,contracts,mode,season,outstanding,fan
  if(outstanding>0&&!urgentGame)return {title:'Regularizar a folha',reason:'Salários em atraso bloqueiam novas contratações.',target:'finances',action:'Ver finanças'};
  if(!lineup.valid){
    const locked=!!upcoming?.registration;
+   const initialRoster=mode===career.mode&&(!season||season.number===1)&&!lineup.eligible.length&&lineup.missingRoles.length===5;
+   if(initialRoster&&!next&&!locked&&!lineup.overImport){
+     const {challenge,advice,target,action}=philosophyFor(career.philosophy);
+     return {title:challenge,reason:advice,target,action,missing:lineup.missingRoles};
+   }
    const reason=lineup.overImport?'A escalação excede o limite regional de importados.':locked?'Confira os atletas inscritos e disponíveis.':
      lineup.missingRoles.length===5?'Escale um titular elegível por função.':lineup.missingRoles.length?'':'Revise os cinco titulares elegíveis.';
    return {title:next?'Ajustar a escalação':season&&season.number>1?'Preparar o elenco':'Preparar a estreia',reason,missing:lineup.missingRoles,

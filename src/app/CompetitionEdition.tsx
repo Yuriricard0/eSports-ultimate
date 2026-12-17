@@ -33,8 +33,8 @@ const tabs=['Visão geral','Agenda','Tabela','Playoffs','Estatísticas','Histór
 const scheduled=(a:Fixture,b:Fixture)=>a.day-b.day||a.id.localeCompare(b.id);
 
 export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFavorite,back,openFixture,openOrganization,openEdition,onPlayer,initialTab,preferenceKey=''}:{
- edition:Competition;season:Season;seasons:Season[];day:number;favorite:boolean;toggleFavorite:()=>void;back:()=>void;
- openFixture:(id:string)=>void;openOrganization?:(id:string)=>void;openEdition:(edition:Competition)=>void;preferenceKey?:string;onPlayer?:(id:number)=>void;initialTab?:'Regulamento'|'Agenda'|'Tabela';
+ edition:Competition;season:Season;seasons:Season[];day:number;favorite:boolean;toggleFavorite:()=>void;back?:()=>void;
+ openFixture:(id:string)=>void;openOrganization?:(id:string,team:string,mode:string)=>void;openEdition:(edition:Competition)=>void;preferenceKey?:string;onPlayer?:(id:number)=>void;initialTab?:'Regulamento'|'Agenda'|'Tabela';
 }){
  const [tab,setTab]=useViewPreference<typeof tabs[number]>(preferenceKey+':'+edition.id+':tab','Visão geral');
  useEffect(()=>{if(initialTab)setTab(initialTab);},[initialTab]);
@@ -42,6 +42,11 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
  const flagship=edition.prestige==='Major'||edition.key==='moba_world';
  const teams=new Map(edition.participants.map(team=>[team.id,team]));
  const teamName=(id:string)=>teams.get(id)?.name??id;
+ const teamLink=(id:string)=>{
+   const team=teams.get(id);
+   return team&&team.organization&&openOrganization?
+     <button className="relation-link" onClick={()=>openOrganization(team.organization,id,edition.mode)}>{team.name}</button>:teamName(id);
+ };
  const upcoming=edition.fixtures.filter(game=>!game.result).sort(scheduled);
  const completed=edition.fixtures.filter(game=>game.result).sort((a,b)=>b.result!.completedDay-a.result!.completedDay||scheduled(a,b));
  const involvesCareer=(game:Fixture)=>game.home==='career'||game.away==='career';
@@ -63,15 +68,15 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
    edition.internationalSources&&edition.stageRules?'Grupos · MD'+edition.stageRules.opening:edition.doubleElimination?'Eliminação dupla':edition.format==='league'?(edition.leagueFormat?.splits===2?'Turno e returno':'Turno único'):'Eliminação simples';
  const fixtures=(games:Fixture[])=>games.length?<ul className="event-fixtures">{games.map(game=><li key={game.id}>
    <time>{formatCareerDay(game.result?.completedDay??game.day)} <small>{fixtureStageName(edition,game)} · MD{game.bestOf}</small></time>
-   <strong>{teamName(game.home)} <span>{game.result?game.result.score.join(' × '):'×'}</span> {teamName(game.away)}</strong>
+   <strong>{teamLink(game.home)} <span>{game.result?game.result.score.join(' × '):'×'}</span> {teamLink(game.away)}</strong>
    <button onClick={()=>openFixture(game.id)}>{game.result?'Ver resultado':'Ver confronto'} <span aria-hidden="true">→</span></button>
  </li>)}</ul>:<p className="muted">Sem confrontos nesta etapa.</p>;
  const participants=()=>edition.participants.length?<ul className="event-participants">{edition.participants.map(team=><li key={team.id}>
    {team.logo?<img src={team.logo.replace('res://','/')} alt="" loading="lazy"/>:<span aria-hidden="true">{team.code}</span>}
-   {openOrganization?<button onClick={()=>openOrganization(team.organization)}>{team.name}</button>:<strong>{team.name}</strong>}
+   {teamLink(team.id)}
  </li>)}</ul>:<p className="muted">Participantes serão definidos pela classificação.</p>;
  return <div className="event-page" style={{'--event-accent':color} as CSSProperties}>
-   <button onClick={back}>← Portal de Competições</button>
+   {back&&<button onClick={back}>← Portal de Competições</button>}
    <header className={'event-hero '+(edition.qualifierTarget?'event-hero-qualifier':edition.prestige==='Regional'?'event-hero-local':'event-hero-global')}>
      <div><span className="event-kicker">{edition.prestige} · {edition.region}</span>
        <h1>{competitionLabel(edition.name)}</h1>
@@ -98,7 +103,7 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
        {next?fixtures([next]):played.length?fixtures(played.slice(0,1)):null}
        {edition.entryWindow&&<p>{edition.entryWindow.requirement} Prazo até {formatCareerDay(edition.entryWindow.closes)}.</p>}
      </section>
-     {edition.champion&&<section className="panel event-winner"><h2>Campeã da edição · {teamName(edition.champion)}</h2><button onClick={()=>setTab('Histórico')}>Ver histórico e elenco →</button></section>}
+     {edition.champion&&<section className="panel event-winner"><h2>Campeã da edição · {teamLink(edition.champion)}</h2><button onClick={()=>setTab('Histórico')}>Ver histórico e elenco →</button></section>}
      {!flagship&&edition.key!==season.pyramid?.playIn&&<section className="trophy-display panel"><TrophyArt event={edition}/>
        <div><h2>{trophy}</h2><p>{currentTitle?.champion.name??'Troféu da competição'}</p></div></section>}
      <section className="panel"><h2>Próximos confrontos</h2>{fixtures(upcoming.slice(0,8))}</section>
@@ -112,7 +117,7 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
          {edition.openingStage?.system==='groups'&&<h3>Grupo {String.fromCharCode(65+index)}</h3>}
          <table><thead><tr><th>Pos.</th><th>Organização</th><th>Séries</th><th>Vitórias</th><th>Derrotas</th><th>Saldo</th>{twoSplits&&<th>Pontos</th>}</tr></thead>
            <tbody>{regular.filter(row=>group.includes(row.team)).map((row,index)=><tr className={row.team==='career'?'own-team':''} key={row.team}>
-             <td>{index+1}</td><th scope="row">{teamName(row.team)}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.losses}</td><td>{row.difference}</td>{twoSplits&&<td>{row.wins*3}</td>}
+             <td>{index+1}</td><th scope="row">{teamLink(row.team)}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.losses}</td><td>{row.difference}</td>{twoSplits&&<td>{row.wins*3}</td>}
            </tr>)}</tbody></table>
        </div>)}
        <h3>Confrontos da primeira fase</h3>{fixtures(edition.fixtures.filter(game=>game.phase==='regular').sort(scheduled))}
@@ -138,7 +143,7 @@ export function CompetitionEdition({edition,season,seasons,day,favorite,toggleFa
        {title.runnerUp&&<span> Vice · {title.runnerUp.name} </span>}
        {title.finalId&&<button onClick={()=>openFixture(title.finalId!)}>Final · {title.score?.join(' × ')}</button>}
      </li>)}</ul>:<p>Nenhum título registrado nesta carreira.</p>}
-     {!!edition.finalOrder.length&&<><h3>Classificação final da edição</h3><ol>{edition.finalOrder.map(id=><li key={id}>{teamName(id)}</li>)}</ol></>}
+     {!!edition.finalOrder.length&&<><h3>Classificação final da edição</h3><ol>{edition.finalOrder.map(id=><li key={id}>{teamLink(id)}</li>)}</ol></>}
    </section>{currentTitle&&<><TitleLineup title={currentTitle} onPlayer={onPlayer}/><section className="panel"><h2>Premiações individuais</h2>
      <TitleHonors title={currentTitle} edition={edition}/></section></>}</>}
    {tab==='Regulamento'&&<section className="panel"><h2>Regulamento e premiação</h2>

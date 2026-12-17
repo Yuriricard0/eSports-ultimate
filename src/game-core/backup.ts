@@ -1,3 +1,4 @@
+import {isPhilosophy} from './philosophy.ts';
 import {defaultIdentity,validateIdentity,type Identity} from './identity.ts';
 import {validateSaveName} from './career.ts';
 import {overall,roles,type Mode} from './attributes.ts';
@@ -24,6 +25,7 @@ const tables={
   web_travel_bookings:['career_id','fixture_id','booked_day','automatic','applied','data'],
   web_godot_source:['career_id','file'],
   web_save_names:['career_id','name'],
+  web_career_philosophy:['career_id','philosophy'],
   web_save_metadata:['career_id','last_version','founded_day'],
   web_save_versions:['career_id','created_version'],
   web_career_entry:['career_id','league_id','kind','displaced_team_id'],
@@ -157,6 +159,9 @@ export function validateWebBackup(read:Select,each:Each=(sql,bind,visit)=>read(s
     const available=new Set(read('PRAGMA table_info('+table+')').map(row=>row.name));
     if(!columns.every(column=>available.has(column)))throw Error('O backup contém uma tabela incompleta: '+table+'.');
   }
+  if(names.has('web_career_philosophy'))each('SELECT philosophy FROM web_career_philosophy',[],row=>{
+    if(!isPhilosophy(row.philosophy))throw Error('O backup contém uma filosofia de gestão inválida.');
+  });
   const careers=read('SELECT * FROM careers');
   if(!careers.length)throw Error('O backup não contém carreiras.');
   if(new Set(careers.map(row=>row.id)).size!==careers.length)throw Error('O backup contém identificadores de carreira duplicados.');

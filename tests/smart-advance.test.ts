@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {workerHarness} from './helpers/worker-harness.ts';
+import {agendaHighlights,organizationSchedule} from '../src/game-core/career-agenda.ts';
 import {careerDecisions} from '../src/game-core/career-guidance.ts';
 import {runAdvance} from '../src/game-core/smart-advance.ts';
 import type {Career} from '../src/game-core/career.ts';
@@ -185,4 +186,25 @@ test('o resumo preserva o placar e não conta a final duas vezes por causa da no
  const next={...game,id:'series:cup2',fixtureId:'cup2',day:10};
  const selected=digestStories([title,game,next]);
  assert.deepEqual(selected.map(item=>item.id),['series:cup2','series:cup1']);
+});
+
+test('duas modalidades avançam até a data real e a recarga mantém ambos os confrontos intactos',async()=>{
+ const {db,go,reload}=await setup();
+ try{
+   const editions=['FPS','MOBA'].map(mode=>({id:mode,key:mode,mode,name:'Liga '+mode,startDay:22,
+     participants:[{id:'career',organization:'career'},{id:'rival',name:'Lobos',organization:'opp'}],
+     fixtures:[{id:'game:'+mode,phase:'final',day:23,home:'career',away:'rival',bestOf:3,status:'scheduled',result:null}]}));
+   const season={number:1,year:2027,startDay:1,endDay:23,editions};
+   db.prepare('INSERT INTO web_competition_seasons VALUES(?,?,?)').run('a',1,JSON.stringify(season));
+   const {career,report}=await go();
+   assert.equal(report.day,23);
+   assert.deepEqual(report.stops.filter(x=>x.fixtureId).map(x=>x.fixtureId).sort(),['game:FPS','game:MOBA']);
+   const again=reload();await again('list');
+   const {seasons}=await again('competition-state',{careerId:'a'});
+   const agenda=organizationSchedule(career,seasons,[],[],[],[]);
+   const [group]=agendaHighlights(agenda,career.day);
+   assert.equal(group.level,'Coincidência de agenda');
+   assert.equal(group.events.length,2);
+   assert.ok(seasons[0].editions.every((e:any)=>e.fixtures[0].result===null));
+ }finally{db.close();}
 });

@@ -35,7 +35,7 @@ function playerAge(player:Player,day:number){
 }
 export {roleNames} from './player-labels';
 
-export function Players({career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,onTryout,initialPlayerId,initialScouting=false,initialNegotiations=false,pendingOffers=false,focusDeal,initialRenewalId}:{
+export function Players({links,career,players,contracts,organizations,view,onFinish,onStarter,onUpdated,onTryout,initialPlayerId,initialScouting=false,initialNegotiations=false,pendingOffers=false,focusDeal,initialRenewalId}:{
   career:Career;
   players:Player[];
   contracts:Contract[];
@@ -44,14 +44,14 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
   onFinish:(id:string)=>Promise<void>;
   onStarter:(id:number)=>Promise<void>;
   onUpdated:(career:Career)=>Promise<void>;
-  initialPlayerId?:number|null;
+  links?:import('./TeamCompetitions').CareerLinks;initialPlayerId?:number|null;
   initialNegotiations?:boolean;pendingOffers?:boolean;focusDeal?:string;initialRenewalId?:number;
   onTryout?:(id:number)=>void;
   initialScouting?:boolean;
 }) {
   const scope=`${career.id}:${view}:`;
   const [search,setSearch]=useViewPreference(scope+'search','');
-  const [page,setPage]=useState(0);
+  const [page,setPage]=useViewPreference(scope+'page',0);
   const [renewed,setRenewed]=useState<Player|null>(null);
   const [contact,setContact]=useState<Player|null>(null);
   const [offer,setOffer]=useState<Player|null>(null);
@@ -239,7 +239,7 @@ export function Players({career,players,contracts,organizations,view,onFinish,on
     const unavailable=player.onLoan?'Em empréstimo':player.mode!==career.mode?'Outra modalidade':byPlayer.has(player.id)?'No elenco':player.status?'Indisponível':'';
     return <button className="primary" disabled={!!unavailable} onClick={()=>inline?setProfileOffer(true):setOffer(player)}>{unavailable||'Fazer proposta'}</button>;
   };
-  const profilePanel=profile&&<PlayerProfilePanel key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations} startFull={profile.id===initialPlayerId} onClose={closeProfile}
+  const profilePanel=profile&&<PlayerProfilePanel links={links} key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations} startFull={profile.id===initialPlayerId} onClose={closeProfile}
     marketAction={market&&(profileOffer?<PlayerOffer career={career} players={players} contracts={contracts} player={profile} payroll={overview?.payroll}
       region={overview?.region} registrations={overview?.registrations} cancel={()=>setProfileOffer(false)} onSent={()=>setMarketRevision(value=>value+1)}/>
       :proposalButton(profile,true))}/>;

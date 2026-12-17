@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 // Isolated component logic test, without DOM/browser. Reuses JSX element objects
 // and minimal hook state; external data boundaries are explicitly supplied.
-export function appHarness(repository:Record<string,unknown>,players:unknown[]=[],entry='App',props:Record<string,unknown>={},storage=new Map<string,string>(),exportName=entry){
+export function appHarness(repository:Record<string,unknown>,players:unknown[]=[],entry='App',props:Record<string,unknown>={},storage=new Map<string,string>(),exportName=entry,catalog:unknown={organizations:[],teams:[],leagues:[]}){
  const values:any[]=[],effects=new Map<number,{deps:unknown[];cleanup?:()=>void}>(),components=new Map<string,any>();let cursor=0,queued:(()=>void)[]=[];
  const hooks={
    useMemo<T>(factory:()=>T){return factory();},
@@ -21,7 +21,7 @@ export function appHarness(repository:Record<string,unknown>,players:unknown[]=[
  runInNewContext(compile(resolve('src/app/view-preferences.ts')),{exports:preferences,require:()=>hooks});
  runInNewContext(source,{exports,console,TextEncoder,setTimeout,clearTimeout,localStorage:{getItem:(key:string)=>storage.get(key)??null,
    setItem:(key:string,value:string)=>storage.set(key,value),removeItem:(key:string)=>storage.delete(key)},
-   fetch:async(url:string)=>({ok:true,json:async()=>url.includes('players-v1')?players:{organizations:[],teams:[],leagues:[]}}),
+   fetch:async(url:string)=>({ok:true,json:async()=>url.includes('players-v1')?players:catalog}),
    require:(name:string)=>{
      if(name==='react')return hooks;if(name==='react/jsx-runtime')return req(name);
      if(name==='./view-preferences')return preferences;
@@ -41,6 +41,7 @@ export function appHarness(repository:Record<string,unknown>,players:unknown[]=[
  const text=(node:any):string=>Array.isArray(node)?node.map(text).join(' '):node&&typeof node==='object'?text(node.props?.children):node==null?'':String(node);
  return {render,async flush(){for(let i=0;i<10;i++){await Promise.resolve();render();}},
    remount(){for(const effect of effects.values())effect.cleanup?.();effects.clear();values.length=0;render();},
+   input(placeholder:string){const node=walk(tree).find(node=>node.type==='input'&&node.props.placeholder===placeholder);if(!node)throw Error('Campo ausente: '+placeholder);return node;},
    control(label:string){const node=walk(tree).find(node=>node.props['aria-label']===label);if(!node)throw Error('Controle ausente: '+label);return node;},
    button(label:string){const node=walk(tree).find(node=>node.type==='button'&&text(node).includes(label));if(!node)throw Error('Botão ausente: '+label);return node;},
    component(name:string){return walk(tree).find(node=>node.type?.displayName===name);},text:()=>text(tree),

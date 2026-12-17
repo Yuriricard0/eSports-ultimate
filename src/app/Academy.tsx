@@ -17,8 +17,8 @@ import {TrainingWeek} from './TrainingWeek';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
 import type {RankedObservation} from '../game-core/talent-development';
 
-export function Academy({career,players,contracts,view,onUpdated,onMarket,onScouting,organizations,onScrim,initialCandidate,initialTab='overview'}:{
- career:Career;players:Player[];contracts:Contract[];view:'academy'|'training';onUpdated:(career:Career)=>Promise<void>;onMarket:()=>void;
+export function Academy({links,career,players,contracts,view,onUpdated,onMarket,onScouting,organizations,onScrim,initialCandidate,initialTab='overview'}:{
+ links?:import('./TeamCompetitions').CareerLinks;career:Career;players:Player[];contracts:Contract[];view:'academy'|'training';onUpdated:(career:Career)=>Promise<void>;onMarket:()=>void;
  onScrim?:(mode:string,day:number)=>void;onScouting?:()=>void;organizations?:Record<string,string>;initialCandidate?:number;initialTab?:'overview'|'athletes'|'scouting';
 }){
  const [training,setTraining]=useState<PlayerTraining[]>([]),[loaded,setLoaded]=useState(false);
@@ -106,7 +106,7 @@ export function Academy({career,players,contracts,view,onUpdated,onMarket,onScou
      <button aria-pressed={tab==='scouting'} onClick={()=>setTab('scouting')}>Scouting</button>
    </nav>}
    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-   {profile&&<PlayerProfilePanel key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations??{}} startFull onClose={()=>setProfileId(null)}/>}
+   {profile&&<PlayerProfilePanel links={links} key={profile.id} player={profile} players={players} career={career} contracts={contracts} organizations={organizations??{}} startFull onClose={()=>setProfileId(null)}/>}
    {view==='academy'&&tab==='overview'&&<AcademyOverview career={career} academy={academy} main={main} players={players} data={evaluation}
      onPlayer={onPlayer} onAthletes={()=>setTab('athletes')} onScouting={()=>setTab('scouting')}/>}
    {view==='academy'&&tab==='overview'&&<AcademyTournament key={[career.id,career.day,...academy.map(p=>p.id)].join(':')} careerId={career.id} onPlayer={setProfileId}/>}
