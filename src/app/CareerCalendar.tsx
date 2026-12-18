@@ -20,7 +20,7 @@ export function CareerCalendar({initialTrip,onArticle,dismiss,career,players,con
 }){
   const [rows,setRows]=useState<PayrollEntry[]|null>(null);
   const [error,setError]=useState('');
-  const [page,setPage]=useState(0);
+  const [page,setPage]=useViewPreference(career.id+':calendar:payroll',0);
   const [schedule,setSchedule]=useState<{seasons:Season[];matches:StoredMatch[];training:TrainingAgendaItem[];talents:Awaited<ReturnType<typeof getDashboardTalentAgenda>>|null}|null>(null);
   const [scheduleError,setScheduleError]=useState('');
   const [mode,setMode]=useViewPreference(`${career.id}:calendar:mode`,'');
@@ -31,13 +31,14 @@ export function CareerCalendar({initialTrip,onArticle,dismiss,career,players,con
   const [operationsOpen,setOperationsOpen]=useState(!!initialTrip);
   useEffect(()=>{
     let active=true;
-    setScheduleError('');
+    setSchedule(null);setScheduleError('');
     void Promise.all([listCompetitions(career.id,'latest'),listMatches(career.id,'pending'),onTraining?getTrainingAgenda(career.id):[],Promise.resolve().then(()=>getDashboardTalentAgenda(career.id)).catch(()=>null)]).then(([state,matches,training,talents])=>{if(active)setSchedule({seasons:state.seasons,matches,training,talents});})
       .catch(reason=>{if(active)setScheduleError(String(reason));});
     return()=>{active=false;};
   },[career]);
   useEffect(()=>{
     let active=true;
+    setRows(null);setError('');
     listPayroll(career.id).then(entries=>{if(active)setRows(entries);})
       .catch(reason=>{if(active)setError(String(reason));});
     return()=>{active=false;};

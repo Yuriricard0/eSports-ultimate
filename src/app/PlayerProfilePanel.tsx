@@ -1,3 +1,5 @@
+import {PlayerPartners} from './ChemistryMap';
+import {TechnicalTag,TechnicalProfile,DevelopmentReport} from './TechnicalProfile';
 import {AthleteMeta} from './MetaHub';
 import {metaRules} from '../persistence/repository';
 import type {Rulebook} from '../game-core/patches';
@@ -5,7 +7,7 @@ import {modalityLabel} from '../game-core/modalities';
 import {useEffect,useRef,useState} from 'react';
 import {PlayerPortrait} from './PlayerPortrait';
 import {PlayerAnalysis} from './PlayerAnalysis';
-import {PlayerMorale} from './PlayerMorale';
+import {PlayerMorale,Ambition} from './PlayerMorale';
 import {RankedHistory} from './RankedWatch';
 import type {RankedObservation} from '../game-core/talent-development';
 import {attributeLabels,roleNames} from './player-labels';
@@ -14,7 +16,6 @@ import {athleteAge,playerCondition} from '../game-core/development';
 import {formatCareerDay} from '../game-core/calendar';
 import {perkById,personalityNames,prospect} from '../game-core/traits';
 import {styleOf} from '../game-core/team-analysis';
-import {personalObjectiveNames,objectiveDetails} from '../game-core/player-identity';
 import {playerMilestones,type PlayerMilestone} from '../game-core/player-milestones';
 import {affiliation} from '../game-core/career-links';
 import {TeamCompetitions,type CareerLinks} from './TeamCompetitions';
@@ -85,18 +86,29 @@ export function PlayerProfilePanel({links,player,players,career,contracts,organi
    </div>}
    {marketAction&&<div className="profile-market-action">{marketAction}</div>}
    {!!markers.length&&<div className="player-markers">{markers.map(marker=><details key={marker.label}><summary>{marker.label}</summary><p>{marker.description}</p></details>)}</div>}
-   <p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p>
+   {!full&&!externalProspect&&<><TechnicalTag player={player}/><p><strong>Pontos fortes</strong> · {analysis?.strengths.map(row=>attributeLabels[row.key]??row.key).join(', ')||'Sem destaques registrados'}</p></>}
    <p><strong>Traços conhecidos</strong> · {knownPerks.map(perk=>perk.name).join(', ')||'Nenhum'}</p>
    <button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Voltar ao perfil rápido':'Ver perfil completo'}</button>
+   {full&&player.journey&&<section className="talent-journey">
+     <h3>Trajetória do talento</h3>
+     <p>{club.academy?'Academy':club.loan?'Empréstimo':clubId?'Com vínculo':situation}{player.journey.bestTier?' · Melhor divisão registrada · '+player.journey.bestTier+'ª':''}</p>
+     <div>{([['Entrada na Ranked',player.journey.entered],['Primeiro contrato',player.journey.firstHire],['Estreia em série',player.journey.debut],['Primeira transferência',player.journey.transfer]] as const).map(([label,date])=>
+       <span key={label}><small>{label}</small>{date!=null?formatCareerDay(date)+' · '+athleteAge(player.birthDay,date)+' anos':'Sem registro'}</span>)}</div>
+   </section>}
+   {full&&!externalProspect&&<>
+     <Ambition player={player} day={day} contract={contracts.find(c=>c.player_id===player.id)}/>
+     <PlayerMorale key={player.id} careerId={careerId} playerId={player.id} day={day} morale={condition?.morale}/>
+     <PlayerPartners key={player.id} careerId={careerId} playerId={player.id} day={day}/>
+     <TechnicalProfile player={player}/>
+     <DevelopmentReport key={player.id} player={player} day={day}/>
+   </>}
    {!externalProspect&&rules?.patch.mode===player.mode&&rules&&<AthleteMeta player={player} rules={rules} day={day}/>}
    {full&&externalProspect&&<section><h3>Observações de scouting</h3><RankedHistory history={rankedHistory}/><p>A avaliação técnica individual fica disponível no tryout.</p></section>}
    {full&&!externalProspect&&<div className="full-player-data">
      <p>Potencial estimado {player.estimateLow??'—'}–{player.estimateHigh??'—'} · {prospect(age,player.estimateLow,player.estimateHigh,player.overall)}
        {player.personality?' · '+personalityNames[player.personality]:''}</p>
      <p>Estilo de jogo · {styleOf(player)}{condition&&` · Forma ${Math.round(condition.form)} · Fadiga ${Math.round(condition.fatigue)}`}</p>
-     <section className="athlete-objective"><h3>Objetivo pessoal</h3>{player.personalObjective?<><strong>{personalObjectiveNames[player.personalObjective]}</strong><p>{objectiveDetails[player.personalObjective]}</p></>:<p>Objetivo não registrado.</p>}</section>
      <PlayerAnalysis player={player} players={players} day={day} attributeLabels={attributeLabels} roleNames={roleNames}/>
-     <PlayerMorale key={`${careerId}:${player.id}:${day}`} careerId={careerId} playerId={player.id} day={day} roleHistory={player.roleMoraleHistory}/>
      {rankedHistory.length>0&&<details><summary>Histórico de scouting na Solo Queue</summary><RankedHistory history={rankedHistory}/></details>}
      {!!knownPerks.length&&<details><summary>Descrição dos traços conhecidos</summary><ul>{knownPerks.map(perk=><li key={perk.id}>{perk.name} · {perk.description}</li>)}</ul></details>}
      <details><summary>Influência dos traços em partidas</summary>

@@ -2,7 +2,7 @@ import type {Season} from './competitions.ts';
 import type {MatchResult} from './matches.ts';
 
 export const moraleEvidenceDays=60;
-export type MoralEvidence={wins:number;losses:number;events:{day:number;delta:number}[]};
+export type MoralEvidence={log?:MoraleEntry[];wins:number;losses:number;events:{day:number;delta:number}[]};
 
 export function recentMoraleEvidence(playerId:number,day:number,seasons:Season[],friendlies:MatchResult[],events:MoralEvidence['events']):MoralEvidence{
  const from=Math.max(1,day-moraleEvidenceDays+1);
@@ -21,4 +21,15 @@ export function recentMoraleEvidence(playerId:number,day:number,seasons:Season[]
    for(const match of series.maps)count(match);
  }
  return {wins,losses,events:events.filter(event=>event.day>=from&&event.day<=day&&Number.isFinite(event.delta)&&event.delta!==0).slice(0,6)};
+}
+
+import type {Player} from './recruitment.ts';
+export type MoraleEntry={day:number;kind:'win'|'loss'|'role'|'mood';delta:number;after:number;ref:string;opponent?:string;played?:number;available?:number};
+export function recordMorale(player:Player,before:number,event:Omit<MoraleEntry,'delta'|'after'>):Player{
+ const after=player.condition!.morale;
+ const delta=Math.round((after-before)*100)/100;
+ if(!delta)return player;
+ const log=player.moraleLog??[];
+ if(log.some(e=>e.day===event.day&&e.ref===event.ref))return player;
+ return {...player,moraleLog:[...log,{...event,delta,after:Math.round(after*100)/100}].slice(-24)};
 }

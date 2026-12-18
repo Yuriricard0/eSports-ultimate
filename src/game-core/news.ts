@@ -411,6 +411,7 @@ export function synchronizeNews(run:Run,read:Read,all:All,career:Career,players:
  return {careerId:career.id,season:latest,day:career.day,pairs:cached?.pairs??rivalryHistory(seasons.slice(0,-1),career.day)};
 }
 
+import {recordMorale} from './player-morale.ts';
 export function processMoodEvent(run:Run,read:Read,careerId:string,players:Player[],owned:Set<number>,day:number,seed:number){
  if(day%7!==0||hashSeed(seed+':mood:'+day)%100>=15||read('SELECT 1 FROM web_world_events WHERE career_id=? AND day>?',[careerId,day-30]))return players;
  const eligible=players.filter(p=>owned.has(p.id)&&p.status!=='retired').sort((a,b)=>a.id-b.id);if(!eligible.length)return players;
@@ -421,7 +422,7 @@ export function processMoodEvent(run:Run,read:Read,careerId:string,players:Playe
  run('INSERT INTO web_world_events VALUES(?,?,?,?,?,?)',[careerId,key,day,player.id,'morale',delta]);
  recordNews(run,read,careerId,{id:key,day,category:'Jogadores',channel:'messages',mode:player.mode,title:player.nickname+(delta>0?' demonstra motivação':' passa por queda de motivação'),
    summary:'Pequena variação de moral ('+(delta>0?'+':'')+delta.toLocaleString('pt-BR')+'). A recuperação segue o sistema normal da carreira.',playerId:player.id,organizationId:'career'});
- return players.map(p=>p.id===player.id?{...p,condition:{...before,morale,day}}:p);
+ return players.map(p=>p.id===player.id?recordMorale({...p,condition:{...before,morale,day}},before.morale,{day,kind:"mood",ref:key}):p);
 }
 
 export function recordDevelopmentNews(run:Run,read:Read,career:Career,before:Player[],after:Player[],day:number,owned:Set<number>,growthMarks=new Map<number,number>()){

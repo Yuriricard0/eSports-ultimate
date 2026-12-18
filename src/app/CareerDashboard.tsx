@@ -1,8 +1,9 @@
+import {useViewPreference} from './view-preferences';
 import {philosophyFor} from '../game-core/philosophy';
 import {gameVersion} from '../version';
 import {CareerBar,CareerShortcuts} from './CareerBar';
 import {competitionLabel,modalityLabel} from '../game-core/modalities';
-import {useEffect,useMemo,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
 import {careerDecisions,careerGoal,type Decision} from '../game-core/career-guidance';
@@ -12,8 +13,8 @@ import {money} from './Players';
 import {roleNames} from './player-labels';
 import {PlayerPortrait} from './PlayerPortrait';
 import {formatCareerDay} from '../game-core/calendar';
-import {playerCondition,teamChemistry} from '../game-core/development';
-import {affinity,estimatedStrength} from '../game-core/team-analysis';
+import {playerCondition} from '../game-core/development';
+import {chemistryPairs,collectiveScore,estimatedStrength} from '../game-core/team-analysis';
 import type {WorldCatalog} from '../game-core/world';
 import {NewsPanel} from './News';
 import {ClubDna} from './ClubDna';
@@ -31,7 +32,7 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
   leagueName?:string;
   catalog?:WorldCatalog|null;onNewsPlayer:(id:number)=>void;onNewsFixture:(id:string)=>void;
 }) {
-  const [focus,setFocus]=useState('');
+  const [focus,setFocus]=useViewPreference(career.id+':dashboard:mode','');
   const [training,setTraining]=useState<TrainingAgendaItem[]>([]);
   const [talents,setTalents]=useState<Awaited<ReturnType<typeof getDashboardTalentAgenda>>|null>(null);
   const [pending,setPending]=useState<{careerId:string;day:number;plan:Awaited<ReturnType<typeof advancePlan>>;finances:Pick<Awaited<ReturnType<typeof listFinances>>,'sponsors'|'reputation'|'outstanding'>}|null>(null);
@@ -43,6 +44,7 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
     void Promise.resolve().then(()=>getDashboardTalentAgenda(career.id)).then(rows=>{if(active)setTalents(rows);}).catch(()=>{if(active)setTalents(null);});
     void Promise.resolve().then(()=>getTrainingAgenda(career.id)).then(rows=>{if(active)setTraining(rows);}).catch(()=>{if(active)setTraining([]);});
     setScheduleError('');
+    setTraining([]);setTalents(null);
     setPendingError(false);
     setPending(null);
     const competitionsRequest=listCompetitions(career.id,'latest');
@@ -72,14 +74,16 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
   }));
   // Keep the full calendar available from the header. On match days, give the fixtures priority.
   const eventLimit=due.length?0:preview.length?(items.length>1?0:1):3;
-  const agenda=organizationSchedule(career,scheduleReady?schedule!.seasons:[],scheduleReady?schedule!.matches:[],contracts,players,training,
-    talents&&decisions?{...talents,sponsorship:undefined}:talents);
+  const agenda=useMemo(()=>organizationSchedule(career,scheduleReady?schedule!.seasons:[],scheduleReady?schedule!.matches:[],contracts,players,training,
+    talents&&decisions?{...talents,sponsorship:undefined}:talents),
+    [career,scheduleReady,schedule,contracts,players,training,talents,decisions]);
   const highlight=agendaHighlights(agenda,career.day)[0];
   const week=agenda.filter(event=>event.own&&event.day>=career.day&&event.status!=='forecast'&&!covered.has(event.id)&&
       (!event.fixtureId||!preview.some(row=>row.fixture.id===event.fixtureId))).slice(0,highlight?Math.max(0,eventLimit-1):eventLimit);
   const signedIds=new Set(contracts.map(c=>c.player_id));
   const modes=[...new Set([career.mode,...players.filter(p=>signedIds.has(p.id)).map(p=>p.mode),...official.map(g=>g.edition.mode)])];
-  const mode=(focus||career.mode)==='FPS'?'FPS':'MOBA';
+  const mode=(modes.includes(focus)?focus:career.mode)==='FPS'?'FPS':'MOBA';
+  const showRoster=()=>mode!==career.mode&&followNews?followNews('organization:career',mode):navigate('roster');
   const modeIds=new Set(players.filter(p=>p.mode===mode).map(p=>p.id));
   const mainContracts=contracts.filter(contract=>!contract.academy&&modeIds.has(contract.player_id));
   const starters=mainContracts.filter(contract=>contract.starter);
@@ -88,14 +92,15 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
     const player=playerIndex.get(contract.player_id);
     return player?[{player,startDay:Math.max(1,contract.start_day)}]:[];
   });
-  const chemistry=teamChemistry(lineup,career.day);
+  const mapDialog=useRef<HTMLDialogElement>(null);
+  const relationships=chemistryPairs(lineup,career.day);
+  const chemistry=collectiveScore(relationships);
   const squad=mainContracts.flatMap(contract=>{const player=playerIndex.get(contract.player_id);return player?[player]:[];});
+  const attention=squad.find(p=>p.playingTime?.state==='serious'&&!p.onLoan&&career.day-p.playingTime.day<7&&
+    mainContracts.some(c=>c.player_id===p.id&&c.start_day===p.playingTime?.start));
   const morale=squad.length?Math.round(squad.reduce((sum,player)=>sum+playerCondition(player,career.day).morale,0)/squad.length):null;
   const strength=estimatedStrength(squad,lineup.map(member=>member.player));
-  const relationships=lineup.flatMap((a,index)=>lineup.slice(index+1).map(b=>{
-    const days=Math.max(0,career.day-Math.max(a.startDay,b.startDay));
-    return {left:a.player,right:b.player,days,score:affinity(a.player,b.player,days)};
-  })).sort((a,b)=>b.score-a.score);
+
   const philosophy=philosophyFor(career.philosophy);
   const date=formatCareerDay(career.day);
   const average=lineup.length?Math.round(lineup.reduce((sum,member)=>sum+member.player.overall,0)/lineup.length):null;
@@ -111,18 +116,19 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
     <div className="command-hero"><div><h1>Central da carreira</h1><p>Sua organização. Seu legado.</p><div className="command-save"><span>UEM {gameVersion} · Save {career.lastGameVersion??'Versão não registrada'}</span>{saveStatus&&<span role="status">{saveStatus}</span>}</div></div><div className="command-team">{emblem}<strong>{career.name}</strong></div></div>
     <CareerShortcuts active="dashboard" navigate={navigate}/>
     <div className="command-grid">
-      <section className="command-card command-roster"><div className="command-title"><h2>Meu elenco <em> / {modalityLabel(mode)}</em></h2><button onClick={()=>navigate('roster')} aria-label="Ver meu elenco">↗</button></div>
+      <section className="command-card command-roster"><div className="command-title"><h2>Meu elenco <em> / {modalityLabel(mode)}</em></h2><button onClick={showRoster} aria-label="Ver meu elenco">↗</button></div>
       {modes.length>1&&<div className="command-tabs">{modes.map(m=><button key={m} aria-pressed={m===mode} onClick={()=>setFocus(m)}>{m}</button>)}</div>}
       <div className="command-lineup">{roles[mode].map(role=>{
         const player=lineup.find(m=>m.player.role===role)?.player;
         return <button key={role} onClick={()=>player?onNewsPlayer(player.id):navigate('market')} className={player?'filled':'vacant'}>
         {player?<PlayerPortrait index={player.portraitIndex}/>:<span className="vacancy-mark" aria-hidden="true">+</span>}<small>{roleNames[role]}</small><strong>{player?.nickname??'Vaga aberta'}</strong></button>;
       })}</div><div className="command-stats"><span>OVR dos titulares <b>{average??'—'}</b></span><span>Entrosamento <b>{chemistry===null?'—':chemistry+'%'}</b></span></div>
-      <details className="command-analysis"><summary>Análise do elenco</summary><p>{starters.length} titulares · Moral {morale??'—'} · Força estimada {strength??'—'}</p><ClubDna players={squad} day={career.day} reputation={career.reputation??40} hasAcademy={contracts.some(contract=>!!contract.academy)} contracts={contracts}/>
-          <details><summary>Como o entrosamento é calculado</summary>
-            <p>A média das afinidades entre pares de titulares forma o entrosamento. Cada par considera o tempo de vínculo em comum, atributos sociais, estilos e funções complementares. Mudanças na escalação mudam os pares usados na média.</p>
-            {relationships.length?<ChemistryMap players={lineup.map(member=>member.player)} relationships={relationships}/>:<p>São necessários pelo menos dois titulares para calcular afinidade.</p>}
-          </details>
+      <details className="command-analysis"><summary>Análise do elenco</summary><p>{starters.length} titulares · Moral {morale??'—'} · Força estimada {strength??'—'}</p><ClubDna players={squad} day={career.day} reputation={career.reputation??40} hasAcademy={contracts.some(contract=>!!contract.academy&&modeIds.has(contract.player_id))} contracts={contracts}/>
+          {relationships.length?<button className="command-inline" onClick={()=>mapDialog.current?.showModal()}>Mapa de entrosamento ↗</button>:<p>São necessários pelo menos dois titulares para calcular afinidade.</p>}
+          <dialog className="pair-dialog" ref={mapDialog} aria-label="Análise do entrosamento">
+            <button onClick={()=>mapDialog.current?.close()}>Fechar mapa</button>
+            <ChemistryMap players={lineup.map(member=>member.player)} relationships={relationships} onProfile={p=>{mapDialog.current?.close();onNewsPlayer(p.id);}}/>
+          </dialog>
         </details></section>
       <div className="command-center"><section className="command-card command-agenda"><div className="command-title"><h2>Próximos acontecimentos</h2><button onClick={()=>navigate('calendar')} aria-label="Ver calendário">↗</button></div>
       {scheduleError&&<p role="alert">{scheduleError}</p>}{!scheduleReady&&!scheduleError&&<p>Consultando a agenda oficial…</p>}
@@ -153,6 +159,7 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
       {scheduleReady&&!highlight&&!preview.length&&!week.length&&<p>Nenhum compromisso confirmado na agenda.</p>}
       <div className="hub-agenda-actions">{advanceNext&&!due.length&&<button className="advance-next" onClick={advanceNext} disabled={busy} title="Até 30 dias por vez">Avançar até o próximo compromisso »</button>}
       {scheduleReady&&!preview.length&&<button className="command-inline" onClick={()=>navigate('friendly')}>Disputar amistoso →</button>}</div></section>
+      {attention&&<button className="command-inline" onClick={()=>onNewsPlayer(attention.id)}>Atenção ao elenco · {attention.nickname} disputou {attention.playingTime!.played} de {attention.playingTime!.available} séries →</button>}
       {main?<section className="command-card hub-decisions" aria-label="Decisões pendentes" data-priority={main.priority}>
         <div className="hub-heading"><h2>Decisões pendentes <b>{items.length}</b></h2><span>{main.priority}</span></div>
         <strong>{main.label}</strong>
@@ -166,7 +173,8 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
         </details>}
       </section>:<div className="hub-clear" role="status">{pendingError?'Não foi possível consultar as decisões.':decisions?'✓ Sem decisões pendentes':'Consultando decisões…'}</div>}</div>
       <section className="command-card command-rail"><div className="command-title"><h2>Organização</h2><button onClick={editIdentity} aria-label="Editar identidade">✎</button></div>
-      <div className="command-club">{emblem}<div><strong>{career.name}</strong><small>{country} · {modalityLabel(mode)}</small></div></div><dl><div><dt>Saldo disponível</dt><dd>{money(career.balance)}</dd></div><div><dt>Reputação</dt><dd>{career.reputation??'—'}</dd></div><div><dt>{division?'Divisão atual':'Entrada competitiva'}</dt><dd>{division?competitionLabel(division.name):leagueName??(career.entry?.kind==='open_circuit'?'Circuito aberto':'A definir')}</dd></div></dl><details className="command-analysis"><summary>Detalhes da organização · {philosophy.name}</summary>
+      <div className="command-club">{emblem}<div><strong>{career.name}</strong><small>{country} · {modalityLabel(mode)}</small></div></div><dl><div><dt>Saldo disponível</dt><dd>{money(career.balance)}</dd></div><div><dt>Reputação</dt><dd>{career.reputation??'—'}</dd></div><div><dt>{division?'Divisão atual':'Entrada competitiva'}</dt><dd>{division?competitionLabel(division.name):mode!==career.mode?'A definir':leagueName??(career.entry?.kind==='open_circuit'?'Circuito aberto':'A definir')}</dd></div></dl><details className="command-analysis"><summary>Detalhes da organização · {philosophy.name}</summary>
+        <button onClick={()=>navigate('legacy')}>Legado da organização →</button>
         <p><strong>Prioridades da diretoria</strong><br/>{philosophy.priorities.join(' · ')}</p>
         {!!talents?.observations&&<button onClick={()=>navigate('ranked:scouting')}>Observações de scouting de hoje ({talents.observations}) →</button>}<p>{country} · {career.code}</p>{goal?.fan&&<p>Expectativa da torcida · {goal.fan}</p>}<button onClick={()=>navigate('finances')}>Consultar finanças →</button></details>
       {goal&&<section className="hub-goal" aria-label="Próximo objetivo">
@@ -178,7 +186,7 @@ export function CareerDashboard({followNews,career,country,players,contracts,emb
         <div className="hub-next">
           {goal.missing?.length?<span className="hub-progress">{roles[mode].length-goal.missing.length}/{roles[mode].length} funções
             <span aria-hidden="true">{roles[mode].map(role=><i key={role} data-ready={!goal.missing?.includes(role)}/>)}</span></span>:goal.detail&&<span>{goal.detail}</span>}
-          <button onClick={()=>navigate(goal.target)}>{goal.action} →</button>
+          <button onClick={()=>goal.target==='roster'?showRoster():navigate(goal.target)}>{goal.target==='roster'&&mode!==career.mode?'Consultar elenco':goal.action} →</button>
         </div>
       </section>}</section>
     </div><NewsPanel career={career} players={players} contracts={contracts} catalog={catalog} onPlayer={onNewsPlayer} onFixture={onNewsFixture} onNavigate={followNews??navigate}/>

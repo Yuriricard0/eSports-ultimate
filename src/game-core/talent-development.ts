@@ -52,3 +52,31 @@ export function promotionRecommendation(player:Player,main:Player[],day:number){
    peerRating===null?'O elenco principal tem uma vaga nesta função.':`Elenco principal: ${cover.length} atleta(s) na função · melhor referência técnica ${peerRating.toLocaleString('pt-BR',{maximumFractionDigits:1})}.`,
  ]};
 }
+
+import {athleteAge} from './development.ts';
+
+export type RankedJourney={entered:number;initial:number;firstHire?:number;firstClub?:string;debut?:number;
+ transfer?:number;club?:string;tier?:number;bestTier?:number;leftQueue?:number};
+
+// Exposure comes from observed ladder results and development, never the hidden ceiling.
+export function rankedReady(p:Player,day:number){
+ if(p.status!=='ranked'||!p.journey)return true;
+ const age=athleteAge(p.birthDay,day),elapsed=day-p.journey.entered;
+ if(age<17||elapsed<90)return false;
+ const {points,winRate}=rankedStats(p);
+ const growth=p.overall-p.journey.initial;
+ return (points>=2050&&winRate>=55)||(elapsed>=180&&growth>=2&&winRate>=51)||
+   (age>=20&&elapsed>=365&&growth>=1);
+}
+export function leavesRanked(p:Player,age:number){
+ if(age<22)return false;
+ return age>=24||!p.journey||p.overall-p.journey.initial>=3||rankedStats(p).winRate>=55;
+}
+export function talentMove(p:Player,day:number,club:string,description:string,tier?:number,transfer=false){
+ const previous=p.journey;
+ const journey=previous?{...previous,firstHire:previous.firstHire??day,firstClub:previous.firstClub??club,
+   leftQueue:previous.leftQueue??day,club,tier,bestTier:tier?Math.min(previous.bestTier??tier,tier):previous.bestTier,
+   transfer:previous.transfer??(transfer&&previous.firstHire!==undefined&&previous.club!==club?day:undefined)}:undefined;
+ const change=previous?.tier&&tier&&previous.tier!==tier?' · Divisão '+previous.tier+' → '+tier:'';
+ return {...(journey?{journey}:{}),history:[{day,description:description+change},...(p.history??[])]};
+}

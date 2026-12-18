@@ -53,6 +53,8 @@ test('worker promove, treina principal e Academy, recarrega e limpa vínculo enc
    const world=await request('world-players','a');
    const stable=world.find((p:Player)=>p.id===3);
    assert.equal(stable.overall,50);
+   assert.equal(stable.developmentPause.day,31);
+   assert.equal(world.find((p:Player)=>p.id===1).developmentHistory.at(-1).cycle.focus,'mechanics');
    assert.equal(stable.developmentHistory.length,1);
    assert.equal(stable.developmentHistory[0].day,31);
    assert.equal(stable.developmentHistory[0].overall,50);

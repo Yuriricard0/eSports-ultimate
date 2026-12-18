@@ -40,7 +40,16 @@ export function playerMilestones(player:Player,events:PlayerMilestone[],day:numb
    growth.push({day:point.day,kind:'Evolução',text:`Overall de ${baseline.overall.toLocaleString('pt-BR')} para ${point.overall.toLocaleString('pt-BR')}`});
    baseline=point;
  }
- const imported:PlayerMilestone[]=(player.history??[]).map(entry=>({day:entry.day,kind:'Histórico',text:entry.description}));
+ const imported:PlayerMilestone[]=(player.history??[]).filter(entry=>{
+   const action=entry.description.startsWith('Assinou contrato com ')?'hired':entry.description.startsWith('Vendido para ')?'sold':null;
+   return !action||!events.some(e=>e.day===entry.day&&e.kind==='Vínculo'&&e.text===rosterEventNames[action]);
+ }).map(entry=>({day:entry.day,kind:'Histórico',text:entry.description}));
+ const journey=player.journey;
+ if(journey){
+   imported.push({day:journey.entered,kind:'Histórico',text:'Entrada na Ranked'});
+   if(journey.leftQueue&&journey.firstHire!==journey.leftQueue)
+     imported.push({day:journey.leftQueue,kind:'Histórico',text:'Disponível como agente livre após a Ranked'});
+ }
  const seen=new Set<string>();
  return [...events,...growth,...imported].filter(entry=>{
    const key=entry.id??`${entry.day}:${entry.kind}:${entry.text}`;

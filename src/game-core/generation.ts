@@ -81,6 +81,7 @@ export function fillRankedCoverage(players:Player[],seed:number,day:number,minim
       mode,role:base.role,team:null,organization:null,status:'ranked',attributes,
       overall:rating,ceiling,birthDay:day-Math.floor(365.25*(17+random()*4)),portraitIndex:base.portraitIndex,
       estimateLow:Math.max(Math.ceil(rating),estimate-8),estimateHigh:Math.min(100,estimate+8),
+      journey:{entered:day,initial:rating},
       rankedPerformance:rankedStats({id,overall:rating}),
     };
   });

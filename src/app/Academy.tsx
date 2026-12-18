@@ -1,3 +1,4 @@
+import {TechnicalTag} from './TechnicalProfile';
 import {useEffect,useState} from 'react';
 import type {Career} from '../game-core/career';
 import type {Contract,Player} from '../game-core/recruitment';
@@ -71,7 +72,7 @@ export function Academy({links,career,players,contracts,view,onUpdated,onMarket,
    const officialSeries=recommendation?evaluation?.competitive.filter(series=>series.mode===player.mode&&series.day>career.day-30&&series.day<=career.day&&series.appearances.some(([id])=>id===player.id)).length:undefined;
    return <article className="player-row" key={player.id}>
      <PlayerPortrait index={player.portraitIndex}/>
-     <div><strong>{player.nickname} · {roleNames[player.role]}</strong><small>{player.name} · {athleteAge(player.birthDay,career.day)} anos · {inAcademy?'Academy':'Elenco principal'}</small></div>
+     <div><strong>{player.nickname} · {roleNames[player.role]}</strong><TechnicalTag player={player}/><small>{player.name} · {athleteAge(player.birthDay,career.day)} anos · {inAcademy?'Academy':'Elenco principal'}</small></div>
      <div><strong>OVR {player.overall.toLocaleString('pt-BR',{maximumFractionDigits:2})}</strong>
        <small>Potencial estimado {player.estimateLow??'—'}–{player.estimateHigh??'—'}</small>
        {last&&<small>Última evolução: {formatCareerDay(last.day)} · OVR {last.overall.toLocaleString('pt-BR')}</small>}

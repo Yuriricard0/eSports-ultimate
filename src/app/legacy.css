@@ -1,0 +1,59 @@
+.career-hub:has(.legacy) .workspace-identity{display:none}
+@media(min-width:900px) and (max-height:850px){
+ .legacy .legacy-banner{padding:12px 25px}
+ .legacy .legacy-banner .club-emblem{width:116px}
+ .legacy .legacy-banner h2{font-size:32px}
+ .legacy .legacy-controls,.legacy nav{margin:10px 0}
+}
+.legacy{max-width:1390px;margin:auto;color:#eff2fa;padding-bottom:32px}
+.legacy button,.legacy select{font-size:15px;padding:9px 15px;width:auto}
+.legacy .legacy-back{background:none;border:0;color:#d4daea;padding-left:0}
+.legacy-banner{display:flex;align-items:center;gap:26px;padding:26px 36px;border:1px solid #454557;border-radius:12px;
+ background:linear-gradient(95deg,#060815e8,#090d19e6 46%,#240b1f80),url('/assets/backgrounds/arena-central.png') center 57%/cover}
+.legacy-banner .club-emblem{width:150px}
+.legacy-banner h1{font-size:16px;color:#ff526d;letter-spacing:.15em;text-transform:uppercase;margin:0}
+.legacy-banner h2{font-size:clamp(28px,3vw,49px);font-weight:800;font-style:italic;text-transform:uppercase;overflow-wrap:anywhere;line-height:1.1;margin:6px 0}
+.legacy-banner p,.legacy-grid p,.legacy-line p{margin:5px 0;color:#d2d8e8}
+.legacy-now{margin-left:auto;text-align:right;display:grid;gap:6px}
+.legacy-now strong{font-size:32px}
+.legacy-now small{font-size:17px}
+.legacy-controls,.legacy nav,.legacy-pages,.legacy-stats,.legacy-campaign{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.legacy-controls,.legacy nav{margin:16px 0}
+.legacy select{margin-left:auto;min-width:185px}
+.legacy-controls button[aria-pressed=true]{background:#b50e36;border-color:#ff4264}
+.legacy-stats{background:#151b29;padding:13px;border-radius:8px}
+.legacy-stats span{flex:1;text-align:center;color:#c1cada}
+.legacy-stats span+span{border-left:1px solid #414755}
+.legacy-stats b{font-size:24px;margin-right:6px;color:white}
+.legacy nav{border-bottom:1px solid #384156;gap:0}
+.legacy nav button{background:none;border:0;border-radius:0;font-size:17px;font-weight:600;color:#b5bed0;padding:15px;border-bottom:3px solid transparent}
+.legacy nav button[aria-pressed=true]{color:white;border-color:#ff1647;background:linear-gradient(transparent,#eb17412e)}
+.legacy button:focus-visible,.legacy summary:focus-visible,.legacy select:focus-visible{outline:2px solid white;outline-offset:2px}
+.legacy-line{border-left:2px solid #65253d;margin:22px 0 22px 12px;padding-left:26px}
+.legacy-line details,.legacy-grid article,.legacy-campaign,.legacy-empty{background:linear-gradient(110deg,#191f30,#0f131f);border:1px solid #333c51;border-radius:10px}
+.legacy-line details{position:relative;padding:0 22px;margin-bottom:12px}
+.legacy-line details::before{content:'';position:absolute;top:33px;left:-34px;width:12px;height:12px;background:#fd2049;box-shadow:0 0 0 5px #301629;transform:rotate(45deg)}
+.legacy-line details[data-special=true]{background:linear-gradient(105deg,#331624,#171824 65%);border-color:#693044}
+.legacy-line summary{cursor:pointer;display:flex;gap:24px;align-items:center;padding:14px 0}
+.legacy-line summary::after{content:'+';margin-left:auto;font-size:24px}
+.legacy-line details[open] summary::after{content:'−'}
+.legacy-line details[open]{padding-bottom:16px}
+.legacy-line time,.legacy-campaign b{font-size:19px;color:#ff899f;font-weight:700;font-variant-numeric:tabular-nums;min-width:105px}
+.legacy h3{font-size:21px;margin:3px 0}
+.legacy article small,.legacy-line small{color:#bcc7dd;letter-spacing:.06em;text-transform:uppercase}
+.legacy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.legacy-grid article{display:flex;align-items:center;flex-direction:column;text-align:center;padding:20px;gap:4px}
+.legacy-grid article[data-rank]{background:radial-gradient(ellipse at top,#30374a,#101420 68%)}
+.legacy-grid article:is([data-rank=Major],[data-rank=Internacional]){border-color:#997547;background:radial-gradient(ellipse at top,#533d26,#15141b 68%)}
+.legacy-grid .trophy-art{width:144px;height:144px;object-fit:cover;border-radius:8px;margin-bottom:8px}
+.legacy-grid .player-portrait{width:90px;height:96px}
+.legacy-grid button{margin-top:12px}
+.legacy-honors{margin-top:6px;max-height:200px;overflow:auto;width:100%}
+.legacy-honors summary{color:#ffd188;cursor:pointer}
+.legacy-honors button{display:block;width:100%}
+.legacy-campaign{margin-bottom:10px;padding:16px}
+.legacy-campaign div{flex:1}
+.legacy-pages{justify-content:center;margin:20px}
+.legacy-empty{text-align:center;padding:40px}
+@media(max-width:900px){.legacy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.legacy-banner{flex-wrap:wrap;padding:16px}.legacy-now{text-align:left;margin:0}.legacy nav button{padding:10px}}
+@media(max-width:620px){.legacy-grid{grid-template-columns:1fr}.legacy-line summary{display:block}.legacy-stats span{flex-basis:40%}.legacy select{margin:5px 0}.legacy-line details{padding:0 12px}}

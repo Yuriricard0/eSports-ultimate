@@ -3,7 +3,7 @@ import {defaultIdentity,validateIdentity,type Identity} from './identity.ts';
 import {validateSaveName} from './career.ts';
 import {overall,roles,type Mode} from './attributes.ts';
 import type {Player} from './recruitment.ts';
-import {favoriteIds,favoriteName} from './lineup-favorites.ts';
+import {favoriteIds,favoriteData,favoriteName} from './lineup-favorites.ts';
 
 export const maxBackupBytes=128*1024*1024;
 type Value=string|number|Uint8Array|null;
@@ -222,7 +222,8 @@ export function restoreWebBackup(read:Select,run:Execute,newId:()=>string,career
         if(table==='web_save_names')row.name=validateSaveName(row.name);
         if(table==='web_lineup_favorites'){
           row.name=favoriteName(row.name);
-          row.players=JSON.stringify(favoriteIds(JSON.parse(String(row.players))));
+          const value=JSON.parse(String(row.players));
+          row.players=JSON.stringify(Array.isArray(value)?favoriteIds(value):favoriteData(value));
         }
         if(table==='web_transfer_quotes'||table==='web_negotiation_terms'||table==='web_offer_delivery')row.negotiation_id=id+':'+String(row.negotiation_id);
         if(table==='web_matches')row.id=id+':'+String(row.id);

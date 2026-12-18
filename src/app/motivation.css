@@ -1,0 +1,16 @@
+.motivation {margin:16px 0; font-size:14px; color:#d4ddec; line-height:1.45}
+.motivation h3 {font-size:16px; color:white; text-transform:uppercase; letter-spacing:.04em; margin:0 0 8px}
+.ambition-columns {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:9px}
+.ambition-columns article,.motivation.morale {padding:14px;border-radius:8px;background:linear-gradient(110deg,#231928,#121924);border:1px solid #453142;border-left:3px solid #fa456e}
+.ambition-columns article+article,.motivation.morale {background:linear-gradient(110deg,#10242d,#121924);border-color:#23434c;border-left-color:#59d4c1}
+.ambition-columns small {display:block;text-transform:uppercase;color:#ffa0b4;letter-spacing:.09em}
+.ambition-columns article+article small,.motivation h3 b,.moral-entry b {color:#77e6cf}
+.ambition-columns strong {display:block;color:white;font-size:17px}
+.motivation p {margin:6px 0}
+.ambition-columns span,.career-counts,.moral-entry time,.moral-entry span:last-child {font-size:13px;color:#bfcde0}
+.motivation details {margin-top:9px}
+.motivation summary {color:#dae5ff;cursor:pointer}
+.motivation h3 b {float:right;font-variant-numeric:tabular-nums}
+.moral-entry {display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:12px;border-top:1px solid #304050;padding:7px 0;font-variant-numeric:tabular-nums}
+.moral-entry b[data-loss=true] {color:#ff8da5}
+@media(max-width:520px){.moral-entry {grid-template-columns:1fr auto auto}.moral-entry time {grid-column:1/-1}.motivation h3 b {float:none;display:block}}

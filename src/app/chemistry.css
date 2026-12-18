@@ -1,0 +1,31 @@
+.roster-chemistry {margin:12px 0}
+.roster-chemistry summary,.player-partners summary,.pair-lab summary {cursor:pointer}
+.roster-chemistry>summary span,.pair-lab small,.pair-lab header span {color:#b5c3dc}
+.pair-lab {container-type:inline-size; margin:12px 0; font-size:14px; text-align:left; color:#dce5f5; line-height:1.4}
+.pair-lab header {padding:0 8px;border-left:3px solid #ef174d;display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-bottom:10px}
+.pair-lab h3,.pair-lab h4 {font-size:16px; margin:8px 0; text-transform:uppercase; color:white}
+.pair-lab h3 b {color:#ff6387}
+.pair-layout {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px}
+.pair-layout>article,.pair-network,.player-partners {padding:14px; background:linear-gradient(130deg,#1a2130,#0c101b);border:1px solid #334057;border-radius:10px;min-width:0}
+.pair-network {background:radial-gradient(ellipse at 50% 30%,#2a1c30,#101623 60%)}
+.pair-lab .chemistry-map {margin:auto;width:min(100%,366px)}
+.pair-lab button.pair-choice {display:flex;justify-content:space-between;align-items:center;width:100%;font-size:14px;padding:7px 10px;min-height:30px;margin-top:4px}
+.pair-lab button.pair-choice[aria-pressed=true] {background:#4b1930;border-color:#ff5077}
+.pair-lab select {width:100%;min-width:0;max-width:100%}
+.pair-players {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.pair-lab .pair-players button {display:grid;text-align:left;justify-content:start;white-space:normal;overflow-wrap:anywhere;padding:10px;gap:2px;font-size:13px}
+.pair-players strong {color:#fff;font-size:16px}
+.pair-players small,.pair-lab dd {color:#82e7d2}
+.pair-lab dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.pair-lab dl div {padding:7px;background:#242f40;border-radius:6px}
+.pair-lab dt {font-size:12px;color:#ccdaec}
+.pair-lab dd {font-weight:700;margin:0;font-variant-numeric:tabular-nums}
+.pair-lab dd[data-negative=true] {color:#ff92ad}
+.pair-lab p {margin:7px 0}
+.player-partners {margin:12px 0}
+@container (max-width:760px){.pair-layout{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:420px){.pair-lab dl{grid-template-columns:repeat(2,minmax(0,1fr))}.pair-players{grid-template-columns:1fr}}
+
+.pair-dialog {width:min(1120px,96vw);max-height:94dvh;padding:16px;background:#111622;color:white;border:1px solid #42516c;border-radius:12px;overflow:auto}
+.pair-dialog::backdrop {background:#040710c9}
+.pair-dialog>.pair-lab {margin-bottom:0}

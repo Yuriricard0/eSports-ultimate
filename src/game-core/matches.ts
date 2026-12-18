@@ -41,7 +41,7 @@ export function rivalLineup(players:Player[],teamId:string,mode:Mode,day:number)
  return roles[mode].flatMap(role=>{
    const player=players.filter(p=>p.team===teamId&&p.mode===mode&&p.role===role&&!p.status)
      .sort((a,b)=>b.overall-a.overall||a.id-b.id)[0];
-   return player?[{player,role,startDay:Math.min(day,player.history?.[0]?.day??-59)}]:[];
+   return player?[{player,role,startDay:Math.min(day,player.aiTransferredOn??player.history?.[0]?.day??1)}]:[];
  });
 }
 
@@ -263,14 +263,18 @@ export function simulateMatch(mode:Mode,day:number,teams:[MatchSide,MatchSide],s
    ...(mode==='MOBA'?{phases:phases.slice(0,phaseNames.indexOf(mobaPhaseAt(durationMinutes))+1),mobaFrames,mobaTracks,mobaHits}:{mapId:map?.id,mapSnapshot:structuredClone(map),mapEdge,roundFrames})};
 }
 
-export function applyMatchConditions(players:Player[],result:MatchResult,recordInfluences=true):Player[]{
+import {recordMorale} from './player-morale.ts';
+export function applyMatchConditions(players:Player[],result:MatchResult,recordInfluences=true,reference?:string):Player[]{
  const played=new Map(result.stats.map(stat=>[stat.playerId,stat]));
  return players.map(player=>{
    const stat=played.get(player.id);if(!stat)return player;
    const before=playerCondition(player,result.day),outcome=stat.team===result.winner?'win':'loss';
    const load=Math.min(12,result.durationMinutes/5),perks=player.perks??[];
    const condition=reactToResult(before,outcome,load,perks,player.personality);
-   const updated={...learnMatch(player,result),condition:{...condition,day:result.day}};
+   const playedMap={...learnMatch(player,result),condition:{...condition,day:result.day}};
+   const updated=recordInfluences?recordMorale(playedMap,before.morale,{day:result.day,kind:outcome,
+     ref:reference??'map:'+result.day+':'+result.teams.map(t=>t.id).join('-')+':'+result.score?.join('-'),
+     opponent:result.teams[1-stat.team]?.name}):playedMap;
    if(!recordInfluences||!perks.length)return updated;
    const effects:PerkInfluence[]=[];
    let strength:number|undefined;

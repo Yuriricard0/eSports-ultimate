@@ -39,7 +39,7 @@ function fillMainStarter(run:Run,read:Read,careerId:string,role:string){
  else if(legacy)run('UPDATE web_imported_players SET starter=1 WHERE career_id=? AND player_id=?',[careerId,Number(legacy.player_id)]);
 }
 
-export function assignAcademy(run:Run,read:Read,careerId:string,player:Player,academy:boolean){
+export function assignAcademy(run:Run,read:Read,careerId:string,player:Player,academy:boolean,onAssigned?:(day:number)=>void){
  if(typeof academy!=='boolean')throw Error('Selecione Academy ou elenco principal.');
  editOwned(run,read,careerId,player,day=>{
    if(academy&&!academyEligible(player,day))throw Error('A entrada na Academy exige idade entre 16 e 21 anos.');
@@ -50,6 +50,7 @@ export function assignAcademy(run:Run,read:Read,careerId:string,player:Player,ac
      run('UPDATE web_imported_players SET starter=0 WHERE career_id=? AND player_id=?',[careerId,player.id]);
    }
    fillMainStarter(run,read,careerId,player.role);
+   onAssigned?.(day);
  });
 }
 

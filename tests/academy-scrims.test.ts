@@ -46,6 +46,10 @@ for(const mode of ['MOBA','FPS'] as const)test('Copa Academy e partida profissio
    const reload=workerHarness(db,catalog);
    assert.equal(JSON.stringify(await reload('academy-cup','a')),JSON.stringify(cup));
    await assert.rejects(reload('play-academy-cup','a'),/já foi disputada/);
+   const links=await reload('player-partners',{careerId:'a',playerId:11});
+   assert.equal(links.length,4);
+   assert.ok(links.every((p:any)=>p.id>=12&&p.id<=15&&p.series===(cup.matches[0].winner===0?2:1)));
+   assert.equal((await reload('player-partners',{careerId:'a',playerId:1})).length,0);
  }finally{db.close();}
 });
 

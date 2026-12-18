@@ -1,3 +1,5 @@
+import {rankedReady,leavesRanked,talentMove} from './talent-development.ts';
+import type {Team} from './world.ts';
 import {athleteAge} from './development.ts';
 import {fillRankedCoverage} from './generation.ts';
 import {applyPerkEvent} from './perk-events.ts';
@@ -18,10 +20,11 @@ export function seasonBoundaries(from:number,to:number){
 }
 
 export function renewWorld(players:Player[],seed:number,day:number,contracts:Tenure[],canHire?:(organization:string,player:Player,outgoing:Player)=>boolean,
- priority?:(organization:string,player:Player,day:number)=>number){
+ priority?:(organization:string,player:Player,day:number)=>number,teams:Team[]=[]){
+  const clubs=new Map(teams.map(t=>[t.id,t]));
   const protectedIds=new Set(contracts.filter(contract=>contract.start_day<=day&&contract.end_day>=day).map(contract=>contract.player_id));
   const available=players.filter(player=>!player.team&&!player.organization&&player.status!=='retired'&&!protectedIds.has(player.id)&&
-    athleteAge(player.birthDay,day)>=18&&athleteAge(player.birthDay,day)<=24);
+    rankedReady(player,day)&&athleteAge(player.birthDay,day)>=(player.journey?17:18)&&athleteAge(player.birthDay,day)<=24);
   const taken=new Set<number>();
   const replacements=new Map<number,Player>();
   const retiringRivals=new Set<number>();
@@ -35,7 +38,7 @@ export function renewWorld(players:Player[],seed:number,day:number,contracts:Ten
     taken.add(pick.id);
     retiringRivals.add(veteran.id);
     replacements.set(pick.id,{...pick,team:veteran.team,organization:veteran.organization,status:undefined,
-      history:[{day,description:'Entrou no elenco rival na renovação anual.'},...(pick.history??[])]});
+      ...talentMove(pick,day,veteran.organization!,'Renovação anual · '+(clubs.get(veteran.team)?.name??veteran.team),clubs.get(veteran.team)?.tier)});
   }
   const updated=players.map((player):Player=>{
     const replacement=replacements.get(player.id);
@@ -45,7 +48,8 @@ export function renewWorld(players:Player[],seed:number,day:number,contracts:Ten
     if(player.team||player.status==='retired'||protectedIds.has(player.id))return player;
     const age=athleteAge(player.birthDay,day);
     if(age>=35)return {...player,status:'retired',retiredDay:day};
-    if(player.status==='ranked'&&age>=22)return {...player,status:undefined};
+    if(player.status==='ranked'&&leavesRanked(player,age))return {...player,status:undefined,
+      ...(player.journey?{journey:{...player.journey,leftQueue:day}}:{})};
     return player;
   });
   return fillRankedCoverage(updated,seed^day,day,3);

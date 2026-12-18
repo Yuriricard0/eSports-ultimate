@@ -51,6 +51,6 @@ export function eligibleMobaLineup(candidates:readonly MatchStarter[],region:Mob
 }
 export function registeredMobaLineup(players:Player[],teamId:string,day:number,region:MobaRegion){
  return eligibleMobaLineup(players.filter(player=>player.team===teamId).map(player=>({
-   player,role:player.role,startDay:Math.min(day,player.history?.[0]?.day??-59),
+   player,role:player.role,startDay:Math.min(day,player.aiTransferredOn??player.history?.[0]?.day??1),
  })),region);
 }

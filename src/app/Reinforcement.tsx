@@ -53,8 +53,8 @@ export function ReinforcementPreview({career,players,contracts,player,offer,regi
    {region&&player.mode==='MOBA'&&<p>{imported?'Ocupa vaga de import.':'Elegível como regional.'} Escalação projetada: {projectedImports}/{regionalPolicies[region].limit} imports.
      {projectedImports>regionalPolicies[region].limit&&' Essa formação excede o limite e precisa de ajuste antes de disputar.'}
      {imported&&' Se continuar acumulando dias nesta região, elegibilidade em '+formatCareerDay(career.day+regionalPolicies[region].days-(player.mobaTenure?.[region]??0))+'.'}</p>}
-   <p className="muted">A contratação não reabre listas de inscrição encerradas. O entrosamento futuro depende do tempo em equipe.</p>
-   <p className="muted">Prévia para a função {roleNames[player.role]??player.role}. O entrosamento parte de zero dias juntos com o reforço. A folha inclui o atleta que iria para a reserva.</p>
+   <p className="muted">A contratação não reabre listas de inscrição encerradas. O entrosamento depende do vínculo e das séries disputadas em conjunto.</p>
+   <p className="muted">Prévia para a função {roleNames[player.role]??player.role}. O novo vínculo começa hoje e preserva a experiência anterior com os titulares. A folha inclui o atleta que iria para a reserva.</p>
  </details>;
 }
 

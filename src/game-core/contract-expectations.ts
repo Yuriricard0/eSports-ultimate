@@ -43,11 +43,12 @@ export function contractCost({transferFee=0,bonus,salary,days}:{transferFee?:num
  return {immediate,monthly:salary,total:immediate+Math.floor(days/30)*salary+Math.round((days%30)*salary/30)};
 }
 
+export const participationTarget={star:.85,starter:.7,rotation:.4,reserve:0,prospect:.25};
 type Participation={available:number;played:number};
 export function expectationDelta(role:SquadRole,usage:Participation,academy:boolean,objective?:PersonalObjective){
  if(usage.available<4)return 0;
  const rate=usage.played/usage.available;
- const target={star:.85,starter:.7,rotation:.4,reserve:0,prospect:.25}[role];
+ const target=participationTarget[role];
  if(role==='prospect'&&academy)return 1;
  if(rate>=target)return role==='reserve'&&usage.played===0?0:1;
  return rate+0.25<target&&objective!=='stability'?-2:-1;

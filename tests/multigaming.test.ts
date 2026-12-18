@@ -86,3 +86,16 @@ test('ao sair da transmissão, o botão da agenda devolve a tela original',async
  app.button('Voltar à agenda').props.onClick();app.render();
  assert.ok(app.component('CareerCalendar'));
 });
+
+test('Central conserva a divisão consultada sem mostrar a liga de outra modalidade',async()=>{
+ const opened:string[]=[];
+ const view=appHarness(repo,[],'CareerDashboard',{career,contracts:[],players:[],leagueName:'Liga inicial',
+   followNews:(target:string,mode:string)=>opened.push(target+':'+mode)});
+ await view.flush();
+ view.button('FPS').props.onClick();view.render();
+ assert.doesNotMatch(view.text(),/Liga inicial/);
+ view.control('Ver meu elenco').props.onClick();
+ assert.deepEqual(opened,['organization:career:FPS']);
+ view.remount();await view.flush();
+ assert.equal(view.button('FPS').props['aria-pressed'],true);
+});

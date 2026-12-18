@@ -17,7 +17,7 @@ import {isMobaImport} from '../src/game-core/moba-eligibility.ts';
 const catalog=JSON.parse(readFileSync('public/data/real_teams_2026.json','utf8')) as WorldCatalog;
 const base=JSON.parse(readFileSync('public/data/players-v1.json','utf8')) as Player[];
 const baseline=process.env.UEM_BASELINE==='1';
-const seasonCount=baseline?1:6;
+const seasonCount=baseline?1:process.env.UEM_TWO_SEASONS==='1'?2:6;
 for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCount} temporadas e restaura exportação binária`,async t=>{
  const directory=mkdtempSync(join(tmpdir(),'uem-alpha-')),filePath=join(directory,'careers.sqlite');let db=new DatabaseSync(filePath);
  const durations=new Map<string,number[]>();
@@ -137,6 +137,16 @@ for(const mode of ['MOBA','FPS'] as Mode[])test(`Alpha ${mode}: joga ${seasonCou
    assert.equal(restored.length,2);const copy=restored.find((c:Career)=>c.id!==id)!;assert.ok(copy);
    assert.equal(copy.day,career.day);assert.equal(copy.balance,financial.balance);assert.equal(copy.createdVersion,career.createdVersion);
    assert.equal((await request('competition-state',copy.id)).seasons.length,seasonCount);
+   const veteran=players.find(p=>p.milestones?.series);
+   assert.ok(veteran);
+   const peerQuery={careerId:id,playerId:veteran.id};
+   const peers=await request('player-partners',peerQuery);
+   assert.ok(peers.length>0&&peers.length<=5);
+   assert.ok(peers.every((peer:any)=>peer.series>0&&peer.last<=career.day&&peer.id!==veteran.id));
+   assert.equal(JSON.stringify(await request('player-partners',{...peerQuery,careerId:copy.id})),JSON.stringify(peers));
+   const moral=await request('player-morale',{careerId:id,playerId:veteran.id});
+   assert.ok(moral.log?.length&&moral.log.length<=24);
+   assert.equal(JSON.stringify(await request('player-morale',{careerId:copy.id,playerId:veteran.id})),JSON.stringify(moral));
    const originalMeta=await request('meta-state',{careerId:id,season:1});
    const restoredMeta=await request('meta-state',{careerId:copy.id,season:1});
    assert.ok(originalMeta.releases.length>=3&&originalMeta.samples.length>0);

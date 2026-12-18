@@ -1,3 +1,8 @@
+import {LineupPreview} from './LineupPreview';
+import {roles,type Mode} from '../game-core/attributes';
+import {modalityLabel} from '../game-core/modalities';
+import {lineupIssues} from '../game-core/lineup-favorites';
+import type {MobaRegion} from '../game-core/moba-eligibility';
 import {competitionLineup} from '../game-core/competition-registration';
 import type {Competition} from '../game-core/competitions';
 import {isMobaImport,mobaImports,regionalPolicies} from '../game-core/moba-eligibility';
@@ -8,8 +13,8 @@ import {rosterDepth} from '../game-core/roster-depth';
 import type {FavoriteLineup} from '../game-core/lineup-favorites';
 import {listCompetitions,createFavoriteLineup,listFavoriteLineups,updateFavoriteLineup} from '../persistence/repository';
 
-export function RosterTools({career,players,contracts,roleNames,attributeLabels,onUpdated}:{
- career:Career;players:Player[];contracts:Contract[];roleNames:Record<string,string>;attributeLabels:Record<string,string>;onUpdated:(career:Career)=>Promise<void>;
+export function RosterTools({playerIndex,importRegion,career,players,contracts,roleNames,attributeLabels,onUpdated}:{
+ playerIndex:Map<number,Player>;importRegion?:MobaRegion|null;career:Career;players:Player[];contracts:Contract[];roleNames:Record<string,string>;attributeLabels:Record<string,string>;onUpdated:(career:Career)=>Promise<void>;
 }){
  const [depthOpen,setDepthOpen]=useState(false),[favoritesOpen,setFavoritesOpen]=useState(false);
  const [position,setPosition]=useState('');
@@ -51,55 +56,97 @@ export function RosterTools({career,players,contracts,roleNames,attributeLabels,
        </li>)}</ul>}
      </>}
    </details>
-   <details onToggle={event=>setFavoritesOpen(event.currentTarget.open)}><summary>Escalações favoritas</summary>
-     {favoritesOpen&&<Favorites career={career} players={players} onUpdated={onUpdated}/>}
+   <details onToggle={event=>setFavoritesOpen(event.currentTarget.open)}><summary>Minhas escalações</summary>
+     {favoritesOpen&&<Favorites index={playerIndex} region={importRegion} contracts={contracts} roleNames={roleNames} career={career} players={players} onUpdated={onUpdated}/>}
    </details>
  </section>;
 }
 
-function Favorites({career,players,onUpdated}:{career:Career;players:Player[];onUpdated:(career:Career)=>Promise<void>}){
+
+function Favorites({index,career,players,contracts,onUpdated,roleNames,region}:{index:Map<number,Player>;career:Career;players:Player[];contracts:Contract[];
+ roleNames:Record<string,string>;region?:MobaRegion|null;onUpdated:(career:Career)=>Promise<void>}){
  const [lineups,setLineups]=useState<FavoriteLineup[]>([]),[name,setName]=useState('');
- const [editing,setEditing]=useState<string|null>(null),[busy,setBusy]=useState(false);
- const [error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [mode,setMode]=useState(career.mode as Mode);
+ const [editing,setEditing]=useState(''),[selected,setSelected]=useState(''),[renaming,setRenaming]=useState('');
+ const [draft,setDraft]=useState<Record<string,number>>({});
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  useEffect(()=>{
    let active=true;
-   void listFavoriteLineups(career.id).then(rows=>{if(active)setLineups(rows);}).catch(reason=>{if(active)setError(String(reason));});
-   return()=>{active=false;};
+   listFavoriteLineups(career.id).then(rows=>{if(active)setLineups(rows)}).catch(e=>{if(active)setError(String(e))});
+   return()=>{active=false};
  },[career.id]);
- const names=new Map(players.map(player=>[player.id,player.nickname]));
+ const pool=players.filter(p=>p.mode===mode);
+ const [reference,setReference]=useState('');
+ const active=contracts.filter(c=>c.starter&&!c.academy&&index.get(c.player_id)?.mode===mode).map(c=>c.player_id);
+ const favorites=lineups.filter(f=>f.mode===mode);
+ const depth=rosterDepth(pool,contracts,mode,career.day);
+ const reset=()=>{setReference('');setName('');setEditing('');setSelected('');setRenaming('');setNotice('');setError('')};
  const perform=async(action:()=>Promise<unknown>,message:string)=>{
    setBusy(true);setError('');setNotice('');
-   try{await action();setLineups(await listFavoriteLineups(career.id));setNotice(message);}
-   catch(reason){setError(reason instanceof Error?reason.message:String(reason));}
-   finally{setBusy(false);}
+   try{await action();setLineups(await listFavoriteLineups(career.id));reset();setNotice(message)}
+   catch(e){setError(e instanceof Error?e.message:String(e))}
+   finally{setBusy(false)}
  };
- return <>
-   <form onSubmit={event=>{
-     event.preventDefault();if(busy)return;
-     void perform(async()=>{
-       if(editing)await updateFavoriteLineup(career.id,editing,'rename',name);
-       else await createFavoriteLineup(career.id,name);
-       setName('');setEditing(null);
-     },editing?'Nome atualizado.':'Escalação atual salva.');
+ const ids=roles[mode].map(role=>draft[role]).filter(Number.isSafeInteger);
+ const issues=(list:number[])=>lineupIssues(list,mode,list.flatMap(id=>index.get(id)??[]).concat(pool),contracts,career.day,region);
+ const valid=favorites.filter(f=>!issues(f.playerIds).length);
+ const base=valid.find(f=>f.id===reference);
+ const current=valid.find(f=>f.playerIds.every(id=>active.includes(id)));
+ return <div className="favorite-manager">
+   <form onSubmit={e=>{
+     e.preventDefault();if(busy)return;
+     void perform(()=>renaming?updateFavoriteLineup(career.id,renaming,'rename',name):createFavoriteLineup(career.id,name,mode),
+       renaming?'Nome atualizado.':'Titulares salvos.');
    }}>
-     <label>{editing?'Novo nome':'Nome da escalação'}<input maxLength={40} required value={name} onChange={event=>setName(event.target.value)}/></label>
-     <button disabled={busy||!name.trim()}>{editing?'Salvar nome':'Salvar titulares atuais'}</button>
-     {editing&&<button type="button" onClick={()=>{setEditing(null);setName('');}}>Cancelar</button>}
+    <label>Modalidade<select value={mode} disabled={busy} onChange={e=>{reset();setMode(e.target.value as Mode)}}>
+     {(['MOBA','FPS'] as const).map(m=><option key={m} value={m}>{modalityLabel(m)}</option>)}
+    </select></label>
+    <label>{renaming?'Novo nome':'Nome do modelo'}<input value={name} placeholder="Ex. Desenvolvimento" maxLength={40} required onChange={e=>setName(e.target.value)}/></label>
+    <button disabled={busy||!name.trim()||!renaming&&active.length!==5}>{renaming?'Salvar nome':'Salvar titulares atuais'}</button>
+    {renaming&&<button type="button" onClick={reset}>Cancelar</button>}
    </form>
-   {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
-   {!lineups.length&&<p>Nenhuma escalação favorita.</p>}
-   <ul>{lineups.map(lineup=><li key={lineup.id}>
-     <strong>{lineup.name}</strong> · {lineup.playerIds.map(id=>names.get(id)??`Atleta ${id}`).join(', ')}{' '}
-     <button disabled={busy} onClick={()=>void perform(async()=>{
-       await onUpdated(await updateFavoriteLineup(career.id,lineup.id,'apply'));
-     },'Escalação aplicada.')}>Aplicar</button>{' '}
-     <button disabled={busy} onClick={()=>{setEditing(lineup.id);setName(lineup.name);}}>Renomear</button>{' '}
-     <button disabled={busy} onClick={()=>{
-       if(window.confirm(`Excluir a escalação favorita ${lineup.name}?`))void perform(async()=>{
-         await updateFavoriteLineup(career.id,lineup.id,'delete');
-         if(editing===lineup.id){setEditing(null);setName('');}
-       },'Escalação excluída.');
-     }}>Excluir</button>
-   </li>)}</ul>
- </>;
+   {active.length!==5&&<p>Para salvar, escale cinco titulares de {modalityLabel(mode)}.</p>}
+   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+   {!favorites.length&&<p>Nenhum modelo salvo nesta modalidade.</p>}
+   {favorites.map(f=>{
+    const problems=issues(f.playerIds);
+    const same=active.length===5&&f.playerIds.every(id=>active.includes(id));
+    const edit=editing===f.id,view=selected===f.id;
+    return <article key={f.id}>
+     <div className="favorite-row">
+      <div><strong>{f.name}</strong><small>{modalityLabel(mode)} · {problems.length?'Precisa de ajustes':same?'Em uso':'Disponível'}</small></div>
+      <button disabled={busy} onClick={()=>{reset();if(!view)setSelected(f.id)}}>{view?'Fechar':'Visualizar'}</button>
+      <button disabled={busy||!!problems.length||same} onClick={()=>{reset();setSelected(f.id)}}>Prévia e aplicação</button>
+      <button disabled={busy} onClick={()=>{
+       reset();setEditing(f.id);setDraft(Object.fromEntries(f.playerIds.flatMap(id=>{
+         const p=index.get(id);return p&&depth.some(d=>[...d.starters,...d.reserves].some(r=>r.player.id===id))?[[p.role,id]]:[];
+       })));
+      }}>Editar</button>
+      <button disabled={busy} onClick={()=>{reset();setRenaming(f.id);setName(f.name)}}>Renomear</button>
+      <button disabled={busy} onClick={()=>{if(window.confirm('Excluir o modelo '+f.name+'?'))void perform(()=>updateFavoriteLineup(career.id,f.id,'delete'),'Modelo excluído.')}}>Excluir</button>
+     </div>
+     <p>{f.playerIds.map(id=>index.get(id)?.nickname??'Atleta '+id).join(' · ')}</p>
+     {!!problems.length&&<p className="favorite-warning">Escalação indisponível · {problems.join(' · ')}</p>}
+     {edit&&<>
+       <div className="favorite-fields">{depth.map(d=><label key={d.role}>{roleNames[d.role]}
+        <select value={draft[d.role]??''} onChange={e=>setDraft({...draft,[d.role]:e.target.value===''?NaN:Number(e.target.value)})}>
+          <option value="">Escolher atleta</option>
+          {[...d.starters,...d.reserves].filter(r=>!r.contract.loan).map(r=><option value={r.player.id} key={r.player.id}>{r.player.nickname} · {Math.round(r.rating)}</option>)}
+        </select></label>)}</div>
+       {!!issues(ids).length&&<p>{issues(ids).join(' · ')}</p>}
+       <button disabled={busy} onClick={reset}>Cancelar</button>{' '}
+       <button disabled={busy||!!issues(ids).length} onClick={()=>void perform(()=>updateFavoriteLineup(career.id,f.id,'edit',undefined,mode,ids),'Modelo salvo. Titulares preservados.')}>Salvar modelo</button>
+     </>}
+     {view&&!problems.length&&valid.length>1&&<label>Comparar com
+       <select value={base?.id??''} onChange={e=>setReference(e.target.value)}>
+         <option value="">Titulares atuais</option>
+         {valid.filter(other=>other.id!==f.id).map(other=><option key={other.id} value={other.id}>{other.name}</option>)}
+       </select>
+     </label>}
+     {view&&!problems.length&&(!same||base)&&<LineupPreview key={base?.id??'active'} baseline={base?.playerIds} title={(base?.name??current?.name??'Titulares')+' → '+f.name} mode={mode} ids={f.playerIds} players={pool} contracts={contracts} day={career.day}
+       cancel={reset} confirm={async()=>{await onUpdated(await updateFavoriteLineup(career.id,f.id,'apply',undefined,mode,f.playerIds));reset()}}/>}
+     {view&&<p>{f.playerIds.map(id=>index.get(id)).map(p=>p&&roleNames[p.role]+' · '+p.nickname).filter(Boolean).join(' / ')}</p>}
+    </article>;
+   })}
+ </div>;
 }

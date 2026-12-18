@@ -46,6 +46,11 @@ for(const mode of ['MOBA','FPS'] as const)test('partida '+mode+' persiste após 
    assert.ok(!reserveMilestones.some((entry:any)=>entry.kind==='Partida'));
    const world=await request('world-players','a');
    const played=world.find((p:Player)=>p.id===1),hidden=world.find((p:Player)=>p.id===100);
+   const moral=await request('player-morale',{careerId:'a',playerId:1});
+   assert.equal(moral.log.length,1);
+   assert.equal(moral.log[0].after,played.condition.morale);
+   assert.equal(played.moraleLog,undefined);
+   assert.equal((await request('player-morale',{careerId:'a',playerId:-5})).log.length,1);
    assert.ok(played.personalObjective);assert.equal(played.perkInfluences[0].perkId,'cold_blood');
    assert.equal(hidden.perkInfluences.length,0);
    for(const p of initial){const after=world.find((x:Player)=>x.id===p.id);assert.equal(after.overall,p.overall);assert.deepEqual(JSON.parse(JSON.stringify(after.attributes)),p.attributes);}
@@ -56,8 +61,28 @@ for(const mode of ['MOBA','FPS'] as const)test('partida '+mode+' persiste após 
    await request('lineup-favorite-create',{careerId:'a',name:'Titulares'});
    const favorite=(await request('lineup-favorites','a'))[0];
    assert.ok(favorite.playerIds.includes(-5));
+   assert.equal(favorite.mode,mode);
+   await assert.rejects(()=>request('lineup-favorite-apply',{careerId:'a',id:favorite.id,mode:mode==='FPS'?'MOBA':'FPS'}),/Modalidade/);
    await request('lineup-favorite-rename',{careerId:'a',id:favorite.id,name:'Principal'});
    await request('assign-academy',{careerId:'a',playerId:6,academy:false});
+   await request('lineup-favorite-create',{careerId:'a',name:'Rodízio',mode});
+   const rotation=(await request('lineup-favorites','a')).find((f:any)=>f.name==='Rodízio');
+   const ids=favorite.playerIds.map((id:number)=>id===1?6:id);
+   await request('lineup-favorite-edit',{careerId:'a',id:rotation.id,mode,playerIds:ids});
+   const snapshot=await request('contracts','a');
+   await assert.rejects(()=>request('lineup-favorite-apply',{careerId:'a',id:rotation.id,mode,playerIds:favorite.playerIds}),/mudou/);
+   assert.deepEqual(await request('contracts','a'),snapshot);
+   db.exec("CREATE TRIGGER fail_rotation BEFORE UPDATE OF starter ON web_contracts WHEN NEW.player_id=6 AND NEW.starter=1 BEGIN SELECT RAISE(ABORT,'falha simulada'); END");
+   await assert.rejects(()=>request('lineup-favorite-apply',{careerId:'a',id:rotation.id,mode}),/falha simulada/);
+   db.exec('DROP TRIGGER fail_rotation');
+   assert.deepEqual(await request('contracts','a'),snapshot);
+   await request('lineup-favorite-apply',{careerId:'a',id:rotation.id,mode,playerIds:ids});
+   const count=()=>db.prepare('SELECT count(*) AS n FROM web_lineup_history').get()!.n;
+   const saved=count();
+   await request('lineup-favorite-apply',{careerId:'a',id:rotation.id,mode});
+   assert.equal(count(),saved);
+   await request('lineup-favorite-delete',{careerId:'a',id:rotation.id});
+   await request('lineup-favorite-apply',{careerId:'a',id:favorite.id});
    await request('starter',{careerId:'a',playerId:6});
    await request('lineup-favorite-apply',{careerId:'a',id:favorite.id});
    assert.equal((await request('contracts','a')).find((c:any)=>c.player_id===1).starter,1);
@@ -67,6 +92,7 @@ for(const mode of ['MOBA','FPS'] as const)test('partida '+mode+' persiste após 
    assert.equal((await request('lineup-favorites','a'))[0].name,'Principal');
    const reopened=(await request('world-players','a')).find((p:Player)=>p.id===1);
    assert.equal(reopened.personalObjective,played.personalObjective);
+   assert.equal(JSON.stringify(await request('player-morale',{careerId:'a',playerId:1})),JSON.stringify(moral));
    assert.equal(JSON.stringify(reopened.perkInfluences),JSON.stringify(played.perkInfluences));
    assert.equal(JSON.stringify(await request('matches','a')),before);
    await assert.rejects(()=>request('play-match',{careerId:'a',id:prepared.id}),/concluída/);
@@ -90,6 +116,23 @@ for(const mode of ['MOBA','FPS'] as const)test('partida '+mode+' persiste após 
    assert.equal((await request('matches','a')).find((m:any)=>m.id===next.id).result,null);
    await request('cancel-match',{careerId:'a',id:next.id});
    assert.equal((await request('matches','a')).length,1);
+   const other:Mode=mode==='FPS'?'MOBA':'FPS';
+   const earlier=(await request('contracts','a')).filter((c:any)=>c.player_id>=-5);
+   for(let i=0;i<6;i++){
+     const id=-10-i,role=roles[other][i%5];
+     const athlete={...player(id,role),mode:other,attributes:Object.fromEntries(definitions[other].map(k=>[other.toLowerCase()+'_'+k,55]))};
+     run('INSERT INTO web_imported_players VALUES(?,?,?,?,?)',['a',id,JSON.stringify(athlete),1,Number(i<5)]);
+   }
+   await request('lineup-favorite-create',{careerId:'a',name:'Outra modalidade',mode:other});
+   const second=(await request('lineup-favorites','a'))[0];
+   assert.equal(second.mode,other);
+   const replacement=second.playerIds.map((id:number)=>id===-10?-15:id);
+   await request('lineup-favorite-edit',{careerId:'a',id:second.id,mode:other,playerIds:replacement});
+   await request('lineup-favorite-apply',{careerId:'a',id:second.id,mode:other,playerIds:replacement});
+   const changed=await request('contracts','a');
+   assert.deepEqual(changed.filter((c:any)=>c.player_id>=-5),earlier);
+   assert.equal(changed.find((c:any)=>c.player_id===-15).starter,1);
+   assert.equal(changed.find((c:any)=>c.player_id===-10).starter,0);
    deleteCareer(run,'copy');assert.equal(read('SELECT COUNT(*) n FROM web_matches WHERE career_id=?',['copy'])!.n,0);
    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{db.close();if(!resolve(dir).startsWith(resolve(tmpdir(),'uem-matches-')))throw Error('Diretório temporário inesperado.');rmSync(dir,{recursive:true,force:true});}

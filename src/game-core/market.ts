@@ -1,3 +1,4 @@
+import {rankedReady,talentMove} from './talent-development.ts';
 import {mastery} from './competitive-meta.ts';
 import {terms,type Player} from './recruitment.ts';
 import {roles,type Mode} from './attributes.ts';
@@ -55,7 +56,8 @@ export function maintainRosters(players:Player[],catalog:WorldCatalog,owned:Set<
  const available=new Map<string,Player[]>(),positions=new Map<Player,number>(),taken=new Set<number>();
  players.forEach((player,index)=>{
    positions.set(player,index);
-   if(player.organization||player.team||player.status||owned.has(player.id))return;
+   if(player.organization||player.team||owned.has(player.id)||player.status==='retired')return;
+   if(player.status==='ranked'&&(!player.journey||!rankedReady(player,day)))return;
    const key=player.mode+':'+player.role,list=available.get(key)??[];list.push(player);available.set(key,list);
  });
  for(const team of catalog.teams){
@@ -71,7 +73,7 @@ export function maintainRosters(players:Player[],catalog:WorldCatalog,owned:Set<
      if(!pick)continue;
      taken.add(pick.id);occupied.add(team.id+':'+role);
      result[positions.get(pick)!]={...pick,organization:team.organization,team:team.id,
-       history:[{day,description:'Contratado por '+team.name+' para completar o elenco.'},...(pick.history??[])]};
+       status:undefined,...talentMove(pick,day,team.organization,'Contratado por '+team.name+' para completar o elenco.',team.tier)};
    }
  }
  return result;

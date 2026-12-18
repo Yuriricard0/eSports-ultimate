@@ -1,3 +1,6 @@
+import {personalObjectiveNames} from '../game-core/player-identity';
+import {RosterChemistry} from './ChemistryMap';
+import {TechnicalTag} from './TechnicalProfile';
 import {TalentPhone} from './CareerPhone';
 import {modalityLabel,modalityOptions} from '../game-core/modalities';
 import {suggestedBonus} from '../game-core/negotiation';
@@ -14,7 +17,8 @@ import {squadRoleNames,type ContractAlert} from '../game-core/contract-expectati
 import type {Approach} from '../game-core/market-interest';
 import {RosterContracts} from './RosterContracts';
 import {sellerAskingPrice,transferValue,versatilityPremium} from '../game-core/market';
-import {useEffect,useMemo,useState} from 'react';
+import {LineupPreview} from './LineupPreview';
+import {useEffect,useMemo,useState,useRef} from 'react';
 import {PlayerPortrait} from './PlayerPortrait';
 import {PlayerProfilePanel} from './PlayerProfilePanel';
 import {attributeLabels,roleNames} from './player-labels';
@@ -55,7 +59,9 @@ export function Players({links,career,players,contracts,organizations,view,onFin
   const [renewed,setRenewed]=useState<Player|null>(null);
   const [contact,setContact]=useState<Player|null>(null);
   const [offer,setOffer]=useState<Player|null>(null);
-  const [busy,setBusy]=useState(false);
+  const [swap,setSwap]=useState<Player|null>(null);
+  const swapDialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(swap)swapDialog.current?.showModal()},[swap]);
   const [incoming,setIncoming]=useState<Approach[]>([]);
   const [alerts,setAlerts]=useState<ContractAlert[]>([]);
   const [importRegion,setImportRegion]=useState<MobaRegion|null>(null);
@@ -114,6 +120,10 @@ export function Players({links,career,players,contracts,organizations,view,onFin
   const [selected,setSelected]=useState<Player[]>([]);
   const [comparing,setComparing]=useState(false);
   const byPlayer=useMemo(()=>new Map(contracts.map(contract=>[contract.player_id,contract])),[contracts]);
+  const playerIndex=useMemo(()=>new Map(players.map(p=>[p.id,p])),[players]);
+  const squad=useMemo(()=>contracts.flatMap(c=>playerIndex.get(c.player_id)??[]),[contracts,playerIndex]);
+  const proposed=swap?[...squad.filter(p=>p.mode===swap.mode&&p.role!==swap.role&&byPlayer.get(p.id)?.starter&&!byPlayer.get(p.id)?.academy).map(p=>p.id),swap.id]:[];
+  const exceedsLimit=swap?.mode==='MOBA'&&importRegion&&squad.filter(p=>proposed.includes(p.id)&&isMobaImport(p,importRegion)).length>regionalPolicies[importRegion].limit;
   const risingView=rankedView&&!watchOnly&&rising;
   const {filtered,gains}=useMemo(()=>{
   const gains=new Map<number,number>();
@@ -278,7 +288,13 @@ export function Players({links,career,players,contracts,organizations,view,onFin
     {watchError&&rankedView&&<p role="alert">{watchError}</p>}
     {rankedView&&scouting?<>{profilePanel}<ScoutingReports onTryout={onTryout} careerMode={career.mode} careerId={career.id} day={career.day} watched={watch?.ids??[]} players={players} history={watch?.history??[]} onPlayer={setProfile}/></>:<>
     {rankedView&&!watchOnly&&<SoloQueueSeasons country={country} data={solo} loadError={soloError} careerId={career.id} day={career.day} players={players} mode={mode} onPlayer={setProfile}/>}
-    {view==='roster'&&<RosterTools career={career} players={players} contracts={contracts} roleNames={roleNames} attributeLabels={attributeLabels} onUpdated={onUpdated}/>}
+    {view==='roster'&&swap&&<dialog className="swap-dialog" ref={swapDialog} onCancel={()=>setSwap(null)}>
+      <LineupPreview mode={swap.mode==='FPS'?'FPS':'MOBA'} title="Análise de substituição" ids={proposed} players={squad} contracts={contracts} day={career.day}
+        blocked={exceedsLimit?'Limite regional de importados excedido.':undefined}
+        cancel={()=>setSwap(null)} confirm={async()=>{await onStarter(swap.id);setSwap(null)}}/>
+    </dialog>}
+    {view==='roster'&&<RosterChemistry mode={career.mode} players={players} contracts={contracts} day={career.day} onProfile={setProfile}/>}
+    {view==='roster'&&<RosterTools playerIndex={playerIndex} importRegion={importRegion} career={career} players={squad} contracts={contracts} roleNames={roleNames} attributeLabels={attributeLabels} onUpdated={onUpdated}/>}
     {view==='roster'&&importRegion&&<p>Vagas de importados nos titulares · {players.filter(player=>byPlayer.get(player.id)?.starter&&isMobaImport(player,importRegion)).length}/{regionalPolicies[importRegion].limit}</p>}
     {view==='roster'&&alerts.length>0&&<section className="panel" aria-label="Vencimentos contratuais">
       <h2>Vencimentos contratuais</h2>
@@ -337,7 +353,8 @@ export function Players({links,career,players,contracts,organizations,view,onFin
         <thead><tr><th>Atributo</th>{selected.map(player=><th key={player.id}><PlayerPortrait index={player.portraitIndex}/><br/>{player.nickname} · {modalityLabel(player.mode)}</th>)}</tr></thead>
         <tbody>
           <tr><th scope="row">Overall</th>{selected.map(player=><td key={player.id}>{Math.round(player.overall)}</td>)}</tr>
-          <tr><th scope="row">Potencial estimado</th>{selected.map(player=><td key={player.id}>{player.estimateLow===null?'—':`${player.estimateLow}–${player.estimateHigh}`}</td>)}</tr>
+          <tr><th scope="row">Perfil técnico</th>{selected.map(player=><td key={player.id}>{(player.status!=='ranked'||byPlayer.has(player.id))&&<TechnicalTag player={player}/>}</td>)}</tr>
+          <tr><th scope="row">Potencial estimado</th>{selected.map(player=><td key={player.id}>{player.status==='ranked'?'Em observação':player.estimateLow===null?'—':`${player.estimateLow}–${player.estimateHigh}`}</td>)}</tr>
           {[...new Set(selected.flatMap(player=>player.status==='ranked'&&!byPlayer.has(player.id)?[]:Object.keys(player.attributes)))].map(key=><tr key={key}>
             <th scope="row">{attributeLabels[key.split('_').slice(1).join('_')]??key}{selected[0].mode!==selected[1].mode?' · '+modalityLabel(key.split('_')[0].toUpperCase()):''}</th>
             {selected.map(player=><td key={player.id}>{(player.status!=='ranked'||byPlayer.has(player.id))&&key in player.attributes?Math.round(player.attributes[key]):'—'}</td>)}
@@ -368,13 +385,13 @@ export function Players({links,career,players,contracts,organizations,view,onFin
           {targetButton(player)}
           <button className="athlete-preview" aria-label={'Prévia de '+player.nickname} onClick={()=>setQuickId(player.id)}>
             <PlayerPortrait index={player.portraitIndex}/>
-            <span><strong>{player.nickname} · {roleNames[player.role]}</strong>
+            <span><strong>{player.nickname} · {roleNames[player.role]}</strong>{(player.status!=='ranked'||byPlayer.has(player.id))&&<TechnicalTag player={player}/>}
               <small>{age} anos · {regions.of(player.country)} · {club}</small>
               <small>{modalityLabel(player.mode)}{usageLabel(usage.get(player.id))&&' · '+usageLabel(usage.get(player.id))}</small>
             </span>
           </button>
           <div className="athlete-value"><strong>OVR {Math.round(player.overall)}</strong>
-            <small>{player.estimateLow!=null&&player.estimateHigh!=null?'POT '+player.estimateLow+'–'+player.estimateHigh:'POT —'}</small>
+            <small>{player.status==='ranked'?'Potencial em observação':player.estimateLow!=null&&player.estimateHigh!=null?'POT '+player.estimateLow+'–'+player.estimateHigh:'POT —'}</small>
             <b>{player.organization?money(transferValue(player)):'Sem taxa'}</b>
           </div>
           <div className="athlete-actions">{proposalButton(player)}
@@ -383,7 +400,7 @@ export function Players({links,career,players,contracts,organizations,view,onFin
         </article>;
         return <article className="player-row" key={player.id}>
           <PlayerPortrait index={player.portraitIndex}/>
-          <div><strong>{rankedView&&!watchOnly?'#'+rankById.get(player.id)+' · ':''}{player.nickname} · {roleNames[player.role]}</strong><small>{player.name} · {age} anos · {regions.of(player.country)} · {club}</small></div>
+          <div><strong>{rankedView&&!watchOnly?'#'+rankById.get(player.id)+' · ':''}{player.nickname} · {roleNames[player.role]}</strong>{(player.status!=='ranked'||byPlayer.has(player.id))&&<TechnicalTag player={player}/>}<small>{player.name} · {age} anos · {regions.of(player.country)} · {club}</small></div>
           {rankedView&&player.status==='ranked'&&<span>{rankedStats(player).points.toLocaleString('pt-BR')} {player.mode==='MOBA'?'PdL':'pts'} · {rankedStats(player).winRate.toLocaleString('pt-BR')}% vitórias</span>}
           {rankedView&&player.mode===career.mode&&player.status==='ranked'&&!player.organization&&!player.team&&<button onClick={()=>setContact(player)}>Mensagem →</button>}
           {rankedView&&<button disabled={watchBusy||!watch} onClick={async()=>{
@@ -397,7 +414,7 @@ export function Players({links,career,players,contracts,organizations,view,onFin
           </details>}
           <span className="muted">{modalityLabel(player.mode)}</span><strong>OVR {Math.round(player.overall)}</strong>
           {risingView&&<span>+{gains.get(player.id)!.toLocaleString('pt-BR')} {gains.get(player.id)===1?'posição':'posições'} no ranking mundial · {weekly.get(player.id)?.consecutive?'Duas altas consecutivas':'Alta no último intervalo'}</span>}
-          <span className="muted">{player.estimateLow!=null&&player.estimateHigh!=null?`POT. ${player.estimateLow}–${player.estimateHigh}`:'POT. —'}</span>
+          <span className="muted">{player.status==='ranked'?'Potencial em observação':player.estimateLow!=null&&player.estimateHigh!=null?`POT. ${player.estimateLow}–${player.estimateHigh}`:'POT. —'}</span>
           {view==='players'&&<label className="compare-choice">
             <input type="checkbox" aria-label={'Selecionar '+player.nickname+' para comparação'}
               checked={selected.some(item=>item.id===player.id)}
@@ -409,10 +426,7 @@ export function Players({links,career,players,contracts,organizations,view,onFin
               }}/>
           </label>}
           <button aria-label={'Perfil de '+player.nickname} onClick={()=>{setComparing(false);setProfile(player);}}>Perfil →</button>
-          {view==='roster'&&contract&&!contract.starter&&<button disabled={busy} onClick={async()=>{
-            setBusy(true);
-            try{await onStarter(player.id);}finally{setBusy(false);}
-          }}>Escalar titular</button>}
+          {view==='roster'&&contract&&!contract.starter&&!contract.academy&&<button disabled={!!player.status} onClick={()=>setSwap(player)}>Simular troca</button>}
           {view==='roster'&&contract&&<div className="contract-actions">
             {contract.loan&&<small>Emprestado até {formatCareerDay(contract.end_day)}</small>}
             {importRegion&&player.mode==='MOBA'&&<small>{isMobaImport(player,importRegion)?'Importado':'Residente competitivo'}</small>}
@@ -430,6 +444,7 @@ export function Players({links,career,players,contracts,organizations,view,onFin
       <h2>Perfil do jogador</h2>
       {quick?<><div className="market-quick-portrait"><PlayerPortrait index={quick.portraitIndex}/></div>
         <h3>{quick.nickname}</h3><p>{modalityLabel(quick.mode)} · {roleNames[quick.role]} · OVR {Math.round(quick.overall)}</p>
+        {quick.personalObjective&&quick.status!=='retired'&&<p>Ambição · {personalObjectiveNames[quick.personalObjective]}</p>}
         {options.length>0&&<p>Especialidade · {options[0].name} ({options[0].skill})<br/>Domínio ≥ 70 em {options.filter(o=>o.skill>=70).length} de {options.length} {quick.mode==='MOBA'?'campeões':'mapas'}</p>}
         <p>{quickContract?'Sua organização':quick.organization?organizations[quick.organization]??quick.organization:quick.status==='retired'?'Aposentado':quick.status==='ranked'?'Ranked · amador':'Agente livre'}</p>
         {!quickContract&&!quick.status&&<p>{quick.organization?'Valor estimado '+money(transferValue(quick))+(versatilityPremium(quick)?' (inclui +'+versatilityPremium(quick)+'% de versatilidade)':''):'Sem taxa de transferência'}</p>}

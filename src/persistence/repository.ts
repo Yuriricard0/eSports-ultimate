@@ -56,6 +56,7 @@ function request<T>(action:string,input?:unknown):Promise<T>{
 export const listCareers=()=>request<Career[]>('list');
 export const searchCareer=(careerId:string,query:string)=>request<Pick<SearchGroups,'staff'|'competitions'|'news'>>('career-search',{careerId,query});
 export const diagnoseCareer=(careerId:string)=>request<CareerDiagnostic>('career-diagnostics',careerId);
+export const getPlayerPartners=(careerId:string,playerId:number)=>request<ReturnType<typeof import('../game-core/familiarity').closestPartners>>('player-partners',{careerId,playerId});
 export const getPlayerMorale=(careerId:string,playerId:number)=>request<MoralEvidence>('player-morale',{careerId,playerId});
 export const listCareerNews=(careerId:string,filter:NewsFilter={})=>request<NewsPage>('news',{careerId,filter});
 export const getDailyActivity=(careerId:string,day:number)=>
@@ -69,6 +70,7 @@ export const listNewsRivalries=(careerId:string)=>
  request<import('../game-core/news-stories').Rivalry[]>('news-rivalries',{careerId});
 export const saveSocialLimit=(careerId:string,limit:number)=>request<boolean>('social-limit',{careerId,limit});
 export const removeCareer=(id:string)=>request<Career[]>('delete',id);
+export const loadLegacy=(id:string)=>request<import('../game-core/legacy').Legacy>('legacy',id);
 export const createCareer=(input:unknown)=>request<Career>('create',input);
 export const exportCareers=()=>request<Uint8Array>('export');
 export const exportCareer=(careerId:string)=>request<Uint8Array>('export-career',careerId);
@@ -116,9 +118,9 @@ export const listRankedPlayerHistory=(careerId:string,playerId:number)=>request<
 export const setRankedWatch=(careerId:string,playerId:number,tracked:boolean)=>request<RankedWatch>('set-ranked-watch',{careerId,playerId,tracked});
 export const setStarter=(careerId:string,playerId:number)=>request<boolean>('starter',{careerId,playerId});
 export const listFavoriteLineups=(careerId:string)=>request<FavoriteLineup[]>('lineup-favorites',careerId);
-export const createFavoriteLineup=(careerId:string,name:string)=>request<boolean>('lineup-favorite-create',{careerId,name});
-export const updateFavoriteLineup=(careerId:string,id:string,action:'rename'|'delete'|'apply',name?:string)=>
- request<Career>(`lineup-favorite-${action}`,{careerId,id,name});
+export const createFavoriteLineup=(careerId:string,name:string,mode?:string)=>request<boolean>('lineup-favorite-create',{careerId,name,mode});
+export const updateFavoriteLineup=(careerId:string,id:string,action:'rename'|'delete'|'apply'|'edit',name?:string,mode?:string,playerIds?:number[])=>
+ request<Career>(`lineup-favorite-${action}`,{careerId,id,name,mode,playerIds});
 export const listTraining=(careerId:string)=>request<PlayerTraining[]>('training',careerId);
 export const listMatches=(careerId:string,scope?:'pending')=>request<StoredMatch[]>('matches',scope==='pending'?{careerId}:careerId);
 export const previewFriendly=(careerId:string,opponentId:string)=>request<boolean>('preview-friendly',{careerId,opponentId});

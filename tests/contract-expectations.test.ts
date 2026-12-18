@@ -88,6 +88,12 @@ test('avanço gera um pedido após evolução comprovada e mantém salário até
    db.prepare('INSERT INTO web_competition_seasons VALUES(?,?,?)').run('a',1,JSON.stringify({number:1,editions:[{mode:'MOBA',fixtures}]}));
    await request('advance',{careerId:'a',expectedDay:111,days:1});
    const [renewal]=await request('renewal-requests','a');
+   const evidence=await request('player-morale',{careerId:'a',playerId:7});
+   assert.equal(evidence.log.length,1);
+   assert.equal(evidence.log[0].kind,'role');
+   assert.equal(evidence.log[0].delta,1);
+   assert.equal(evidence.log[0].played,4);
+   assert.equal(evidence.log[0].available,4);
    assert.equal(renewal.gain,5);
    assert.equal(renewal.played,4);
    assert.equal((await request('contracts','a'))[0].salary,150000);

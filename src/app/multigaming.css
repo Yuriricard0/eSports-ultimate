@@ -46,3 +46,19 @@ button.relation-link:hover{color:#fff;text-decoration-color:#ff3b66}
 .career-hub .agenda-filters select{width:min(100%,290px)}
 .career-hub .agenda-filters label{display:flex;align-items:center;gap:8px;margin:0}
 .career-hub .agenda-filters input{width:17px;height:17px;margin:0}
+
+@media(max-width:760px){
+ .career-hub .command-bar nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;overflow:visible;padding-bottom:5px}
+ .career-hub .command-bar nav button{min-width:0;min-height:36px;padding:6px 0;font-size:clamp(10px,3vw,13px);letter-spacing:0}
+ .career-hub .command-utilities{align-items:center}
+ .career-hub .command-shortcuts nav button{min-height:34px}
+ .career-hub .command-tabs button{min-height:36px;padding-inline:14px}
+ .career-hub .legacy-banner{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px}
+ .career-hub .legacy-banner .club-emblem{width:92px}
+ .career-hub .legacy-banner h1{font-size:13px;letter-spacing:.07em}
+ .career-hub .legacy-banner h2{font-size:22px}
+ .career-hub .legacy-banner p{font-size:14px}
+ .career-hub .legacy-now{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
+ .career-hub .legacy-now strong{font-size:20px}
+ .career-hub .legacy-now small{font-size:14px}
+}

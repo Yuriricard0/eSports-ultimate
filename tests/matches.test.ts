@@ -130,3 +130,14 @@ test('rastros MOBA persistem dez titulares, mortes, retornos e posições reprod
   }
  }
 });
+
+import {technicalLabel} from '../src/game-core/technical-profile.ts';
+for(const mode of ['MOBA','FPS'] as const)test(mode+' · rótulos técnicos não entram no resultado esportivo',()=>{
+ const home=team(mode,'home'),away=team(mode,'away');
+ const expected=simulateMatch(mode,31,[home,away],42);
+ for(const slot of home.lineup){
+   assert.equal(technicalLabel(slot.player),'Perfil equilibrado');
+   Object.assign(slot.player,{specialization:mode==='MOBA'?'Duelista':'Infiltrador'});
+ }
+ assert.deepEqual(simulateMatch(mode,31,[home,away],42),expected);
+});
